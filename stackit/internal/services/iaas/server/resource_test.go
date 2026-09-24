@@ -67,6 +67,7 @@ func TestMapFields(t *testing.T) {
 				KeypairName:       types.StringNull(),
 				Agent:             expectedNullAgent,
 				AffinityGroup:     types.StringNull(),
+				ConfigDrive:       types.BoolValue(false),
 				UserData:          types.StringNull(),
 				CreatedAt:         types.StringNull(),
 				UpdatedAt:         types.StringNull(),
@@ -105,6 +106,7 @@ func TestMapFields(t *testing.T) {
 					},
 					KeypairName:   new("keypair_name"),
 					AffinityGroup: new("group_id"),
+					ConfigDrive:   new(true),
 					CreatedAt:     new(testTimestamp()),
 					UpdatedAt:     new(testTimestamp()),
 					LaunchedAt:    new(testTimestamp()),
@@ -130,6 +132,7 @@ func TestMapFields(t *testing.T) {
 					"provisioning_policy": types.StringValue("INHERIT"),
 				}),
 				AffinityGroup: types.StringValue("group_id"),
+				ConfigDrive:   types.BoolValue(true),
 				CreatedAt:     types.StringValue(testTimestampValue),
 				UpdatedAt:     types.StringValue(testTimestampValue),
 				LaunchedAt:    types.StringValue(testTimestampValue),
@@ -164,6 +167,7 @@ func TestMapFields(t *testing.T) {
 				KeypairName:       types.StringNull(),
 				Agent:             expectedNullAgent,
 				AffinityGroup:     types.StringNull(),
+				ConfigDrive:       types.BoolValue(false),
 				UserData:          types.StringNull(),
 				CreatedAt:         types.StringNull(),
 				UpdatedAt:         types.StringNull(),
@@ -331,6 +335,52 @@ func TestToCreatePayload(t *testing.T) {
 			},
 			isValid: true,
 		},
+		{
+			description: "config_drive_true",
+			input: &Model{
+				ConfigDrive:       types.BoolValue(true),
+				Labels:            types.MapNull(types.StringType),
+				NetworkInterfaces: types.ListValueMust(types.StringType, nil),
+			},
+			expected: &iaas.CreateServerPayload{
+				ConfigDrive: new(true),
+				Labels:      map[string]any{},
+				Networking: iaas.CreateServerPayloadAllOfNetworking{
+					CreateServerNetworkingWithNics: &iaas.CreateServerNetworkingWithNics{},
+				},
+			},
+			isValid: true,
+		},
+		{
+			description: "config_drive_false",
+			input: &Model{
+				ConfigDrive:       types.BoolValue(false),
+				Labels:            types.MapNull(types.StringType),
+				NetworkInterfaces: types.ListValueMust(types.StringType, nil),
+			},
+			expected: &iaas.CreateServerPayload{
+				ConfigDrive: new(false),
+				Labels:      map[string]any{},
+				Networking: iaas.CreateServerPayloadAllOfNetworking{
+					CreateServerNetworkingWithNics: &iaas.CreateServerNetworkingWithNics{},
+				},
+			},
+			isValid: true,
+		},
+		{
+			description: "config_drive_unset",
+			input: &Model{
+				Labels:            types.MapNull(types.StringType),
+				NetworkInterfaces: types.ListValueMust(types.StringType, nil),
+			},
+			expected: &iaas.CreateServerPayload{
+				Labels: map[string]any{},
+				Networking: iaas.CreateServerPayloadAllOfNetworking{
+					CreateServerNetworkingWithNics: &iaas.CreateServerNetworkingWithNics{},
+				},
+			},
+			isValid: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.description, func(t *testing.T) {
@@ -363,7 +413,8 @@ func TestToUpdatePayload(t *testing.T) {
 		{
 			"default_ok",
 			&Model{
-				Name: types.StringValue("name"),
+				Name:        types.StringValue("name"),
+				ConfigDrive: types.BoolValue(true),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
 					"key": types.StringValue("value"),
 				}),

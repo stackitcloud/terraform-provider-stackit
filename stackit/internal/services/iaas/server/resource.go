@@ -74,6 +74,7 @@ type Model struct {
 	KeypairName       types.String `tfsdk:"keypair_name"`
 	Labels            types.Map    `tfsdk:"labels"`
 	AffinityGroup     types.String `tfsdk:"affinity_group"`
+	ConfigDrive       types.Bool   `tfsdk:"config_drive"`
 	UserData          types.String `tfsdk:"user_data"`
 	CreatedAt         types.String `tfsdk:"created_at"`
 	LaunchedAt        types.String `tfsdk:"launched_at"`
@@ -437,6 +438,14 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"config_drive": schema.BoolAttribute{
+				Description: "Whether to create the server with a config drive mounted for metadata and user data. Changing this value recreates the server.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.RequiresReplace(),
 				},
 			},
 			"user_data": schema.StringAttribute{
@@ -1143,6 +1152,7 @@ func mapFields(ctx context.Context, serverResp *iaas.Server, model *Model, regio
 	model.ImageId = types.StringPointerValue(serverResp.ImageId)
 	model.KeypairName = types.StringPointerValue(serverResp.KeypairName)
 	model.AffinityGroup = types.StringPointerValue(serverResp.AffinityGroup)
+	model.ConfigDrive = types.BoolValue(serverResp.ConfigDrive != nil && *serverResp.ConfigDrive)
 	model.CreatedAt = createdAt
 	model.UpdatedAt = updatedAt
 	model.LaunchedAt = launchedAt
@@ -1249,6 +1259,7 @@ func toCreatePayload(ctx context.Context, model *Model) (*iaas.CreateServerPaylo
 		Name:             model.Name.ValueString(),
 		Networking:       network,
 		MachineType:      model.MachineType.ValueString(),
+		ConfigDrive:      conversion.BoolValueToPointer(model.ConfigDrive),
 		UserData:         userData,
 	}, nil
 }
