@@ -245,7 +245,8 @@ func TestMapFields(t *testing.T) {
 					"end":                                  types.StringValue("13:14:15Z"),
 				}),
 				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
-					"id": types.StringValue("nid"),
+					"cni": types.ObjectNull(cniTypes),
+					"id":  types.StringValue("nid"),
 					"control_plane": types.ObjectValueMust(controlPlaneTypes, map[string]attr.Value{
 						"access_scope": types.StringValue("SNA"),
 					}),
@@ -768,7 +769,8 @@ func TestMapFields(t *testing.T) {
 					"end":                                  types.StringValue("13:14:15Z"),
 				}),
 				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
-					"id": types.StringValue("nid"),
+					"cni": types.ObjectNull(cniTypes),
+					"id":  types.StringValue("nid"),
 					"control_plane": types.ObjectValueMust(controlPlaneTypes, map[string]attr.Value{
 						"access_scope": types.StringValue("SNA"),
 					}),
@@ -2387,7 +2389,8 @@ func TestToNetworkPayload(t *testing.T) {
 				ProjectId: types.StringValue("pid"),
 				Name:      types.StringValue("name"),
 				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
-					"id": types.StringValue("nid"),
+					"cni": types.ObjectNull(cniTypes),
+					"id":  types.StringValue("nid"),
 					"control_plane": types.ObjectValueMust(controlPlaneTypes, map[string]attr.Value{
 						"access_scope": types.StringValue("SNA"),
 					}),
@@ -2398,6 +2401,7 @@ func TestToNetworkPayload(t *testing.T) {
 				ControlPlane: &ske.V2ControlPlaneNetwork{
 					AccessScope: ske.ACCESSSCOPE_SNA.Ptr(),
 				},
+				Cni: &ske.CNI{Cilium: &ske.CiliumConfig{}},
 			},
 			isValid: true,
 		},
@@ -2407,11 +2411,12 @@ func TestToNetworkPayload(t *testing.T) {
 				ProjectId: types.StringValue("pid"),
 				Name:      types.StringValue("name"),
 				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
+					"cni":           types.ObjectNull(cniTypes),
 					"id":            types.StringNull(),
 					"control_plane": types.ObjectNull(controlPlaneTypes),
 				}),
 			},
-			expected: &ske.Network{},
+			expected: &ske.Network{Cni: &ske.CNI{Cilium: &ske.CiliumConfig{}}},
 			isValid:  true,
 		},
 		{
@@ -2420,6 +2425,7 @@ func TestToNetworkPayload(t *testing.T) {
 				ProjectId: types.StringValue("pid"),
 				Name:      types.StringValue("name"),
 				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
+					"cni":           types.ObjectNull(cniTypes),
 					"id":            types.StringValue("nid"),
 					"control_plane": types.ObjectNull(controlPlaneTypes),
 				}),
@@ -2427,6 +2433,7 @@ func TestToNetworkPayload(t *testing.T) {
 			expected: &ske.Network{
 				Id:           new("nid"),
 				ControlPlane: nil,
+				Cni:          &ske.CNI{Cilium: &ske.CiliumConfig{}},
 			},
 			isValid: true,
 		},
@@ -2437,7 +2444,24 @@ func TestToNetworkPayload(t *testing.T) {
 				Name:      types.StringValue("name"),
 				Network:   types.ObjectNull(networkTypes),
 			},
-			expected: nil,
+			expected: &ske.Network{Cni: &ske.CNI{Cilium: &ske.CiliumConfig{}}},
+			isValid:  true,
+		},
+		{
+			description: "calico",
+			model: &Model{
+				ProjectId: types.StringValue("pid"),
+				Name:      types.StringValue("name"),
+				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
+					"id":            types.StringNull(),
+					"control_plane": types.ObjectNull(controlPlaneTypes),
+					"cni": types.ObjectValueMust(cniTypes, map[string]attr.Value{
+						"calico": types.ObjectValueMust(map[string]attr.Type{}, map[string]attr.Value{}),
+						"cilium": types.ObjectNull(map[string]attr.Type{}),
+					}),
+				}),
+			},
+			expected: &ske.Network{Cni: &ske.CNI{Calico: map[string]interface{}{}}},
 			isValid:  true,
 		},
 	}
@@ -2453,6 +2477,52 @@ func TestToNetworkPayload(t *testing.T) {
 				if diff != "" {
 					t.Fatalf("Data does not match: %s", diff)
 				}
+			}
+		})
+	}
+}
+
+func TestMapCNI(t *testing.T) {
+	emptyObject := types.ObjectValueMust(map[string]attr.Type{}, map[string]attr.Value{})
+	nullObject := types.ObjectNull(map[string]attr.Type{})
+
+	tests := []struct {
+		description string
+		input       *ske.CNI
+		expected    types.Object
+	}{
+		{
+			description: "nil",
+			input:       nil,
+			expected:    types.ObjectNull(cniTypes),
+		},
+		{
+			description: "cilium",
+			input:       &ske.CNI{Cilium: &ske.CiliumConfig{}},
+			expected: types.ObjectValueMust(cniTypes, map[string]attr.Value{
+				"calico": nullObject,
+				"cilium": emptyObject,
+			}),
+		},
+		{
+			description: "calico",
+			input:       &ske.CNI{Calico: map[string]interface{}{}},
+			expected: types.ObjectValueMust(cniTypes, map[string]attr.Value{
+				"calico": emptyObject,
+				"cilium": nullObject,
+			}),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.description, func(t *testing.T) {
+			output, err := mapCNI(tt.input)
+			if err != nil {
+				t.Fatalf("Should not have failed: %v", err)
+			}
+
+			diff := cmp.Diff(output, tt.expected)
+			if diff != "" {
+				t.Fatalf("Data does not match: %s", diff)
 			}
 		})
 	}
