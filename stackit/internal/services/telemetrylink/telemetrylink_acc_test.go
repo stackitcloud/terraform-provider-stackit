@@ -33,6 +33,7 @@ var (
 const (
 	labelValueMax     = "tf-acc-label"
 	labelValueUpdated = "tf-acc-label-updated"
+	labelValueMax2    = "tf-acc-label-2"
 )
 
 var testConfigVarsMin = config.Variables{
@@ -59,7 +60,10 @@ var testConfigVarsMax = config.Variables{
 	"description":             config.StringVariable("tf-acc-test-link-description"),
 	"access_token_wo_version": config.IntegerVariable(1),
 	"enabled":                 config.BoolVariable(false),
-	"labels":                  config.MapVariable(map[string]config.Variable{"acc-test": config.StringVariable(labelValueMax)}),
+	"labels": config.MapVariable(map[string]config.Variable{
+		"acc-test":   config.StringVariable(labelValueMax),
+		"acc-test-2": config.StringVariable(labelValueMax2),
+	}),
 }
 
 func testConfigVarsMaxUpdated() config.Variables {
@@ -86,7 +90,7 @@ func testConfigVarsMaxRotated() config.Variables {
 
 // testConfigVarsMaxLabelsRemoved sets an empty labels map so that the previously set label gets removed.
 func testConfigVarsMaxLabelsRemoved() config.Variables {
-	newVars := make(config.Variables, len(testConfigVarsMin))
+	newVars := make(config.Variables, len(testConfigVarsMax))
 	maps.Copy(newVars, testConfigVarsMaxRotated())
 	newVars["labels"] = config.MapVariable(map[string]config.Variable{})
 
@@ -211,8 +215,9 @@ func TestAccTelemetryLinkMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "display_name", testutil.ConvertConfigVariable(testConfigVarsMax["display_name"])),
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "description", testutil.ConvertConfigVariable(testConfigVarsMax["description"])),
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "enabled", testutil.ConvertConfigVariable(testConfigVarsMax["enabled"])),
-					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "labels.%", "1"),
+					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "labels.%", "2"),
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "labels.acc-test", labelValueMax),
+					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "labels.acc-test-2", labelValueMax2),
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "access_token_wo_version", testutil.ConvertConfigVariable(testConfigVarsMax["access_token_wo_version"])),
 					// access_token_wo is write-only and must never be persisted to state
 					resource.TestCheckNoResourceAttr("stackit_telemetrylink.link", "access_token_wo"),
@@ -255,10 +260,14 @@ func TestAccTelemetryLinkMax(t *testing.T) {
 						"stackit_telemetrylink.link", "enabled",
 						"data.stackit_telemetrylink.link", "enabled",
 					),
-					resource.TestCheckResourceAttr("data.stackit_telemetrylink.link", "labels.%", "1"),
+					resource.TestCheckResourceAttr("data.stackit_telemetrylink.link", "labels.%", "2"),
 					resource.TestCheckResourceAttrPair(
 						"stackit_telemetrylink.link", "labels.acc-test",
 						"data.stackit_telemetrylink.link", "labels.acc-test",
+					),
+					resource.TestCheckResourceAttrPair(
+						"stackit_telemetrylink.link", "labels.acc-test-2",
+						"data.stackit_telemetrylink.link", "labels.acc-test-2",
 					),
 					resource.TestCheckResourceAttrPair(
 						"stackit_telemetrylink.link", "create_time",
@@ -309,6 +318,7 @@ func TestAccTelemetryLinkMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "enabled", testutil.ConvertConfigVariable(testConfigVarsMaxUpdated()["enabled"])),
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "labels.%", "1"),
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "labels.acc-test", labelValueUpdated),
+					resource.TestCheckNoResourceAttr("stackit_telemetrylink.link", "labels.acc-test-2"),
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "access_token_wo_version", testutil.ConvertConfigVariable(testConfigVarsMaxUpdated()["access_token_wo_version"])),
 					// access_token_wo is write-only and must never be persisted to state
 					resource.TestCheckNoResourceAttr("stackit_telemetrylink.link", "access_token_wo"),
@@ -335,8 +345,8 @@ func TestAccTelemetryLinkMax(t *testing.T) {
 					resource.TestCheckResourceAttrSet("stackit_telemetrylink.link", "status"),
 				),
 			},
-			// Remove labels - an empty labels map replaces (clears)
-			// the existing labels.
+			// Remove labels - an empty labels map must delete the existing
+			// labels via null values in the partial update payload.
 			{
 				ConfigVariables: testConfigVarsMaxLabelsRemoved(),
 				Config:          testutil.NewConfigBuilder().EnableBetaResources(true).BuildProviderConfig() + resourceMax,

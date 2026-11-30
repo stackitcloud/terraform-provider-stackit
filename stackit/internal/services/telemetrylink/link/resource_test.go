@@ -522,7 +522,7 @@ func TestToPartialUpdateOrganizationTelemetryLinkPayload(t *testing.T) {
 			},
 		},
 		{
-			description: "label removed - full remaining set is sent",
+			description: "removed label is sent as null",
 			model: fixtureModel(func(model *Model) {
 				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{"a": types.StringValue("1")})
 			}),
@@ -536,7 +536,7 @@ func TestToPartialUpdateOrganizationTelemetryLinkPayload(t *testing.T) {
 				TelemetryRouterId: new("tlmrid"),
 				AccessToken:       nil,
 				Enabled:           new(true),
-				ResourceLabels:    &map[string]*string{"a": new("1")},
+				ResourceLabels:    &map[string]*string{"a": new("1"), "b": nil},
 			},
 		},
 		{
@@ -554,11 +554,11 @@ func TestToPartialUpdateOrganizationTelemetryLinkPayload(t *testing.T) {
 				TelemetryRouterId: new("tlmrid"),
 				AccessToken:       nil,
 				Enabled:           new(true),
-				ResourceLabels:    &map[string]*string{},
+				ResourceLabels:    &map[string]*string{"a": nil},
 			},
 		},
 		{
-			description: "labels removed from config (null) - sent as empty map to clear",
+			description: "labels removed from config (null) - existing keys sent as null",
 			model:       fixtureModel(),
 			stateModel: fixtureModel(func(model *Model) {
 				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{"a": types.StringValue("1")})
@@ -570,7 +570,7 @@ func TestToPartialUpdateOrganizationTelemetryLinkPayload(t *testing.T) {
 				TelemetryRouterId: new("tlmrid"),
 				AccessToken:       nil,
 				Enabled:           new(true),
-				ResourceLabels:    &map[string]*string{},
+				ResourceLabels:    &map[string]*string{"a": nil},
 			},
 		},
 		{
@@ -713,7 +713,7 @@ func TestToPartialUpdateFolderTelemetryLinkPayload(t *testing.T) {
 			},
 		},
 		{
-			description: "label removed - full remaining set is sent",
+			description: "removed label is sent as null",
 			model: fixtureModel(func(model *Model) {
 				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{"a": types.StringValue("1")})
 			}),
@@ -727,7 +727,7 @@ func TestToPartialUpdateFolderTelemetryLinkPayload(t *testing.T) {
 				TelemetryRouterId: new("tlmrid"),
 				AccessToken:       nil,
 				Enabled:           new(true),
-				ResourceLabels:    &map[string]*string{"a": new("1")},
+				ResourceLabels:    &map[string]*string{"a": new("1"), "b": nil},
 			},
 		},
 		{
@@ -745,11 +745,11 @@ func TestToPartialUpdateFolderTelemetryLinkPayload(t *testing.T) {
 				TelemetryRouterId: new("tlmrid"),
 				AccessToken:       nil,
 				Enabled:           new(true),
-				ResourceLabels:    &map[string]*string{},
+				ResourceLabels:    &map[string]*string{"a": nil},
 			},
 		},
 		{
-			description: "labels removed from config (null) - sent as empty map to clear",
+			description: "labels removed from config (null) - existing keys sent as null",
 			model:       fixtureModel(),
 			stateModel: fixtureModel(func(model *Model) {
 				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{"a": types.StringValue("1")})
@@ -761,7 +761,7 @@ func TestToPartialUpdateFolderTelemetryLinkPayload(t *testing.T) {
 				TelemetryRouterId: new("tlmrid"),
 				AccessToken:       nil,
 				Enabled:           new(true),
-				ResourceLabels:    &map[string]*string{},
+				ResourceLabels:    &map[string]*string{"a": nil},
 			},
 		},
 		{
@@ -904,7 +904,7 @@ func TestToPartialUpdateProjectTelemetryLinkPayload(t *testing.T) {
 			},
 		},
 		{
-			description: "label removed - full remaining set is sent",
+			description: "removed label is sent as null",
 			model: fixtureModel(func(model *Model) {
 				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{"a": types.StringValue("1")})
 			}),
@@ -918,7 +918,7 @@ func TestToPartialUpdateProjectTelemetryLinkPayload(t *testing.T) {
 				TelemetryRouterId: new("tlmrid"),
 				AccessToken:       nil,
 				Enabled:           new(true),
-				ResourceLabels:    &map[string]*string{"a": new("1")},
+				ResourceLabels:    &map[string]*string{"a": new("1"), "b": nil},
 			},
 		},
 		{
@@ -936,11 +936,11 @@ func TestToPartialUpdateProjectTelemetryLinkPayload(t *testing.T) {
 				TelemetryRouterId: new("tlmrid"),
 				AccessToken:       nil,
 				Enabled:           new(true),
-				ResourceLabels:    &map[string]*string{},
+				ResourceLabels:    &map[string]*string{"a": nil},
 			},
 		},
 		{
-			description: "labels removed from config (null) - sent as empty map to clear",
+			description: "labels removed from config (null) - existing keys sent as null",
 			model:       fixtureModel(),
 			stateModel: fixtureModel(func(model *Model) {
 				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{"a": types.StringValue("1")})
@@ -952,7 +952,7 @@ func TestToPartialUpdateProjectTelemetryLinkPayload(t *testing.T) {
 				TelemetryRouterId: new("tlmrid"),
 				AccessToken:       nil,
 				Enabled:           new(true),
-				ResourceLabels:    &map[string]*string{},
+				ResourceLabels:    &map[string]*string{"a": nil},
 			},
 		},
 		{
