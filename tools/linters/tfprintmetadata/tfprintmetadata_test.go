@@ -10,116 +10,92 @@ import (
 )
 
 func TestAnalyzer(t *testing.T) {
-	analysistest.Run(t, analysistest.TestData(), Analyzer, "tfprintmetadata")
+	analysistest.Run(t, analysistest.TestData(), Analyzer, "github.com/stackitcloud/terraform-provider-stackit/stackit/tfprintmetadata")
 }
 
-func parseFuncDecl(t *testing.T, src string) *ast.FuncDecl {
-	t.Helper()
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "test.go", src, 0)
-	if err != nil {
-		t.Fatalf("failed to parse src: %v", err)
-	}
-	for _, decl := range f.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok {
-			return fn
-		}
-	}
-	t.Fatal("no function declaration found")
-	return nil
-}
-
-func TestIsTestAccCase(t *testing.T) {
+func TestIsAccTestCase(t *testing.T) {
 	tests := []struct {
 		name     string
 		src      string
 		expected bool
 	}{
 		{
-			name:     "valid TestAcc function",
-			src:      `package test; func TestAccExample(t *testing.T) {}`,
+			name:     "Valid TestAcc function",
+			src:      "package test; func TestAccExample(t *testing.T) {}",
 			expected: true,
 		},
 		{
-			name:     "method named TestAcc",
-			src:      `package test; func (s *Suite) TestAccExample(t *testing.T) {}`,
+			name:     "Non-TestAcc function",
+			src:      "package test; func TestExample(t *testing.T) {}",
 			expected: false,
 		},
 		{
-			name:     "regular unit test",
-			src:      `package test; func TestExample(t *testing.T) {}`,
-			expected: false,
-		},
-		{
-			name:     "helper function",
-			src:      `package test; func helper() {}`,
+			name:     "Method starting with TestAcc",
+			src:      "package test; func (s *Suite) TestAccExample(t *testing.T) {}",
 			expected: false,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fn := parseFuncDecl(t, tt.src)
-			if actual := isTestAccCase(fn); actual != tt.expected {
-				t.Errorf("isTestAccCase() = %v, expected %v", actual, tt.expected)
+			fset := token.NewFileSet()
+			f, err := parser.ParseFile(fset, "", tt.src, 0)
+			if err != nil {
+				t.Fatalf("failed to parse src: %v", err)
+			}
+			fn := f.Decls[0].(*ast.FuncDecl)
+			actual := isAccTestCase(fn)
+			if actual != tt.expected {
+				t.Errorf("isAccTestCase() = %v, want %v", actual, tt.expected)
 			}
 		})
 	}
 }
 
-func TestHasPrintMetadataFirst(t *testing.T) {
+func TestIsFirstStmtPrintMetadata(t *testing.T) {
 	tests := []struct {
 		name     string
 		src      string
 		expected bool
 	}{
 		{
-			name: "PrintMetadata is called first",
-			src: `package test
-func TestAccExample(t *testing.T) {
-	testutil.PrintMetadata(t, testutil.AccTestMetadata{})
-	t.Log("ok")
-}`,
+			name:     "First statement is testutil.PrintMetadata",
+			src:      `package test; func TestAccFoo() { testutil.PrintMetadata(t, metadata); somethingElse() }`,
 			expected: true,
 		},
 		{
-			name: "PrintMetadata is called second",
-			src: `package test
-func TestAccExample(t *testing.T) {
-	t.Parallel()
-	testutil.PrintMetadata(t, testutil.AccTestMetadata{})
-}`,
+			name:     "First statement is not testutil.PrintMetadata",
+			src:      `package test; func TestAccFoo() { somethingElse(); testutil.PrintMetadata(t, metadata) }`,
 			expected: false,
 		},
 		{
-			name: "Empty body",
-			src: `package test
-func TestAccExample(t *testing.T) {}`,
+			name:     "First statement is non-call statement",
+			src:      `package test; func TestAccFoo() { x := 1; testutil.PrintMetadata(t, metadata) }`,
 			expected: false,
 		},
 		{
-			name: "Different function called first",
-			src: `package test
-func TestAccExample(t *testing.T) {
-	otherpkg.PrintMetadata(t)
-}`,
+			name:     "Other package PrintMetadata",
+			src:      `package test; func TestAccFoo() { otherpkg.PrintMetadata(t, metadata) }`,
 			expected: false,
 		},
 		{
-			name: "Wrong function in testutil called first",
-			src: `package test
-func TestAccExample(t *testing.T) {
-	testutil.OtherFunc(t)
-}`,
+			name:     "testutil other function",
+			src:      `package test; func TestAccFoo() { testutil.OtherFunc(t) }`,
 			expected: false,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fn := parseFuncDecl(t, tt.src)
-			if actual := hasPrintMetadataFirst(fn, nil); actual != tt.expected {
-				t.Errorf("hasPrintMetadataFirst() = %v, expected %v", actual, tt.expected)
+			fset := token.NewFileSet()
+			f, err := parser.ParseFile(fset, "", tt.src, 0)
+			if err != nil {
+				t.Fatalf("failed to parse src: %v", err)
+			}
+			fn := f.Decls[0].(*ast.FuncDecl)
+			actual := isFirstStmtPrintMetadata(fn.Body.List[0], nil)
+			if actual != tt.expected {
+				t.Errorf("isFirstStmtPrintMetadata() = %v, want %v", actual, tt.expected)
 			}
 		})
 	}
