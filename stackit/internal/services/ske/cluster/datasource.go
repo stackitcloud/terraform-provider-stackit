@@ -361,6 +361,11 @@ func (r *clusterDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 					},
 				},
 			},
+			"labels": schema.MapAttribute{
+				Description: descriptions["labels"],
+				Computed:    true,
+				ElementType: types.StringType,
+			},
 		},
 	}
 }

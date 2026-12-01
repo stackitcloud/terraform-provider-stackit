@@ -40,6 +40,7 @@ variable "dns_name" {}
 variable "network_control_plane_access_scope" {}
 variable "access_idp_enabled" {}
 variable "audit_enabled" {}
+variable "cluster_label_value" {}
 
 resource "stackit_ske_cluster" "cluster" {
   project_id = var.project_id
@@ -115,6 +116,9 @@ resource "stackit_ske_cluster" "cluster" {
   }
   audit = {
     enabled = var.audit_enabled
+  }
+  labels = {
+    "label_key" = var.cluster_label_value
   }
 }
 
