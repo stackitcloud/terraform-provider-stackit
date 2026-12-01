@@ -103,6 +103,7 @@ var testConfigVarsMax = config.Variables{
 	"network_control_plane_access_scope":               config.StringVariable("PUBLIC"),
 	"access_idp_enabled":                               config.BoolVariable(true),
 	"audit_enabled":                                    config.BoolVariable(true),
+	"cluster_label_value":                              config.StringVariable("value"),
 }
 
 var testConfigDatasource = config.Variables{
@@ -124,6 +125,7 @@ func configVarsMaxUpdated() config.Variables {
 	updatedConfig["access_idp_enabled"] = config.BoolVariable(false)
 	updatedConfig["ext_application_load_balancer_enabled"] = config.BoolVariable(false)
 	updatedConfig["audit_enabled"] = config.BoolVariable(false)
+	updatedConfig["cluster_label_value"] = config.StringVariable("updated-value")
 
 	return updatedConfig
 }
@@ -387,6 +389,9 @@ func TestAccSKEMax(t *testing.T) {
 					// Audit
 					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "audit.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["audit_enabled"])),
 
+					// Labels
+					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "labels.label_key", testutil.ConvertConfigVariable(testConfigVarsMax["cluster_label_value"])),
+
 					// Kubeconfig
 					resource.TestCheckResourceAttrPair(
 						"stackit_ske_kubeconfig.kubeconfig", "project_id",
@@ -482,6 +487,9 @@ func TestAccSKEMax(t *testing.T) {
 
 					// Audit
 					resource.TestCheckResourceAttr("data.stackit_ske_cluster.cluster", "audit.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["audit_enabled"])),
+
+					// Labels
+					resource.TestCheckResourceAttr("data.stackit_ske_cluster.cluster", "labels.label_key", testutil.ConvertConfigVariable(testConfigVarsMax["cluster_label_value"])),
 				),
 			},
 			// 3) Import cluster
@@ -585,6 +593,9 @@ func TestAccSKEMax(t *testing.T) {
 
 					// Audit: updated from true to false
 					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "audit.enabled", testutil.ConvertConfigVariable(configVarsMaxUpdated()["audit_enabled"])),
+
+					// Labels: updated from value to updated-value
+					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "labels.label_key", testutil.ConvertConfigVariable(configVarsMaxUpdated()["cluster_label_value"])),
 				),
 			},
 			// Deletion is done by the framework implicitly

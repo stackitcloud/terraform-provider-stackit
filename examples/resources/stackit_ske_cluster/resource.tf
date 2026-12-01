@@ -26,4 +26,7 @@ resource "stackit_ske_cluster" "example" {
   audit = {
     enabled = true
   }
+  labels = {
+    "env" = "production"
+  }
 }
