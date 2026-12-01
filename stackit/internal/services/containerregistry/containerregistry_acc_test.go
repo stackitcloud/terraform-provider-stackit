@@ -103,74 +103,145 @@ func TestAccContainerRegistryArtifactoryLifecycle(t *testing.T) {
 }
 
 func TestAccContainerRegistryArtifactoryMax(t *testing.T) {
-	// Note: The STACKIT Container Registry API requires upstream credentials whenever a proxy cache is configured.
-	dockerUsername := os.Getenv("TF_ACC_CONTAINER_REGISTRY_DOCKER_USERNAME")
-	dockerPassword := os.Getenv("TF_ACC_CONTAINER_REGISTRY_DOCKER_PASSWORD")
+	username := os.Getenv("TF_ACC_CONTAINER_REGISTRY_USERNAME")
+	if username == "" {
+		username = os.Getenv("TF_ACC_CONTAINER_REGISTRY_DOCKER_USERNAME")
+	}
 
-	if dockerUsername == "" || dockerPassword == "" {
-		t.Skip("Skipping TestAccContainerRegistryArtifactoryMax: TF_ACC_CONTAINER_REGISTRY_DOCKER_USERNAME or TF_ACC_CONTAINER_REGISTRY_DOCKER_PASSWORD not set")
+	password := os.Getenv("TF_ACC_CONTAINER_REGISTRY_PASSWORD")
+	if password == "" {
+		password = os.Getenv("TF_ACC_CONTAINER_REGISTRY_DOCKER_PASSWORD")
+	}
+
+	hasCredentials := username != "" && password != ""
+	passwordVersion1 := 0
+	passwordVersion2 := 0
+
+	if hasCredentials {
+		passwordVersion1 = 1
+		passwordVersion2 = 2
 	}
 
 	testConfigVarsMax := config.Variables{
-		"project_id":              config.StringVariable(testutil.ProjectId),
-		"name":                    config.StringVariable(artifactoryNameMax),
-		"description":             config.StringVariable("Docker Hub mirror"),
-		"docker_username":         config.StringVariable(dockerUsername),
-		"docker_password":         config.StringVariable(dockerPassword),
-		"docker_password_version": config.IntegerVariable(1),
+		"project_id":       config.StringVariable(testutil.ProjectId),
+		"name":             config.StringVariable(artifactoryNameMax),
+		"description":      config.StringVariable("Harbor mirror"),
+		"username":         config.StringVariable(username),
+		"password":         config.StringVariable(password),
+		"password_version": config.IntegerVariable(passwordVersion1),
 	}
 
 	testConfigVarsMaxUpdated := config.Variables{
-		"project_id":              config.StringVariable(testutil.ProjectId),
-		"name":                    config.StringVariable(artifactoryNameMax),
-		"description":             config.StringVariable("Docker Hub mirror updated"),
-		"docker_username":         config.StringVariable(dockerUsername),
-		"docker_password":         config.StringVariable(dockerPassword),
-		"docker_password_version": config.IntegerVariable(2),
+		"project_id":       config.StringVariable(testutil.ProjectId),
+		"name":             config.StringVariable(artifactoryNameMax),
+		"description":      config.StringVariable("Harbor mirror updated"),
+		"username":         config.StringVariable(username),
+		"password":         config.StringVariable(password),
+		"password_version": config.IntegerVariable(passwordVersion2),
+	}
+
+	testConfigVarsMaxNoDesc := config.Variables{
+		"project_id":       config.StringVariable(testutil.ProjectId),
+		"name":             config.StringVariable(artifactoryNameMax),
+		"description":      config.StringVariable(""),
+		"username":         config.StringVariable(username),
+		"password":         config.StringVariable(password),
+		"password_version": config.IntegerVariable(passwordVersion2),
+	}
+
+	step1Checks := []resource.TestCheckFunc{
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "project_id", testutil.ProjectId),
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "name", artifactoryNameMax),
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.registry_type", "harbor"),
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.url", "https://registry.onstackit.cloud"),
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.description", "Harbor mirror"),
+		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret"),
+		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo"),
+		resource.TestCheckResourceAttrSet("stackit_containerregistry_artifactory.this", "id"),
+	}
+
+	if hasCredentials {
+		step1Checks = append(step1Checks,
+			resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_key", username),
+			resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo_version", "1"),
+		)
+	} else {
+		step1Checks = append(step1Checks,
+			resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials"),
+		)
+	}
+
+	step2Checks := []resource.TestCheckFunc{
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "project_id", testutil.ProjectId),
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "name", artifactoryNameMax),
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.registry_type", "harbor"),
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.url", "https://registry.onstackit.cloud"),
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.description", "Harbor mirror updated"),
+		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret"),
+		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo"),
+		resource.TestCheckResourceAttrSet("stackit_containerregistry_artifactory.this", "id"),
+		testAccWaitDelay(10 * time.Second),
+	}
+
+	if hasCredentials {
+		step2Checks = append(step2Checks,
+			resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_key", username),
+			resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo_version", "2"),
+		)
+	} else {
+		step2Checks = append(step2Checks,
+			resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials"),
+		)
+	}
+
+	step3Checks := []resource.TestCheckFunc{
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "project_id", testutil.ProjectId),
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "name", artifactoryNameMax),
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.registry_type", "harbor"),
+		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.url", "https://registry.onstackit.cloud"),
+		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.description"),
+		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret"),
+		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo"),
+		resource.TestCheckResourceAttrSet("stackit_containerregistry_artifactory.this", "id"),
+		testAccWaitDelay(10 * time.Second),
+	}
+
+	if hasCredentials {
+		step3Checks = append(step3Checks,
+			resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_key", username),
+			resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo_version", "2"),
+		)
+	} else {
+		step3Checks = append(step3Checks,
+			resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials"),
+		)
 	}
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutil.TestAccProtoV6ProviderFactories,
 		CheckDestroy:             testAccCheckContainerRegistryArtifactoryDestroy,
 		Steps: []resource.TestStep{
-			// Step 1: Create Artifactory with proxy and credentials
+			// Step 1: Create Artifactory with proxy
 			{
 				Config:          testutil.NewConfigBuilder().BuildProviderConfig() + "\n" + resourceMax,
 				ConfigVariables: testConfigVarsMax,
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "project_id", testutil.ProjectId),
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "name", artifactoryNameMax),
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.registry_type", "docker-hub"),
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.url", "https://registry-1.docker.io"),
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.description", "Docker Hub mirror"),
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_key", dockerUsername),
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo_version", "1"),
-					resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret"),
-					resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo"),
-					resource.TestCheckResourceAttrSet("stackit_containerregistry_artifactory.this", "id"),
-				),
+				Check:           resource.ComposeAggregateTestCheckFunc(step1Checks...),
 			},
-			// Step 2: Update proxy description and rotate credentials (bump version counter)
+			// Step 2: Update proxy description and rotate credentials (if set)
 			{
 				Config:          testutil.NewConfigBuilder().BuildProviderConfig() + "\n" + resourceMax,
 				ConfigVariables: testConfigVarsMaxUpdated,
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "project_id", testutil.ProjectId),
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "name", artifactoryNameMax),
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.registry_type", "docker-hub"),
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.url", "https://registry-1.docker.io"),
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.description", "Docker Hub mirror updated"),
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_key", dockerUsername),
-					resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo_version", "2"),
-					resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret"),
-					resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo"),
-					resource.TestCheckResourceAttrSet("stackit_containerregistry_artifactory.this", "id"),
-					testAccWaitDelay(10*time.Second),
-				),
+				Check:           resource.ComposeAggregateTestCheckFunc(step2Checks...),
 			},
-			// Step 3: Import state
+			// Step 3: Remove proxy description (verifies clearing description doesn't cause state drift)
 			{
-				ConfigVariables:   testConfigVarsMaxUpdated,
+				Config:          testutil.NewConfigBuilder().BuildProviderConfig() + "\n" + resourceMax,
+				ConfigVariables: testConfigVarsMaxNoDesc,
+				Check:           resource.ComposeAggregateTestCheckFunc(step3Checks...),
+			},
+			// Step 4: Import state
+			{
+				ConfigVariables:   testConfigVarsMaxNoDesc,
 				ResourceName:      "stackit_containerregistry_artifactory.this",
 				ImportState:       true,
 				ImportStateVerify: true,
