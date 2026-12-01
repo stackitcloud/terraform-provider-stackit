@@ -202,10 +202,17 @@ func mapDataSourceFields(ctx context.Context, artifactory *registry.Artifactory,
 	if artifactory.Proxy == nil {
 		model.Proxy = types.ObjectNull(dsProxyTypes)
 	} else {
+		var desc types.String
+		if artifactory.Proxy.Description == nil || *artifactory.Proxy.Description == "" {
+			desc = types.StringNull()
+		} else {
+			desc = types.StringPointerValue(artifactory.Proxy.Description)
+		}
+
 		p := dsProxyModel{
 			RegistryType: types.StringValue(artifactory.Proxy.RegistryType),
 			Url:          types.StringValue(artifactory.Proxy.Url),
-			Description:  types.StringPointerValue(artifactory.Proxy.Description),
+			Description:  desc,
 		}
 
 		proxyObj, diags := types.ObjectValueFrom(ctx, dsProxyTypes, p)

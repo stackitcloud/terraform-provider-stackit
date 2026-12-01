@@ -106,6 +106,30 @@ func TestMapFields(t *testing.T) {
 				model.Proxy = proxyObj
 			}),
 		},
+		{
+			description: "with proxy and empty description from API",
+			input: fixtureArtifactory(func(art *registry.Artifactory) {
+				emptyDesc := ""
+				art.Proxy = &registry.Proxy{
+					RegistryType: "docker-hub",
+					Url:          "https://registry-1.docker.io",
+					Description:  &emptyDesc,
+				}
+			}),
+			expected: fixtureModel(t, func(model *Model) {
+				proxyObj, diags := types.ObjectValueFrom(ctx, proxyTypes, proxyModel{
+					RegistryType: types.StringValue("docker-hub"),
+					Url:          types.StringValue("https://registry-1.docker.io"),
+					Description:  types.StringNull(),
+					Credentials:  types.ObjectNull(credentialsTypes),
+				})
+				if diags.HasError() {
+					t.Fatalf("unexpected diags creating proxy: %v", diags)
+				}
+
+				model.Proxy = proxyObj
+			}),
+		},
 	}
 
 	for _, tt := range tests {
@@ -336,6 +360,35 @@ func TestToUpdatePayload(t *testing.T) {
 
 		if payload.Proxy.Credentials == nil || payload.Proxy.Credentials.AccessKey != "updated-user" || payload.Proxy.Credentials.AccessSecret != "updated-secret" {
 			t.Errorf("expected credentials updated-user/updated-secret, got %v", payload.Proxy.Credentials)
+		}
+	})
+
+	t.Run("with proxy removing description sends empty string", func(t *testing.T) {
+		proxyObj, diags := types.ObjectValueFrom(ctx, proxyTypes, proxyModel{
+			RegistryType: types.StringValue("docker-hub"),
+			Url:          types.StringValue("https://registry-1.docker.io"),
+			Description:  types.StringNull(),
+			Credentials:  types.ObjectNull(credentialsTypes),
+		})
+		if diags.HasError() {
+			t.Fatalf("unexpected diags: %v", diags)
+		}
+
+		model := &Model{
+			Proxy: proxyObj,
+		}
+
+		payload, err := toUpdatePayload(ctx, model, nil, model)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		if payload.Proxy == nil {
+			t.Fatal("expected proxy to not be nil")
+		}
+
+		if payload.Proxy.Description == nil || *payload.Proxy.Description != "" {
+			t.Errorf("expected empty string description to clear upstream description, got %v", payload.Proxy.Description)
 		}
 	})
 

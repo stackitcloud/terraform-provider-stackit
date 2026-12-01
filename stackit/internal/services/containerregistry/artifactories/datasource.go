@@ -270,10 +270,17 @@ func mapFields(ctx context.Context, artifactories []registry.Artifactory, model 
 		if art.Proxy == nil {
 			item.Proxy = types.ObjectNull(proxyTypes)
 		} else {
+			var desc types.String
+			if art.Proxy.Description == nil || *art.Proxy.Description == "" {
+				desc = types.StringNull()
+			} else {
+				desc = types.StringPointerValue(art.Proxy.Description)
+			}
+
 			p := proxyItemModel{
 				RegistryType: types.StringValue(art.Proxy.RegistryType),
 				Url:          types.StringValue(art.Proxy.Url),
-				Description:  types.StringPointerValue(art.Proxy.Description),
+				Description:  desc,
 			}
 
 			proxyObj, diags := types.ObjectValueFrom(ctx, proxyTypes, p)

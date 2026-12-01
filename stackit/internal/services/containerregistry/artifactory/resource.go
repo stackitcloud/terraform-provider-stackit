@@ -638,6 +638,8 @@ func toUpdatePayload(ctx context.Context, model, stateModel, configModel *Model)
 
 		if !tfutils.IsUndefined(p.Description) {
 			updateProxyReq.SetDescription(p.Description.ValueString())
+		} else {
+			updateProxyReq.SetDescription("")
 		}
 
 		if !tfutils.IsUndefined(p.Credentials) {
@@ -750,7 +752,16 @@ func mapFields(ctx context.Context, artifactory *registry.Artifactory, model *Mo
 
 		p.RegistryType = types.StringValue(artifactory.Proxy.RegistryType)
 		p.Url = types.StringValue(artifactory.Proxy.Url)
-		p.Description = types.StringPointerValue(artifactory.Proxy.Description)
+
+		if artifactory.Proxy.Description == nil || *artifactory.Proxy.Description == "" {
+			if !p.Description.IsNull() && p.Description.ValueString() == "" {
+				p.Description = types.StringValue("")
+			} else {
+				p.Description = types.StringNull()
+			}
+		} else {
+			p.Description = types.StringPointerValue(artifactory.Proxy.Description)
+		}
 
 		if artifactory.Proxy.Credentials == nil {
 			p.Credentials = types.ObjectNull(credentialsTypes)
