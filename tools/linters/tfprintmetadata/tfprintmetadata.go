@@ -2,6 +2,7 @@ package tfprintmetadata
 
 import (
 	"go/ast"
+	"go/types"
 	"strings"
 
 	"github.com/golangci/plugin-module-register/register"
@@ -12,26 +13,21 @@ import (
 	"github.com/stackitcloud/terraform-provider-stackit/tools/internal/lintutils"
 )
 
-const analyzerName = "tfprintmetadata"
+const (
+	analyzerName = "tfprintmetadata"
+	targetPkg    = "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/testutil"
+	targetFunc   = "PrintMetadata"
+)
 
 var Analyzer = &analysis.Analyzer{
 	Name:     analyzerName,
-	Doc:      "Ensures that testutil.PrintMetadata is always called as the first thing in all test cases starting with the name TestAcc",
+	Doc:      "Ensures testutil.PrintMetadata is always called as the first thing in all test cases starting with the name TestAcc",
 	Requires: []*analysis.Analyzer{inspect.Analyzer},
 	Run:      run,
 }
 
-const (
-	targetFuncPrefix = "TestAcc"
-	targetFuncName   = "PrintMetadata"
-	targetPkg        = "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/testutil"
-)
-
 func run(pass *analysis.Pass) (any, error) {
-	inspectNode, ok := pass.ResultOf[inspect.Analyzer].(*inspector.Inspector)
-	if !ok || inspectNode == nil {
-		return nil, nil
-	}
+	inspectNode := pass.ResultOf[inspect.Analyzer].(*inspector.Inspector)
 
 	nodeFilter := []ast.Node{
 		(*ast.FuncDecl)(nil),
@@ -40,14 +36,14 @@ func run(pass *analysis.Pass) (any, error) {
 	inspectNode.Preorder(nodeFilter, func(n ast.Node) {
 		funcDecl := n.(*ast.FuncDecl)
 
-		if !isTestAccCase(funcDecl) {
+		if !isAccTestCase(funcDecl) {
 			return
 		}
 
-		if !hasPrintMetadataFirst(funcDecl, pass) {
+		if funcDecl.Body == nil || len(funcDecl.Body.List) == 0 || !isFirstStmtPrintMetadata(funcDecl.Body.List[0], pass.TypesInfo) {
 			pass.Reportf(
 				funcDecl.Name.Pos(),
-				"%s: test case %s must call testutil.PrintMetadata as the first statement",
+				"%s: testutil.PrintMetadata must be called as the first thing in %s",
 				analyzerName,
 				funcDecl.Name.Name,
 			)
@@ -57,30 +53,14 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-func isTestAccCase(fn *ast.FuncDecl) bool {
-	// 1. Must be a standalone function, not a method (no receiver)
+func isAccTestCase(fn *ast.FuncDecl) bool {
 	if fn.Recv != nil {
 		return false
 	}
-
-	// 2. Must start with "TestAcc"
-	if !strings.HasPrefix(fn.Name.Name, targetFuncPrefix) {
-		return false
-	}
-
-	return true
+	return strings.HasPrefix(fn.Name.Name, "TestAcc")
 }
 
-func hasPrintMetadataFirst(fn *ast.FuncDecl, pass *analysis.Pass) bool {
-	if fn.Body == nil || len(fn.Body.List) == 0 {
-		return false
-	}
-
-	firstStmt := fn.Body.List[0]
-	return isPrintMetadataCall(firstStmt, pass)
-}
-
-func isPrintMetadataCall(stmt ast.Stmt, pass *analysis.Pass) bool {
+func isFirstStmtPrintMetadata(stmt ast.Stmt, info *types.Info) bool {
 	exprStmt, ok := stmt.(*ast.ExprStmt)
 	if !ok {
 		return false
@@ -91,25 +71,26 @@ func isPrintMetadataCall(stmt ast.Stmt, pass *analysis.Pass) bool {
 		return false
 	}
 
-	// 1. If type information is available, resolve the package and function name.
-	if pass != nil && pass.TypesInfo != nil {
-		pkgPath, calledFuncName := lintutils.GetCallInfo(call, pass.TypesInfo)
-		if pkgPath != "" {
-			return calledFuncName == targetFuncName &&
-				(pkgPath == targetPkg || strings.HasSuffix(pkgPath, "/testutil") || pkgPath == "testutil")
+	return isPrintMetadataCall(call, info)
+}
+
+func isPrintMetadataCall(call *ast.CallExpr, info *types.Info) bool {
+	if info != nil {
+		pkgPath, calledFuncName := lintutils.GetCallInfo(call, info)
+		if calledFuncName != "" {
+			return calledFuncName == targetFunc && (pkgPath == targetPkg || strings.HasSuffix(pkgPath, "/testutil") || pkgPath == "testutil")
 		}
 	}
 
-	// 2. Fallback to syntax inspection (for LoadModeSyntax, incomplete types, or tests)
-	if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
-		if sel.Sel.Name == targetFuncName {
-			if ident, ok := sel.X.(*ast.Ident); ok {
-				return ident.Name == "testutil"
-			}
-		}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
 	}
-
-	return false
+	if sel.Sel.Name != targetFunc {
+		return false
+	}
+	ident, ok := sel.X.(*ast.Ident)
+	return ok && ident.Name == "testutil"
 }
 
 func init() {
