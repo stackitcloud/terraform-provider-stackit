@@ -223,6 +223,7 @@ func (h *testHelper[T]) run(t *testing.T) {
 	var testRoundTripper http.RoundTripper = &http.Transport{
 		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13},
 	}
+
 	retryTransport := expectedRetryTransport(testRoundTripper)
 	retryTransport.AdditionalRetryStatusCodes = h.expectedAdditionalRetryStatusCodes
 
