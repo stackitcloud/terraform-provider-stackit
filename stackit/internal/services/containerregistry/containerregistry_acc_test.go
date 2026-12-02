@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"testing"
 	"time"
 
@@ -103,50 +102,22 @@ func TestAccContainerRegistryArtifactoryLifecycle(t *testing.T) {
 }
 
 func TestAccContainerRegistryArtifactoryMax(t *testing.T) {
-	username := os.Getenv("TF_ACC_CONTAINER_REGISTRY_USERNAME")
-	if username == "" {
-		username = os.Getenv("TF_ACC_CONTAINER_REGISTRY_DOCKER_USERNAME")
-	}
-
-	password := os.Getenv("TF_ACC_CONTAINER_REGISTRY_PASSWORD")
-	if password == "" {
-		password = os.Getenv("TF_ACC_CONTAINER_REGISTRY_DOCKER_PASSWORD")
-	}
-
-	hasCredentials := username != "" && password != ""
-	passwordVersion1 := 0
-	passwordVersion2 := 0
-
-	if hasCredentials {
-		passwordVersion1 = 1
-		passwordVersion2 = 2
-	}
-
 	testConfigVarsMax := config.Variables{
-		"project_id":       config.StringVariable(testutil.ProjectId),
-		"name":             config.StringVariable(artifactoryNameMax),
-		"description":      config.StringVariable("Harbor mirror"),
-		"username":         config.StringVariable(username),
-		"password":         config.StringVariable(password),
-		"password_version": config.IntegerVariable(passwordVersion1),
+		"project_id":  config.StringVariable(testutil.ProjectId),
+		"name":        config.StringVariable(artifactoryNameMax),
+		"description": config.StringVariable("Harbor mirror"),
 	}
 
 	testConfigVarsMaxUpdated := config.Variables{
-		"project_id":       config.StringVariable(testutil.ProjectId),
-		"name":             config.StringVariable(artifactoryNameMax),
-		"description":      config.StringVariable("Harbor mirror updated"),
-		"username":         config.StringVariable(username),
-		"password":         config.StringVariable(password),
-		"password_version": config.IntegerVariable(passwordVersion2),
+		"project_id":  config.StringVariable(testutil.ProjectId),
+		"name":        config.StringVariable(artifactoryNameMax),
+		"description": config.StringVariable("Harbor mirror updated"),
 	}
 
 	testConfigVarsMaxNoDesc := config.Variables{
-		"project_id":       config.StringVariable(testutil.ProjectId),
-		"name":             config.StringVariable(artifactoryNameMax),
-		"description":      config.StringVariable(""),
-		"username":         config.StringVariable(username),
-		"password":         config.StringVariable(password),
-		"password_version": config.IntegerVariable(passwordVersion2),
+		"project_id":  config.StringVariable(testutil.ProjectId),
+		"name":        config.StringVariable(artifactoryNameMax),
+		"description": config.StringVariable(""),
 	}
 
 	step1Checks := []resource.TestCheckFunc{
@@ -155,20 +126,8 @@ func TestAccContainerRegistryArtifactoryMax(t *testing.T) {
 		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.registry_type", "harbor"),
 		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.url", "https://registry.onstackit.cloud"),
 		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.description", "Harbor mirror"),
-		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret"),
-		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo"),
+		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials"),
 		resource.TestCheckResourceAttrSet("stackit_containerregistry_artifactory.this", "id"),
-	}
-
-	if hasCredentials {
-		step1Checks = append(step1Checks,
-			resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_key", username),
-			resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo_version", "1"),
-		)
-	} else {
-		step1Checks = append(step1Checks,
-			resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials"),
-		)
 	}
 
 	step2Checks := []resource.TestCheckFunc{
@@ -177,21 +136,9 @@ func TestAccContainerRegistryArtifactoryMax(t *testing.T) {
 		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.registry_type", "harbor"),
 		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.url", "https://registry.onstackit.cloud"),
 		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.description", "Harbor mirror updated"),
-		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret"),
-		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo"),
+		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials"),
 		resource.TestCheckResourceAttrSet("stackit_containerregistry_artifactory.this", "id"),
 		testAccWaitDelay(10 * time.Second),
-	}
-
-	if hasCredentials {
-		step2Checks = append(step2Checks,
-			resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_key", username),
-			resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo_version", "2"),
-		)
-	} else {
-		step2Checks = append(step2Checks,
-			resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials"),
-		)
 	}
 
 	step3Checks := []resource.TestCheckFunc{
@@ -200,21 +147,9 @@ func TestAccContainerRegistryArtifactoryMax(t *testing.T) {
 		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.registry_type", "harbor"),
 		resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.url", "https://registry.onstackit.cloud"),
 		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.description"),
-		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret"),
-		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo"),
+		resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials"),
 		resource.TestCheckResourceAttrSet("stackit_containerregistry_artifactory.this", "id"),
 		testAccWaitDelay(10 * time.Second),
-	}
-
-	if hasCredentials {
-		step3Checks = append(step3Checks,
-			resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_key", username),
-			resource.TestCheckResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials.access_secret_wo_version", "2"),
-		)
-	} else {
-		step3Checks = append(step3Checks,
-			resource.TestCheckNoResourceAttr("stackit_containerregistry_artifactory.this", "proxy.credentials"),
-		)
 	}
 
 	resource.Test(t, resource.TestCase{
@@ -227,7 +162,7 @@ func TestAccContainerRegistryArtifactoryMax(t *testing.T) {
 				ConfigVariables: testConfigVarsMax,
 				Check:           resource.ComposeAggregateTestCheckFunc(step1Checks...),
 			},
-			// Step 2: Update proxy description and rotate credentials (if set)
+			// Step 2: Update proxy description
 			{
 				Config:          testutil.NewConfigBuilder().BuildProviderConfig() + "\n" + resourceMax,
 				ConfigVariables: testConfigVarsMaxUpdated,
@@ -245,11 +180,6 @@ func TestAccContainerRegistryArtifactoryMax(t *testing.T) {
 				ResourceName:      "stackit_containerregistry_artifactory.this",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateVerifyIgnore: []string{
-					"proxy.credentials.access_secret",
-					"proxy.credentials.access_secret_wo",
-					"proxy.credentials.access_secret_wo_version",
-				},
 				ImportStateCheck: func(_ []*terraform.InstanceState) error {
 					time.Sleep(10 * time.Second)
 					return nil
