@@ -90,6 +90,8 @@ func (d *artifactoryDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			"region": schema.StringAttribute{
 				Description: descriptions["region"],
 				Optional:    true,
+				// must be computed to allow for storing the override value from the provider
+				Computed: true,
 			},
 			"artifactory_id": schema.StringAttribute{
 				Description: descriptions["artifactory_id"],

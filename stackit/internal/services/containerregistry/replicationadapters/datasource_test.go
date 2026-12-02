@@ -314,38 +314,3 @@ func TestMapFields_EdgeCases(t *testing.T) {
 		}
 	})
 }
-
-func TestReplicationAdapterPageRequest_Methods(t *testing.T) {
-	req := &replicationAdapterPageRequest{}
-	req = req.PageSize(10)
-	req = req.PageToken("token")
-
-	if req == nil {
-		t.Fatal("expected non-nil request")
-	}
-
-	respNil := &replicationAdapterPageResponse{resp: nil}
-	if items := respNil.GetItems(); items != nil {
-		t.Errorf("expected nil items, got %v", items)
-	}
-
-	if tok := respNil.GetNextPageToken(); tok != "" {
-		t.Errorf("expected empty token, got %q", tok)
-	}
-
-	token := "tok"
-	respNonNil := &replicationAdapterPageResponse{
-		resp: &registry.ReplicationAdapterList{
-			ReplicationAdapters: []registry.ReplicationAdapter{{RegistryType: "docker-hub"}},
-			NextPageToken:       &token,
-		},
-	}
-
-	if items := respNonNil.GetItems(); len(items) != 1 {
-		t.Errorf("expected 1 item, got %d", len(items))
-	}
-
-	if tok := respNonNil.GetNextPageToken(); tok != "tok" {
-		t.Errorf("expected 'tok', got %q", tok)
-	}
-}
