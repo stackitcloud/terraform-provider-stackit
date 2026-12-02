@@ -99,6 +99,7 @@ type Model struct {
 	ServiceAccountIssuer  types.String `tfsdk:"service_account_issuer"`
 	Region                types.String `tfsdk:"region"`
 	Access                types.Object `tfsdk:"access"`
+	Labels                types.Map    `tfsdk:"labels"`
 }
 
 // Struct corresponding to Model.NodePools[i]
@@ -437,6 +438,7 @@ var descriptions = map[string]string{
 	"access_idp_type":     "The IDP type. Possible values: 'stackit'.",
 	"audit":               "Cluster audit log forwarding configuration.",
 	"audit_enabled":       "Enable cluster audit log forwarding to a Telemetry Router.",
+	"labels":              "Labels are key-value string pairs which can be attached to the cluster.",
 }
 
 // Schema defines the schema for the resource.
@@ -950,6 +952,11 @@ func (r *clusterResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 					},
 				},
 			},
+			"labels": schema.MapAttribute{
+				Description: descriptions["labels"],
+				Optional:    true,
+				ElementType: types.StringType,
+			},
 		},
 	}
 }
@@ -1149,11 +1156,18 @@ func (r *clusterResource) createOrUpdateCluster(ctx context.Context, diags *diag
 		return
 	}
 
+	labels, err := utils.LabelsToPayload(ctx, model.Labels)
+	if err != nil {
+		core.LogAndAddError(ctx, diags, "Error creating/updating cluster", fmt.Sprintf("Creating labels API payload: %v", err))
+		return
+	}
+
 	payload := ske.CreateOrUpdateClusterPayload{
 		Audit:       audit,
 		Extensions:  extensions,
 		Hibernation: hibernations,
 		Kubernetes:  *kubernetes,
+		Labels:      &labels,
 		Maintenance: maintenance,
 		Network:     network,
 		Nodepools:   nodePools,
@@ -1734,6 +1748,13 @@ func mapFields(ctx context.Context, cl *ske.Cluster, m *Model, region string) er
 	if err != nil {
 		return fmt.Errorf("map access: %w", err)
 	}
+
+	labels, err := utils.MapLabels(ctx, cl.Labels, m.Labels)
+	if err != nil {
+		return fmt.Errorf("map labels: %w", err)
+	}
+
+	m.Labels = labels
 
 	return nil
 }
