@@ -11,7 +11,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
-	"github.com/stackitcloud/stackit-sdk-go/core/experimental/paginate"
 	registry "github.com/stackitcloud/stackit-sdk-go/services/registry/v1api"
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
@@ -96,6 +95,8 @@ func (d *replicationAdaptersDataSource) Schema(_ context.Context, _ datasource.S
 			"region": schema.StringAttribute{
 				Description: descriptions["region"],
 				Optional:    true,
+				// must be computed to allow for storing the override value from the provider
+				Computed: true,
 			},
 			"results": schema.ListNestedAttribute{
 				Description: descriptions["results"],
@@ -138,9 +139,7 @@ func (d *replicationAdaptersDataSource) Read(ctx context.Context, req datasource
 	ctx = tflog.SetField(ctx, "project_id", projectId)
 	ctx = tflog.SetField(ctx, "region", region)
 
-	adapters, err := paginate.All(&replicationAdapterPageRequest{
-		req: d.client.ListReplicationAdapters(ctx, projectId, region),
-	})
+	listResp, err := d.client.ListReplicationAdapters(ctx, projectId, region).Execute()
 	if err != nil {
 		utils.LogError(
 			ctx,
@@ -158,7 +157,7 @@ func (d *replicationAdaptersDataSource) Read(ctx context.Context, req datasource
 
 	ctx = core.LogResponse(ctx)
 
-	err = mapFields(ctx, adapters, &model, region)
+	err = mapFields(ctx, listResp.GetReplicationAdapters(), &model, region)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading replication adapters", fmt.Sprintf("Mapping API response: %v", err))
 		return
@@ -168,43 +167,6 @@ func (d *replicationAdaptersDataSource) Read(ctx context.Context, req datasource
 	resp.Diagnostics.Append(diags...)
 
 	tflog.Info(ctx, "Container Registry replication adapters read")
-}
-
-type replicationAdapterPageRequest struct {
-	req registry.ApiListReplicationAdaptersRequest
-}
-
-type replicationAdapterPageResponse struct {
-	resp *registry.ReplicationAdapterList
-}
-
-func (r *replicationAdapterPageRequest) PageSize(_ int32) *replicationAdapterPageRequest {
-	return r
-}
-
-func (r *replicationAdapterPageRequest) PageToken(_ string) *replicationAdapterPageRequest {
-	return r
-}
-
-func (r *replicationAdapterPageRequest) Execute() (*replicationAdapterPageResponse, error) {
-	resp, err := r.req.Execute()
-	return &replicationAdapterPageResponse{resp: resp}, err
-}
-
-func (r *replicationAdapterPageResponse) GetItems() []registry.ReplicationAdapter {
-	if r.resp == nil {
-		return nil
-	}
-
-	return r.resp.GetReplicationAdapters()
-}
-
-func (r *replicationAdapterPageResponse) GetNextPageToken() string {
-	if r.resp == nil {
-		return ""
-	}
-
-	return r.resp.GetNextPageToken()
 }
 
 func mapFields(ctx context.Context, adapters []registry.ReplicationAdapter, model *DataSourceModel, region string) error {

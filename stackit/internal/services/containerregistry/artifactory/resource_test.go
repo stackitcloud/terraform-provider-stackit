@@ -318,6 +318,42 @@ func TestToUpdatePayload(t *testing.T) {
 		}
 	})
 
+	t.Run("toUpdatePayload removing credentials returns error", func(t *testing.T) {
+		credsObj, diags := types.ObjectValueFrom(ctx, credentialsTypes, credentialsModel{
+			AccessKey:    types.StringValue("user"),
+			AccessSecret: types.StringValue("secret"),
+		})
+		if diags.HasError() {
+			t.Fatalf("unexpected diags: %v", diags)
+		}
+
+		stateProxyObj, diags := types.ObjectValueFrom(ctx, proxyTypes, proxyModel{
+			RegistryType: types.StringValue("docker-hub"),
+			Url:          types.StringValue("https://registry-1.docker.io"),
+			Credentials:  credsObj,
+		})
+		if diags.HasError() {
+			t.Fatalf("unexpected diags: %v", diags)
+		}
+
+		planProxyObj, diags := types.ObjectValueFrom(ctx, proxyTypes, proxyModel{
+			RegistryType: types.StringValue("docker-hub"),
+			Url:          types.StringValue("https://registry-1.docker.io"),
+			Credentials:  types.ObjectNull(credentialsTypes),
+		})
+		if diags.HasError() {
+			t.Fatalf("unexpected diags: %v", diags)
+		}
+
+		stateModel := &Model{Proxy: stateProxyObj}
+		planModel := &Model{Proxy: planProxyObj}
+
+		_, err := toUpdatePayload(ctx, planModel, stateModel, planModel)
+		if err == nil {
+			t.Error("expected error when removing credentials on update")
+		}
+	})
+
 	t.Run("with proxy and credentials", func(t *testing.T) {
 		credsObj, diags := types.ObjectValueFrom(ctx, credentialsTypes, credentialsModel{
 			AccessKey:    types.StringValue("updated-user"),

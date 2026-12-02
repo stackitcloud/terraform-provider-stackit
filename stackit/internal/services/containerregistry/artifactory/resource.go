@@ -247,6 +247,17 @@ func (r *artifactoryResource) Schema(_ context.Context, _ resource.SchemaRequest
 					"credentials": schema.SingleNestedAttribute{
 						Description: descriptions["proxy.credentials"],
 						Optional:    true,
+						PlanModifiers: []planmodifier.Object{
+							objectplanmodifier.RequiresReplaceIf(
+								func(_ context.Context, req planmodifier.ObjectRequest, resp *objectplanmodifier.RequiresReplaceIfFuncResponse) {
+									if !req.StateValue.IsNull() && req.PlanValue.IsNull() {
+										resp.RequiresReplace = true
+									}
+								},
+								"If proxy credentials are removed, the artifactory must be replaced.",
+								"If proxy credentials are removed, the artifactory must be replaced.",
+							),
+						},
 						Attributes: map[string]schema.Attribute{
 							"access_key": schema.StringAttribute{
 								Description: descriptions["proxy.credentials.access_key"],
@@ -257,8 +268,10 @@ func (r *artifactoryResource) Schema(_ context.Context, _ resource.SchemaRequest
 								Optional:    true,
 								Sensitive:   true,
 								Validators: []validator.String{
-									stringvalidator.ConflictsWith(
+									stringvalidator.ExactlyOneOf(
 										path.MatchRelative().AtParent().AtName("access_secret_wo"),
+									),
+									stringvalidator.ConflictsWith(
 										path.MatchRelative().AtParent().AtName("access_secret_wo_version"),
 									),
 									stringvalidator.PreferWriteOnlyAttribute(
@@ -642,23 +655,27 @@ func toUpdatePayload(ctx context.Context, model, stateModel, configModel *Model)
 			updateProxyReq.SetDescription("")
 		}
 
+		var stateCreds *credentialsModel
+		if stateModel != nil && !tfutils.IsUndefined(stateModel.Proxy) {
+			var sp proxyModel
+			if d := stateModel.Proxy.As(ctx, &sp, basetypes.ObjectAsOptions{}); !d.HasError() && !tfutils.IsUndefined(sp.Credentials) {
+				var sc credentialsModel
+				if d2 := sp.Credentials.As(ctx, &sc, basetypes.ObjectAsOptions{}); !d2.HasError() {
+					stateCreds = &sc
+				}
+			}
+		}
+
+		if stateCreds != nil && tfutils.IsUndefined(p.Credentials) {
+			return nil, fmt.Errorf("proxy credentials cannot be removed; artifactory must be replaced")
+		}
+
 		if !tfutils.IsUndefined(p.Credentials) {
 			var creds credentialsModel
 
 			diags := p.Credentials.As(ctx, &creds, basetypes.ObjectAsOptions{})
 			if diags.HasError() {
 				return nil, fmt.Errorf("converting credentials object: %v", diags.Errors())
-			}
-
-			var stateCreds *credentialsModel
-			if stateModel != nil && !tfutils.IsUndefined(stateModel.Proxy) {
-				var sp proxyModel
-				if d := stateModel.Proxy.As(ctx, &sp, basetypes.ObjectAsOptions{}); !d.HasError() && !tfutils.IsUndefined(sp.Credentials) {
-					var sc credentialsModel
-					if d2 := sp.Credentials.As(ctx, &sc, basetypes.ObjectAsOptions{}); !d2.HasError() {
-						stateCreds = &sc
-					}
-				}
 			}
 
 			var configCreds *credentialsModel

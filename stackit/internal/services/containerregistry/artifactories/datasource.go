@@ -118,6 +118,8 @@ func (d *artifactoriesDataSource) Schema(_ context.Context, _ datasource.SchemaR
 			"region": schema.StringAttribute{
 				Description: descriptions["region"],
 				Optional:    true,
+				// must be computed to allow for storing the override value from the provider
+				Computed: true,
 			},
 			"results": schema.ListNestedAttribute{
 				Description: descriptions["results"],
