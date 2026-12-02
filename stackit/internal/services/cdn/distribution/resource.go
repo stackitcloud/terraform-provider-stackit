@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int32validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
@@ -115,6 +116,20 @@ var schemaDescriptions = map[string]string{
 	"config_cache_config_query_string_vary_enabled":    "When true, the CDN varies its cache by the request query string. If query_string_vary_parameters is empty, every unique query-string combination produces its own cache entry; if non-empty, only the listed parameters influence the cache key.",
 	"config_cache_config_query_string_vary_parameters": "Allowlist of query-string parameter names that participate in the cache key when query_string_vary_enabled is true. Ignored while query_string_vary_enabled is false, but still stored so it can be re-activated without losing the list.",
 	"config_cache_config_cache_key_headers":            "HTTP request header names whose values participate in the cache key. Each entry multiplies the number of cache variants by the number of distinct values observed for that header.",
+
+	"config_log_sink":                                 "Configures a log sink to export the distribution's access logs. Only one of Loki or OTLP can be configured at a time; the sink is selected via the `type` attribute. Note: because the API never returns raw credentials, `username`, `password`, and `token` are preserved from state during Read operations. If the sink type is changed outside of Terraform, previously stored credentials are cleared on refresh and must be re-applied via `terraform apply`.",
+	"data_source_config_log_sink":                     "The configured log sink used to export the distribution's access logs.",
+	"config_log_sink_type":                            "The log sink protocol",
+	"config_log_sink_push_url":                        "The fully qualified URL where the CDN should push access logs (for example, `https://loki.example.com/loki/api/v1/push` for Loki or `https://otlp.example.com/otlp/v1/logs` for OTLP).",
+	"config_log_sink_credentials":                     "Authentication credentials the CDN uses when pushing logs. Loki requires `username` and `password`. OTLP requires `type` to be set to `basic` (with `username` and `password`) or `bearer` (with `token`).",
+	"config_log_sink_credentials_type":                "The authentication type when using an OTLP log sink. Leave unset for Loki.",
+	"config_log_sink_credentials_username":            "The username used to authenticate. Required for Loki and for OTLP when `credentials.type` is `basic`.",
+	"config_log_sink_credentials_password":            "The password corresponding to `username`. Required for Loki and for OTLP when `credentials.type` is `basic`. Write-only argument `password_wo` should be preferred.",
+	"config_log_sink_credentials_password_wo":         "Write-only password for log sink authentication. Never stored in state and never returned by the API. To rotate the password, update this value AND increment `password_wo_version`. Changing this field alone will NOT trigger an update.",
+	"config_log_sink_credentials_password_wo_version": "User-managed rotation counter for `password_wo`. Must be incremented every time `password_wo` is changed. Note: because the API treats credentials atomically (username + password together for Loki/OTLP basic), the password is also automatically re-sent when `username`, `log_sink.type`, or `credentials.type` changes, even without a version bump.",
+	"config_log_sink_credentials_token":               "The bearer token used to authenticate. Required for OTLP when `credentials.type` is `bearer`. Write-only argument `token_wo` should be preferred.",
+	"config_log_sink_credentials_token_wo":            "Write-only bearer token for OTLP log sink authentication. Never stored in state and never returned by the API. To rotate the token, update this value AND increment `token_wo_version`. Changing this field alone will NOT trigger an update.",
+	"config_log_sink_credentials_token_wo_version":    "User-managed rotation counter for `token_wo`. Must be incremented every time `token_wo` is changed. Note: the token is also automatically re-sent when `log_sink.type` or `credentials.type` changes, even without a version bump.",
 }
 
 type Model struct {
@@ -159,8 +174,9 @@ type distributionConfig struct {
 	Waf                  types.Object    `tfsdk:"waf"`                    // The WAF configuration
 	Tls                  types.Object    `tfsdk:"tls"`                    // The TLS configuration
 	CacheConfig          types.Object    `tfsdk:"cache_config"`           // The cache configuration
-	StripResponseCookies types.Bool      `tfsdk:"strip_response_cookies"` // The Enable this to prevent origin-level cookies from being forwarded to the end user
-	ForwardHostHeader    types.Bool      `tfsdk:"forward_host_header"`    // The Enable this allows the 'Host' header to be passed through to the origin.
+	StripResponseCookies types.Bool      `tfsdk:"strip_response_cookies"` // Enable this to prevent origin-level cookies from being forwarded to the end user
+	ForwardHostHeader    types.Bool      `tfsdk:"forward_host_header"`    // Enable this allows the 'Host' header to be passed through to the origin.
+	LogSink              types.Object    `tfsdk:"log_sink"`               // The LogSink configuration
 }
 
 type cacheConfigModel struct {
@@ -206,6 +222,23 @@ type wafConfig struct {
 	LogOnlyRuleCollectionIds   types.Set    `tfsdk:"log_only_rule_collection_ids"`
 }
 
+type logSinkConfig struct {
+	Type        types.String `tfsdk:"type"` // Options: "loki" or "otlp"
+	PushUrl     types.String `tfsdk:"push_url"`
+	Credentials types.Object `tfsdk:"credentials"`
+}
+
+type logSinkCredentialsConfig struct {
+	Type              types.String `tfsdk:"type"`     // Options: "basic" or "bearer"
+	Username          types.String `tfsdk:"username"` // Used with loki and otlp ("basic")
+	Password          types.String `tfsdk:"password"` // Used with loki and otlp ("basic")
+	PasswordWo        types.String `tfsdk:"password_wo"`
+	PasswordWoVersion types.Int64  `tfsdk:"password_wo_version"`
+	Token             types.String `tfsdk:"token"` // Only with otlp ("bearer")
+	TokenWo           types.String `tfsdk:"token_wo"`
+	TokenWoVersion    types.Int64  `tfsdk:"token_wo_version"`
+}
+
 type backendCredentials struct {
 	AccessKey *string `tfsdk:"access_key_id"` //nolint:gosec // AccessKey should be exported from this struct
 	SecretKey *string `tfsdk:"secret_access_key"`
@@ -232,6 +265,9 @@ var configTypes = map[string]attr.Type{
 	},
 	"cache_config": types.ObjectType{
 		AttrTypes: cacheConfigTypes,
+	},
+	"log_sink": types.ObjectType{
+		AttrTypes: logSinkTypes,
 	},
 	"strip_response_cookies": types.BoolType,
 	"forward_host_header":    types.BoolType,
@@ -304,6 +340,23 @@ var wafTypes = map[string]attr.Type{
 	"enabled_rule_collection_ids":   types.SetType{ElemType: types.StringType},
 	"disabled_rule_collection_ids":  types.SetType{ElemType: types.StringType},
 	"log_only_rule_collection_ids":  types.SetType{ElemType: types.StringType},
+}
+
+var logSinkTypes = map[string]attr.Type{
+	"type":        types.StringType,
+	"push_url":    types.StringType,
+	"credentials": types.ObjectType{AttrTypes: logSinkCredentialsTypes},
+}
+
+var logSinkCredentialsTypes = map[string]attr.Type{
+	"password":            types.StringType,
+	"password_wo":         types.StringType,
+	"password_wo_version": types.Int64Type,
+	"username":            types.StringType,
+	"token":               types.StringType,
+	"token_wo":            types.StringType,
+	"token_wo_version":    types.Int64Type,
+	"type":                types.StringType,
 }
 
 var backendTypes = map[string]attr.Type{
@@ -503,6 +556,102 @@ func (r *distributionResource) Schema(_ context.Context, _ resource.SchemaReques
 								Optional:    true,
 								Computed:    true,
 								Description: schemaDescriptions["config_tls_enable_tls_11"],
+							},
+						},
+					},
+					"log_sink": schema.SingleNestedAttribute{
+						Description: schemaDescriptions["config_log_sink"],
+						Optional:    true,
+						Attributes: map[string]schema.Attribute{
+							"type": schema.StringAttribute{
+								Required:    true,
+								Description: schemaDescriptions["config_log_sink_type"] + utils.FormatPossibleValues(string(cdnSdk.LOKILOGSINKTYPE_LOKI), string(cdnSdk.OTLPLOGSINKTYPE_OTLP)),
+								Validators: []validator.String{
+									stringvalidator.OneOf(string(cdnSdk.LOKILOGSINKTYPE_LOKI), string(cdnSdk.OTLPLOGSINKTYPE_OTLP)),
+								},
+							},
+							"push_url": schema.StringAttribute{
+								Required:    true,
+								Description: schemaDescriptions["config_log_sink_push_url"],
+							},
+							"credentials": schema.SingleNestedAttribute{
+								Required:            true,
+								Description:         schemaDescriptions["config_log_sink_credentials"],
+								MarkdownDescription: schemaDescriptions["config_log_sink_credentials"] + "\n\n~> Write-Only arguments `password_wo` and `token_wo` are available to use in place of `password` and `token`. Write-Only arguments are supported in HashiCorp Terraform 1.11.0 and later. [Learn more](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments).",
+								Attributes: map[string]schema.Attribute{
+									"type": schema.StringAttribute{
+										Optional:    true,
+										Description: schemaDescriptions["config_log_sink_credentials_type"] + utils.FormatPossibleValues(string(cdnSdk.OTLPLOGSINKBASICCREDENTIALSTYPE_BASIC), string(cdnSdk.OTLPLOGSINKBEARERCREDENTIALSTYPE_BEARER)),
+										Validators: []validator.String{
+											stringvalidator.OneOf(string(cdnSdk.OTLPLOGSINKBASICCREDENTIALSTYPE_BASIC), string(cdnSdk.OTLPLOGSINKBEARERCREDENTIALSTYPE_BEARER)),
+										},
+									},
+									"username": schema.StringAttribute{
+										Optional:    true,
+										Sensitive:   true,
+										Description: schemaDescriptions["config_log_sink_credentials_username"],
+									},
+									"password": schema.StringAttribute{
+										Optional:    true,
+										Sensitive:   true,
+										Description: schemaDescriptions["config_log_sink_credentials_password"],
+										Validators: []validator.String{
+											stringvalidator.ConflictsWith(
+												path.MatchRelative().AtParent().AtName("password_wo"),
+												path.MatchRelative().AtParent().AtName("password_wo_version"),
+											),
+											stringvalidator.PreferWriteOnlyAttribute(path.MatchRoot("config").AtName("log_sink").AtName("credentials").AtName("password_wo")),
+										},
+									},
+									"password_wo": schema.StringAttribute{
+										Optional:    true,
+										WriteOnly:   true,
+										Sensitive:   true,
+										Description: schemaDescriptions["config_log_sink_credentials_password_wo"],
+										Validators: []validator.String{
+											stringvalidator.ConflictsWith(path.MatchRelative().AtParent().AtName("password")),
+											stringvalidator.AlsoRequires(path.MatchRelative().AtParent().AtName("password_wo_version")),
+										},
+									},
+									"password_wo_version": schema.Int64Attribute{
+										Optional:    true,
+										Description: schemaDescriptions["config_log_sink_credentials_password_wo_version"],
+										Validators: []validator.Int64{
+											int64validator.AlsoRequires(path.MatchRelative().AtParent().AtName("password_wo")),
+											int64validator.ConflictsWith(path.MatchRelative().AtParent().AtName("password")),
+										},
+									},
+									"token": schema.StringAttribute{
+										Optional:    true,
+										Sensitive:   true,
+										Description: schemaDescriptions["config_log_sink_credentials_token"],
+										Validators: []validator.String{
+											stringvalidator.ConflictsWith(
+												path.MatchRelative().AtParent().AtName("token_wo"),
+												path.MatchRelative().AtParent().AtName("token_wo_version"),
+											),
+											stringvalidator.PreferWriteOnlyAttribute(path.MatchRoot("config").AtName("log_sink").AtName("credentials").AtName("token_wo")),
+										},
+									},
+									"token_wo": schema.StringAttribute{
+										Optional:    true,
+										WriteOnly:   true,
+										Sensitive:   true,
+										Description: schemaDescriptions["config_log_sink_credentials_token_wo"],
+										Validators: []validator.String{
+											stringvalidator.ConflictsWith(path.MatchRelative().AtParent().AtName("token")),
+											stringvalidator.AlsoRequires(path.MatchRelative().AtParent().AtName("token_wo_version")),
+										},
+									},
+									"token_wo_version": schema.Int64Attribute{
+										Optional:    true,
+										Description: schemaDescriptions["config_log_sink_credentials_token_wo_version"],
+										Validators: []validator.Int64{
+											int64validator.AlsoRequires(path.MatchRelative().AtParent().AtName("token_wo")),
+											int64validator.ConflictsWith(path.MatchRelative().AtParent().AtName("token")),
+										},
+									},
+								},
 							},
 						},
 					},
@@ -806,13 +955,17 @@ func (r *distributionResource) Schema(_ context.Context, _ resource.SchemaReques
 
 func (r *distributionResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	// Redirects are only supported for backend type http
-	var backendType types.String
-	var redirects types.Object
+	var (
+		backendType types.String
+		redirects   types.Object
+	)
+
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("config").AtName("backend").AtName("type"), &backendType)...)
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("config").AtName("redirects"), &redirects)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	if !utils.IsUndefined(backendType) && backendType.ValueString() != "http" && !redirects.IsNull() {
 		resp.Diagnostics.AddAttributeError(
 			path.Root("config").AtName("redirects"),
@@ -834,12 +987,14 @@ func (r *distributionResource) ValidateConfig(ctx context.Context, req resource.
 			if diags.HasError() {
 				return
 			}
+
 			if geofencing := config.Backend.Geofencing; geofencing != nil {
 				for url, region := range *geofencing {
 					if region == nil {
 						core.LogAndAddError(ctx, &resp.Diagnostics, "Invalid geofencing config", fmt.Sprintf("The list of countries for URL %q must not be null.", url))
 						continue
 					}
+
 					if len(region) == 0 {
 						core.LogAndAddError(ctx, &resp.Diagnostics, "Invalid geofencing config", fmt.Sprintf("The list of countries for URL %q must not be empty.", url))
 						continue
@@ -853,13 +1008,151 @@ func (r *distributionResource) ValidateConfig(ctx context.Context, req resource.
 					}
 				}
 			}
+
+			validateLogSinkConfig(ctx, &config, &resp.Diagnostics)
+		}
+	}
+}
+
+// validateLogSinkConfig enforces cross-attribute rules on the log_sink block
+// that Terraform's declarative validators cannot express because the required
+// credential fields depend on both `log_sink.type` and
+// `log_sink.credentials.type`.
+//
+// Loki: requires credentials.username + credentials.password; credentials.type
+// and credentials.token must not be set.
+//
+// OTLP: requires credentials.type. When credentials.type is "basic", username and
+// password are required and token must not be set. When credentials.type is "bearer",
+// token is required and username/password must not be set.
+func validateLogSinkConfig(ctx context.Context, config *distributionConfig, diags *diag.Diagnostics) {
+	if utils.IsUndefined(config.LogSink) {
+		return
+	}
+
+	var logSink logSinkConfig
+
+	d := config.LogSink.As(ctx, &logSink, basetypes.ObjectAsOptions{})
+	if d.HasError() {
+		diags.Append(d...)
+		return
+	}
+
+	if utils.IsUndefined(logSink.Credentials) {
+		return
+	}
+
+	var creds logSinkCredentialsConfig
+
+	d = logSink.Credentials.As(ctx, &creds, basetypes.ObjectAsOptions{})
+	if d.HasError() {
+		diags.Append(d...)
+		return
+	}
+
+	// Skip validation while values are still unknown (e.g. plan phase with
+	// interpolated references). The validation will re-run with concrete
+	// values before apply.
+	if logSink.Type.IsUnknown() ||
+		creds.Type.IsUnknown() ||
+		creds.Token.IsUnknown() ||
+		creds.TokenWo.IsUnknown() ||
+		creds.TokenWoVersion.IsUnknown() ||
+		creds.Username.IsUnknown() ||
+		creds.Password.IsUnknown() ||
+		creds.PasswordWo.IsUnknown() ||
+		creds.PasswordWoVersion.IsUnknown() {
+		return
+	}
+
+	sinkType := logSink.Type.ValueString()
+	credsType := creds.Type.ValueString()
+
+	usernameSet := !utils.IsUndefined(creds.Username)
+	passwordSet := !utils.IsUndefined(creds.Password) || !utils.IsUndefined(creds.PasswordWo)
+	tokenSet := !utils.IsUndefined(creds.Token) || !utils.IsUndefined(creds.TokenWo)
+	credsTypeSet := !utils.IsUndefined(creds.Type)
+
+	switch sinkType {
+	case string(cdnSdk.LOKILOGSINKTYPE_LOKI):
+		if credsTypeSet {
+			core.LogAndAddError(ctx, diags, "Invalid log_sink config",
+				"When log_sink.type is \"loki\" "+
+					"log_sink.credentials.type must not be set. Loki only supports basic auth (username/password).")
+		}
+
+		if tokenSet {
+			core.LogAndAddError(ctx, diags, "Invalid log_sink config",
+				"When log_sink.type is \"loki\" "+
+					"log_sink.credentials.token/token_wo must not be set. Use username and password instead.")
+		}
+
+		if !usernameSet {
+			core.LogAndAddError(ctx, diags, "Invalid log_sink config",
+				"When log_sink.type is \"loki\" "+
+					"log_sink.credentials.username is required.")
+		}
+
+		if !passwordSet {
+			core.LogAndAddError(ctx, diags, "Invalid log_sink config",
+				"When log_sink.type is \"loki\" "+
+					"one of log_sink.credentials.password or password_wo is required.")
+		}
+	case string(cdnSdk.OTLPLOGSINKTYPE_OTLP):
+		if !credsTypeSet {
+			core.LogAndAddError(ctx, diags, "Invalid log_sink config",
+				fmt.Sprintf("When log_sink.type is \"otlp\", log_sink.credentials.type is required (%q or %q).",
+					cdnSdk.OTLPLOGSINKBASICCREDENTIALSTYPE_BASIC,
+					cdnSdk.OTLPLOGSINKBEARERCREDENTIALSTYPE_BEARER))
+
+			return
+		}
+
+		switch credsType {
+		case string(cdnSdk.OTLPLOGSINKBASICCREDENTIALSTYPE_BASIC):
+			if tokenSet {
+				core.LogAndAddError(ctx, diags, "Invalid log_sink config",
+					"When log_sink.credentials.type is \"basic\", log_sink.credentials.token/token_wo must not be set.")
+			}
+
+			if !usernameSet {
+				core.LogAndAddError(ctx, diags, "Invalid log_sink config",
+					"When log_sink.credentials.type is \"basic\", log_sink.credentials.username is required.")
+			}
+
+			if !passwordSet {
+				core.LogAndAddError(ctx, diags, "Invalid log_sink config",
+					"When log_sink.credentials.type is \"basic\", one of log_sink.credentials.password or password_wo is required.")
+			}
+		case string(cdnSdk.OTLPLOGSINKBEARERCREDENTIALSTYPE_BEARER):
+			if usernameSet || passwordSet {
+				core.LogAndAddError(ctx, diags, "Invalid log_sink config",
+					"When log_sink.credentials.type is \"bearer\", "+
+						"log_sink.credentials.username, password, and password_wo must not be set.")
+			}
+
+			if !tokenSet {
+				core.LogAndAddError(ctx, diags, "Invalid log_sink config",
+					"When log_sink.credentials.type is \"bearer\", one of log_sink.credentials.token or token_wo is required.")
+			}
 		}
 	}
 }
 
 func (r *distributionResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// Read config model to access write-only fields (e.g. password_wo, token_wo)
+	// which are stripped from the plan model by Terraform for security.
+	var configModel Model
+
+	diags = req.Config.Get(ctx, &configModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -870,7 +1163,7 @@ func (r *distributionResource) Create(ctx context.Context, req resource.CreateRe
 	projectId := model.ProjectId.ValueString()
 	ctx = tflog.SetField(ctx, "project_id", projectId)
 
-	payload, err := toCreatePayload(ctx, &model)
+	payload, err := toCreatePayload(ctx, &model, &configModel)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating CDN distribution", fmt.Sprintf("Creating API payload: %v", err))
 		return
@@ -915,11 +1208,13 @@ func (r *distributionResource) Create(ctx context.Context, req resource.CreateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "CDN distribution created")
 }
 
 func (r *distributionResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -929,12 +1224,14 @@ func (r *distributionResource) Read(ctx context.Context, req resource.ReadReques
 	ctx = core.InitProviderContext(ctx)
 
 	projectId := model.ProjectId.ValueString()
+
 	distributionId := model.DistributionId.ValueString()
 	if distributionId == "" {
 		// Resource not yet created; ID is unknown.
 		resp.State.RemoveResource(ctx)
 		return
 	}
+
 	ctx = tflog.SetField(ctx, "project_id", projectId)
 	ctx = tflog.SetField(ctx, "distribution_id", distributionId)
 
@@ -948,7 +1245,9 @@ func (r *distributionResource) Read(ctx context.Context, req resource.ReadReques
 				return
 			}
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading CDN distribution", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -965,12 +1264,30 @@ func (r *distributionResource) Read(ctx context.Context, req resource.ReadReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "CDN distribution read")
 }
 
 func (r *distributionResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	var stateModel Model
+
+	diags = req.State.Get(ctx, &stateModel)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	var rawConfigModel Model
+
+	diags = req.Config.Get(ctx, &rawConfigModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -983,7 +1300,7 @@ func (r *distributionResource) Update(ctx context.Context, req resource.UpdateRe
 	ctx = tflog.SetField(ctx, "project_id", projectId)
 	ctx = tflog.SetField(ctx, "distribution_id", distributionId)
 
-	patchPayload, err := toPatchPayload(ctx, &model)
+	patchPayload, err := toPatchPayload(ctx, &model, &stateModel, &rawConfigModel)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Update CDN distribution", fmt.Sprintf("Error creating patch payload: %v", err))
 		return
@@ -1014,11 +1331,13 @@ func (r *distributionResource) Update(ctx context.Context, req resource.UpdateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "CDN distribution updated")
 }
 
 func (r *distributionResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -1044,6 +1363,7 @@ func (r *distributionResource) Delete(ctx context.Context, req resource.DeleteRe
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Delete CDN distribution", fmt.Sprintf("Waiting for deletion: %v", err))
 		return
 	}
+
 	tflog.Info(ctx, "CDN distribution deleted")
 }
 
@@ -1053,6 +1373,7 @@ func (r *distributionResource) ImportState(ctx context.Context, req resource.Imp
 	if len(idParts) != 2 || idParts[0] == "" || idParts[1] == "" {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error importing CDN distribution", fmt.Sprintf("Expected import identifier on the format: [project_id]%q[distribution_id], got %q", core.Separator, req.ID))
 	}
+
 	ctx = utils.SetAndLogStateFields(ctx, &resp.Diagnostics, &resp.State, map[string]any{
 		"project_id":      idParts[0],
 		"distribution_id": idParts[1],
@@ -1064,6 +1385,7 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 	if distribution == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -1094,10 +1416,12 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 			distributionErrors = append(distributionErrors, types.StringValue(e.En))
 		}
 	}
+
 	modelErrors, diags := types.ListValue(types.StringType, distributionErrors)
 	if diags.HasError() {
 		return core.DiagsToError(diags)
 	}
+
 	model.Errors = modelErrors
 
 	// regions
@@ -1105,6 +1429,7 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 	for _, r := range distribution.Config.Regions {
 		regions = append(regions, types.StringValue(string(r)))
 	}
+
 	modelRegions, diags := types.ListValue(types.StringType, regions)
 	if diags.HasError() {
 		return core.DiagsToError(diags)
@@ -1147,6 +1472,7 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 					if diags.HasError() {
 						return core.DiagsToError(diags)
 					}
+
 					tfMatchers = append(tfMatchers, tfMatcherObj)
 				}
 			}
@@ -1192,6 +1518,7 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 			if diags.HasError() {
 				return core.DiagsToError(diags)
 			}
+
 			tfRules = append(tfRules, tfRuleObj)
 		}
 
@@ -1201,6 +1528,7 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 		}
 
 		var objDiags diag.Diagnostics
+
 		redirectsVal, objDiags = types.ObjectValue(redirectsTypes, map[string]attr.Value{
 			"rules": tfRulesList,
 		})
@@ -1230,8 +1558,10 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 			for k, v := range origHeaders {
 				headers[k] = types.StringValue(v)
 			}
+
 			mappedHeaders, diags := types.MapValue(types.StringType, headers)
 			originRequestHeaders = mappedHeaders
+
 			if diags.HasError() {
 				return core.DiagsToError(diags)
 			}
@@ -1267,14 +1597,17 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 			if diags.HasError() {
 				return core.DiagsToError(diags)
 			}
+
 			geofencingMapElems[url] = listVal
 		}
 
 		var mappedGeofencing basetypes.MapValue
+
 		mappedGeofencing, diags = types.MapValue(geofencingTypes.ElemType, geofencingMapElems)
 		if diags.HasError() {
 			return core.DiagsToError(diags)
 		}
+
 		geofencingVal = mappedGeofencing
 	}
 	// Map Backend Fields (HTTP or Bucket)
@@ -1299,9 +1632,11 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 		if oldConfig.Backend.Credentials != nil && oldConfig.Backend.Credentials.AccessKey != nil {
 			accessKeyVal = types.StringValue(*oldConfig.Backend.Credentials.AccessKey)
 		}
+
 		if oldConfig.Backend.Credentials != nil && oldConfig.Backend.Credentials.SecretKey != nil {
 			secretKeyVal = types.StringValue(*oldConfig.Backend.Credentials.SecretKey)
 		}
+
 		credentialsObj, diags := types.ObjectValue(backendCredentialsTypes, map[string]attr.Value{
 			"access_key_id":     accessKeyVal,
 			"secret_access_key": secretKeyVal,
@@ -1333,6 +1668,7 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 	if distribution.Config.Waf.ParanoiaLevel != nil {
 		pl = new(string(*distribution.Config.Waf.ParanoiaLevel))
 	}
+
 	wafObjAttrs := map[string]attr.Value{
 		"mode":                          types.StringValue(string(distribution.Config.Waf.Mode)),
 		"type":                          types.StringValue(string(distribution.Config.Waf.Type)),
@@ -1358,6 +1694,7 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 	var wafVal attr.Value
 
 	var diagWaf diag.Diagnostics
+
 	wafVal, diagWaf = types.ObjectValue(wafTypes, wafObjAttrs)
 	if diagWaf.HasError() {
 		return core.DiagsToError(diagWaf)
@@ -1368,6 +1705,7 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 		optimizerEnabled, ok := o.GetEnabledOk()
 		if ok {
 			var diags diag.Diagnostics
+
 			optimizerVal, diags = types.ObjectValue(optimizerTypes, map[string]attr.Value{
 				"enabled": types.BoolPointerValue(optimizerEnabled),
 			})
@@ -1391,6 +1729,7 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 	for _, h := range distribution.Config.CacheConfig.CacheKeyHeaders {
 		cacheKeyHeaders = append(cacheKeyHeaders, types.StringValue(h))
 	}
+
 	cacheKeyHeadersList, diags := types.ListValue(types.StringType, cacheKeyHeaders)
 	if diags.HasError() {
 		return core.DiagsToError(diags)
@@ -1400,6 +1739,7 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 	for _, p := range distribution.Config.CacheConfig.QueryStringVaryParameters {
 		queryStringVaryParams = append(queryStringVaryParams, types.StringValue(p))
 	}
+
 	queryStringVaryParamsList, diags := types.ListValue(types.StringType, queryStringVaryParams)
 	if diags.HasError() {
 		return core.DiagsToError(diags)
@@ -1430,6 +1770,14 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 	defaultCacheDuration := types.StringPointerValue(distribution.Config.DefaultCacheDuration.Get())
 	monthlyLimitBytes := types.Int64PointerValue(distribution.Config.MonthlyLimitBytes.Get())
 
+	// LogSink: the API never returns raw credentials. Preserve any secrets
+	// (username/password/token) from the existing state while refreshing the
+	// non-sensitive fields (type, push_url) from the API response.
+	logSinkVal, err := mapLogSinkResource(ctx, distribution.Config.LogSink, oldConfig.LogSink)
+	if err != nil {
+		return err
+	}
+
 	cfg, diags := types.ObjectValue(configTypes, map[string]attr.Value{
 		"backend":                backend,
 		"regions":                modelRegions,
@@ -1442,12 +1790,14 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 		"waf":                    wafVal,
 		"tls":                    tlsVal,
 		"cache_config":           cacheConfigVal,
+		"log_sink":               logSinkVal,
 		"strip_response_cookies": types.BoolValue(distribution.Config.StripResponseCookies),
 		"forward_host_header":    types.BoolValue(distribution.Config.ForwardHostHeader),
 	})
 	if diags.HasError() {
 		return core.DiagsToError(diags)
 	}
+
 	model.Config = cfg
 
 	domains := []attr.Value{}
@@ -1459,16 +1809,20 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 					if e.En == "" {
 						return fmt.Errorf("error description missing")
 					}
+
 					domainErrors = append(domainErrors, types.StringValue(e.En))
 				}
 			}
+
 			modelDomainErrors, diags := types.ListValue(types.StringType, domainErrors)
 			if diags.HasError() {
 				return core.DiagsToError(diags)
 			}
+
 			if d.Name == "" || d.Status == "" || d.Type == "" {
 				return fmt.Errorf("domain entry incomplete")
 			}
+
 			modelDomain, diags := types.ObjectValue(domainTypes, map[string]attr.Value{
 				"name":   types.StringValue(d.Name),
 				"status": types.StringValue(string(d.Status)),
@@ -1487,22 +1841,33 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 	if diags.HasError() {
 		return core.DiagsToError(diags)
 	}
+
 	model.Domains = modelDomains
+
 	return nil
 }
 
-func toCreatePayload(ctx context.Context, model *Model) (*cdnSdk.CreateDistributionPayload, error) {
+func toCreatePayload(ctx context.Context, model, configModel *Model) (*cdnSdk.CreateDistributionPayload, error) {
 	if model == nil {
 		return nil, fmt.Errorf("missing model")
 	}
 
 	var rawConfig distributionConfig
+
 	diags := model.Config.As(ctx, &rawConfig, basetypes.ObjectAsOptions{
 		UnhandledNullAsEmpty:    false,
 		UnhandledUnknownAsEmpty: false,
 	})
 	if diags.HasError() {
 		return nil, core.DiagsToError(diags)
+	}
+
+	var userConfig distributionConfig
+	if configModel != nil && !utils.IsUndefined(configModel.Config) {
+		diags = configModel.Config.As(ctx, &userConfig, basetypes.ObjectAsOptions{})
+		if diags.HasError() {
+			return nil, core.DiagsToError(diags)
+		}
 	}
 
 	cfg, err := convertConfig(ctx, model)
@@ -1536,6 +1901,7 @@ func toCreatePayload(ctx context.Context, model *Model) (*cdnSdk.CreateDistribut
 			accessKey = rawConfig.Backend.Credentials.AccessKey
 			secretKey = rawConfig.Backend.Credentials.SecretKey
 		}
+
 		backend = &cdnSdk.CreateDistributionPayloadBackend{
 			BucketBackendCreate: &cdnSdk.BucketBackendCreate{
 				Type:      "bucket",
@@ -1558,6 +1924,7 @@ func toCreatePayload(ctx context.Context, model *Model) (*cdnSdk.CreateDistribut
 	var cacheConfig *cdnSdk.CacheConfigCreate
 	if !utils.IsUndefined(rawConfig.CacheConfig) {
 		var cacheModel cacheConfigModel
+
 		diags := rawConfig.CacheConfig.As(ctx, &cacheModel, basetypes.ObjectAsOptions{})
 		if diags.HasError() {
 			return nil, core.DiagsToError(diags)
@@ -1567,18 +1934,22 @@ func toCreatePayload(ctx context.Context, model *Model) (*cdnSdk.CreateDistribut
 		if !utils.IsUndefined(cacheModel.QueryStringVaryEnabled) {
 			cacheConfig.SetQueryStringVaryEnabled(cacheModel.QueryStringVaryEnabled.ValueBool())
 		}
+
 		if !utils.IsUndefined(cacheModel.CacheKeyHeaders) {
 			headers, err := conversion.StringListToSlice(cacheModel.CacheKeyHeaders)
 			if err != nil {
 				return nil, err
 			}
+
 			cacheConfig.SetCacheKeyHeaders(headers)
 		}
+
 		if !utils.IsUndefined(cacheModel.QueryStringVaryParameters) {
 			params, err := conversion.StringListToSlice(cacheModel.QueryStringVaryParameters)
 			if err != nil {
 				return nil, err
 			}
+
 			cacheConfig.SetQueryStringVaryParameters(params)
 		}
 	}
@@ -1599,20 +1970,32 @@ func toCreatePayload(ctx context.Context, model *Model) (*cdnSdk.CreateDistribut
 	if !utils.IsUndefined(rawConfig.ForwardHostHeader) {
 		payload.ForwardHostHeader = rawConfig.ForwardHostHeader.ValueBoolPointer()
 	}
+
 	if !utils.IsUndefined(rawConfig.StripResponseCookies) {
 		payload.StripResponseCookies = rawConfig.StripResponseCookies.ValueBoolPointer()
 	}
+
 	if !utils.IsUndefined(rawConfig.DefaultCacheDuration) {
 		payload.DefaultCacheDuration = conversion.StringValueToPointer(rawConfig.DefaultCacheDuration)
 	}
+
 	if !utils.IsUndefined(rawConfig.MonthlyLimitBytes) {
 		payload.MonthlyLimitBytes = conversion.Int64ValueToPointer(rawConfig.MonthlyLimitBytes)
+	}
+
+	if !utils.IsUndefined(rawConfig.LogSink) {
+		logSinkPayload, err := toCreateLogSinkPayload(ctx, rawConfig.LogSink, userConfig.LogSink)
+		if err != nil {
+			return nil, fmt.Errorf("mapping log_sink: %w", err)
+		}
+
+		payload.LogSink = logSinkPayload
 	}
 
 	return payload, nil
 }
 
-func toPatchPayload(ctx context.Context, model *Model) (*cdnSdk.PatchDistributionPayload, error) {
+func toPatchPayload(ctx context.Context, model *Model, extraModels ...*Model) (*cdnSdk.PatchDistributionPayload, error) {
 	if model == nil {
 		return nil, fmt.Errorf("missing model")
 	}
@@ -1621,7 +2004,17 @@ func toPatchPayload(ctx context.Context, model *Model) (*cdnSdk.PatchDistributio
 		return nil, fmt.Errorf("config cannot be nil or unknown")
 	}
 
+	var stateModel, rawConfigModel *Model
+	if len(extraModels) > 0 {
+		stateModel = extraModels[0]
+	}
+
+	if len(extraModels) > 1 {
+		rawConfigModel = extraModels[1]
+	}
+
 	configModel := distributionConfig{}
+
 	diags := model.Config.As(ctx, &configModel, basetypes.ObjectAsOptions{
 		UnhandledNullAsEmpty:    false,
 		UnhandledUnknownAsEmpty: false,
@@ -1637,6 +2030,7 @@ func toPatchPayload(ctx context.Context, model *Model) (*cdnSdk.PatchDistributio
 			if err != nil {
 				return nil, fmt.Errorf("map regions: %w", err)
 			}
+
 			regions = append(regions, *regionEnum)
 		}
 	}
@@ -1650,8 +2044,10 @@ func toPatchPayload(ctx context.Context, model *Model) (*cdnSdk.PatchDistributio
 			if err != nil {
 				return nil, fmt.Errorf("blocked countries: %w", err)
 			}
+
 			tempBlockedCountries = append(tempBlockedCountries, validatedBlockedCountry)
 		}
+
 		blockedCountries = tempBlockedCountries
 	}
 
@@ -1668,10 +2064,12 @@ func toPatchPayload(ctx context.Context, model *Model) (*cdnSdk.PatchDistributio
 	var tls *cdnSdk.TlsConfigPatch
 	if !utils.IsUndefined(configModel.Tls) {
 		var tlsValue tlsConfig
+
 		diags = configModel.Tls.As(ctx, &tlsValue, basetypes.ObjectAsOptions{})
 		if diags.HasError() {
 			return nil, core.DiagsToError(diags)
 		}
+
 		tls = &cdnSdk.TlsConfigPatch{
 			EnableTls10: new(tlsValue.EnableTls10.ValueBool()),
 			EnableTls11: new(tlsValue.EnableTls11.ValueBool()),
@@ -1694,10 +2092,13 @@ func toPatchPayload(ctx context.Context, model *Model) (*cdnSdk.PatchDistributio
 					if countryPtr == nil {
 						return nil, fmt.Errorf("geofencing url %q has a null value", url)
 					}
+
 					countryStrings[i] = *countryPtr
 				}
+
 				gf[url] = countryStrings
 			}
+
 			geofencingPatch = gf
 		}
 
@@ -1738,9 +2139,11 @@ func toPatchPayload(ctx context.Context, model *Model) (*cdnSdk.PatchDistributio
 	if !utils.IsUndefined(configModel.StripResponseCookies) {
 		configPatch.StripResponseCookies = configModel.StripResponseCookies.ValueBoolPointer()
 	}
+
 	if !utils.IsUndefined(configModel.DefaultCacheDuration) {
 		configPatch.DefaultCacheDuration = *cdnSdk.NewNullableString(conversion.StringValueToPointer(configModel.DefaultCacheDuration))
 	}
+
 	if !utils.IsUndefined(configModel.MonthlyLimitBytes) {
 		configPatch.MonthlyLimitBytes = *cdnSdk.NewNullableInt64(conversion.Int64ValueToPointer(configModel.MonthlyLimitBytes))
 	}
@@ -1753,6 +2156,7 @@ func toPatchPayload(ctx context.Context, model *Model) (*cdnSdk.PatchDistributio
 	// Map WAF Update
 	if !utils.IsUndefined(configModel.Waf) {
 		var wafModel wafConfig
+
 		diags := configModel.Waf.As(ctx, &wafModel, basetypes.ObjectAsOptions{})
 		if diags.HasError() {
 			return nil, core.DiagsToError(diags)
@@ -1794,12 +2198,14 @@ func toPatchPayload(ctx context.Context, model *Model) (*cdnSdk.PatchDistributio
 		if !utils.IsUndefined(optimizerModel.Enabled) {
 			optimizer.SetEnabled(optimizerModel.Enabled.ValueBool())
 		}
+
 		configPatch.Optimizer = optimizer
 	}
 
 	var cacheConfigPatch *cdnSdk.CacheConfigPatch
 	if !utils.IsUndefined(configModel.CacheConfig) {
 		var cacheModel cacheConfigModel
+
 		diags = configModel.CacheConfig.As(ctx, &cacheModel, basetypes.ObjectAsOptions{})
 		if diags.HasError() {
 			return nil, core.DiagsToError(diags)
@@ -1809,27 +2215,444 @@ func toPatchPayload(ctx context.Context, model *Model) (*cdnSdk.PatchDistributio
 		if !utils.IsUndefined(cacheModel.QueryStringVaryEnabled) {
 			cacheConfigPatch.SetQueryStringVaryEnabled(cacheModel.QueryStringVaryEnabled.ValueBool())
 		}
+
 		if !utils.IsUndefined(cacheModel.CacheKeyHeaders) {
 			headers, err := conversion.StringListToSlice(cacheModel.CacheKeyHeaders)
 			if err != nil {
 				return nil, err
 			}
+
 			cacheConfigPatch.SetCacheKeyHeaders(headers)
 		}
+
 		if !utils.IsUndefined(cacheModel.QueryStringVaryParameters) {
 			params, err := conversion.StringListToSlice(cacheModel.QueryStringVaryParameters)
 			if err != nil {
 				return nil, err
 			}
+
 			cacheConfigPatch.SetQueryStringVaryParameters(params)
 		}
 	}
+
 	configPatch.CacheConfig = cacheConfigPatch
+
+	// LogSink: set the value when the user provided one, or explicitly set it
+	// to null so the API removes any existing log_sink configuration.
+	if utils.IsUndefined(configModel.LogSink) {
+		configPatch.SetLogSinkNil()
+	} else {
+		var stateConfig distributionConfig
+		if stateModel != nil && !utils.IsUndefined(stateModel.Config) {
+			diags = stateModel.Config.As(ctx, &stateConfig, basetypes.ObjectAsOptions{})
+			if diags.HasError() {
+				return nil, core.DiagsToError(diags)
+			}
+		}
+
+		var rawConfig distributionConfig
+		if rawConfigModel != nil && !utils.IsUndefined(rawConfigModel.Config) {
+			diags = rawConfigModel.Config.As(ctx, &rawConfig, basetypes.ObjectAsOptions{})
+			if diags.HasError() {
+				return nil, core.DiagsToError(diags)
+			}
+		}
+
+		logSinkPatch, err := toPatchLogSinkPayload(ctx, configModel.LogSink, stateConfig.LogSink, rawConfig.LogSink)
+		if err != nil {
+			return nil, fmt.Errorf("mapping log_sink: %w", err)
+		}
+
+		configPatch.SetLogSink(*logSinkPatch)
+	}
 
 	return &cdnSdk.PatchDistributionPayload{
 		Config:   configPatch,
 		IntentId: new(uuid.NewString()),
 	}, nil
+}
+
+// getLogSinkPassword extracts the password to send on Create, preferring the
+// legacy `password` field and falling back to `password_wo` from the config.
+func getLogSinkPassword(planCreds, configCreds *logSinkCredentialsConfig) string {
+	if planCreds != nil && !utils.IsUndefined(planCreds.Password) {
+		return planCreds.Password.ValueString()
+	}
+
+	if configCreds != nil && !utils.IsUndefined(configCreds.PasswordWo) {
+		return configCreds.PasswordWo.ValueString()
+	}
+
+	return ""
+}
+
+// getLogSinkToken extracts the bearer token to send on Create, preferring the
+// legacy `token` field and falling back to `token_wo` from the config.
+func getLogSinkToken(planCreds, configCreds *logSinkCredentialsConfig) string {
+	if planCreds != nil && !utils.IsUndefined(planCreds.Token) {
+		return planCreds.Token.ValueString()
+	}
+
+	if configCreds != nil && !utils.IsUndefined(configCreds.TokenWo) {
+		return configCreds.TokenWo.ValueString()
+	}
+
+	return ""
+}
+
+// shouldSendLokiCredentials returns true when Loki credentials must be
+// included in the PATCH request. Because Loki credentials in the API are
+// atomic ({username, password} together), the password must also be re-sent
+// when the username changes, or when the sink type changes, even if the
+// version counter was not explicitly bumped.
+func shouldSendLokiCredentials(
+	planSink, stateSink *logSinkConfig,
+	planCreds, stateCreds, configCreds *logSinkCredentialsConfig,
+) bool {
+	// Legacy plain `password` set in plan: always send
+	if planCreds != nil && !utils.IsUndefined(planCreds.Password) {
+		return true
+	}
+	// No write-only password available in config: cannot send
+	if configCreds == nil || utils.IsUndefined(configCreds.PasswordWo) {
+		return false
+	}
+	// Explicit rotation signal via version counter bump
+	if stateCreds != nil && !planCreds.PasswordWoVersion.Equal(stateCreds.PasswordWoVersion) {
+		return true
+	}
+	// Username changed: must re-send credentials atomically alongside new username.
+	// Only trigger if state username was known (avoid false positives on fresh import).
+	if stateCreds != nil && !utils.IsUndefined(stateCreds.Username) &&
+		!planCreds.Username.Equal(stateCreds.Username) {
+		return true
+	}
+	// Top-level sink type changed (e.g. OTLP -> Loki)
+	if stateSink != nil && !utils.IsUndefined(stateSink.Type) &&
+		!planSink.Type.Equal(stateSink.Type) {
+		return true
+	}
+
+	return false
+}
+
+// shouldSendOtlpCredentials returns true when OTLP credentials must be
+// included in the PATCH request. Basic credentials couple {username, password},
+// and credential type or sink type changes require sending credentials.
+func shouldSendOtlpCredentials(
+	planSink, stateSink *logSinkConfig,
+	planCreds, stateCreds, configCreds *logSinkCredentialsConfig,
+) bool {
+	if planCreds != nil {
+		if !utils.IsUndefined(planCreds.Password) {
+			return true
+		}
+
+		if !utils.IsUndefined(planCreds.Token) {
+			return true
+		}
+	}
+
+	noPasswordWo := configCreds == nil || utils.IsUndefined(configCreds.PasswordWo)
+
+	noTokenWo := configCreds == nil || utils.IsUndefined(configCreds.TokenWo)
+	if noPasswordWo && noTokenWo {
+		return false
+	}
+
+	// Explicit rotation signals via version bump
+	if stateCreds != nil {
+		if !planCreds.PasswordWoVersion.Equal(stateCreds.PasswordWoVersion) {
+			return true
+		}
+
+		if !planCreds.TokenWoVersion.Equal(stateCreds.TokenWoVersion) {
+			return true
+		}
+	}
+	// Username changed: re-send credentials atomically (only relevant for basic)
+	if stateCreds != nil && !utils.IsUndefined(stateCreds.Username) &&
+		!planCreds.Username.Equal(stateCreds.Username) {
+		return true
+	}
+	// Top-level sink type changed (e.g. Loki -> OTLP)
+	if stateSink != nil && !utils.IsUndefined(stateSink.Type) &&
+		!planSink.Type.Equal(stateSink.Type) {
+		return true
+	}
+	// Credentials type changed (basic <-> bearer)
+	if stateCreds != nil && !utils.IsUndefined(stateCreds.Type) &&
+		!planCreds.Type.Equal(stateCreds.Type) {
+		return true
+	}
+
+	return false
+}
+
+// getLogSinkPasswordForPatch returns the password to send on Update, or nil if
+// the password has not been rotated and does not need to be re-sent.
+func getLogSinkPasswordForPatch(
+	planSink, stateSink *logSinkConfig,
+	planCreds, stateCreds, configCreds *logSinkCredentialsConfig,
+) *string {
+	if planCreds != nil && !utils.IsUndefined(planCreds.Password) {
+		s := planCreds.Password.ValueString()
+		return &s
+	}
+
+	if shouldSendLokiCredentials(planSink, stateSink, planCreds, stateCreds, configCreds) ||
+		shouldSendOtlpCredentials(planSink, stateSink, planCreds, stateCreds, configCreds) {
+		if configCreds != nil && !utils.IsUndefined(configCreds.PasswordWo) {
+			s := configCreds.PasswordWo.ValueString()
+			return &s
+		}
+	}
+
+	return nil
+}
+
+// getLogSinkTokenForPatch returns the token to send on Update, or nil if
+// the token has not been rotated and does not need to be re-sent.
+func getLogSinkTokenForPatch(
+	planSink, stateSink *logSinkConfig,
+	planCreds, stateCreds, configCreds *logSinkCredentialsConfig,
+) *string {
+	if planCreds != nil && !utils.IsUndefined(planCreds.Token) {
+		s := planCreds.Token.ValueString()
+		return &s
+	}
+
+	if shouldSendOtlpCredentials(planSink, stateSink, planCreds, stateCreds, configCreds) {
+		if configCreds != nil && !utils.IsUndefined(configCreds.TokenWo) {
+			s := configCreds.TokenWo.ValueString()
+			return &s
+		}
+	}
+
+	return nil
+}
+
+// toCreateLogSinkPayload converts the log_sink Terraform object into the
+// CreateDistributionPayloadLogSink SDK type. The Terraform schema uses a
+// single log_sink block with a "type" discriminator ("loki" or "otlp"),
+// so this function branches on that value.
+func toCreateLogSinkPayload(ctx context.Context, planLogSink, configLogSink types.Object) (*cdnSdk.CreateDistributionPayloadLogSink, error) {
+	var planModel logSinkConfig
+
+	diags := planLogSink.As(ctx, &planModel, basetypes.ObjectAsOptions{})
+	if diags.HasError() {
+		return nil, core.DiagsToError(diags)
+	}
+
+	var planCreds logSinkCredentialsConfig
+
+	diags = planModel.Credentials.As(ctx, &planCreds, basetypes.ObjectAsOptions{})
+	if diags.HasError() {
+		return nil, core.DiagsToError(diags)
+	}
+
+	var configCreds logSinkCredentialsConfig
+	if !utils.IsUndefined(configLogSink) {
+		var configModel logSinkConfig
+
+		diags = configLogSink.As(ctx, &configModel, basetypes.ObjectAsOptions{})
+		if diags.HasError() {
+			return nil, core.DiagsToError(diags)
+		}
+
+		if !utils.IsUndefined(configModel.Credentials) {
+			diags = configModel.Credentials.As(ctx, &configCreds, basetypes.ObjectAsOptions{})
+			if diags.HasError() {
+				return nil, core.DiagsToError(diags)
+			}
+		}
+	}
+
+	switch planModel.Type.ValueString() {
+	case string(cdnSdk.LOKILOGSINKCREATETYPE_LOKI):
+		return &cdnSdk.CreateDistributionPayloadLogSink{
+			LokiLogSinkCreate: &cdnSdk.LokiLogSinkCreate{
+				Credentials: cdnSdk.LokiLogSinkCredentials{
+					Username: planCreds.Username.ValueString(),
+					Password: getLogSinkPassword(&planCreds, &configCreds),
+				},
+				PushUrl: planModel.PushUrl.ValueString(),
+				Type:    cdnSdk.LokiLogSinkCreateType(planModel.Type.ValueString()),
+			},
+		}, nil
+	case string(cdnSdk.OTLPLOGSINKCREATETYPE_OTLP):
+		otlpCreds, err := toOtlpCreateCredentials(&planCreds, &configCreds)
+		if err != nil {
+			return nil, err
+		}
+
+		return &cdnSdk.CreateDistributionPayloadLogSink{
+			OtlpLogSinkCreate: &cdnSdk.OtlpLogSinkCreate{
+				Credentials: *otlpCreds,
+				PushUrl:     planModel.PushUrl.ValueString(),
+				Type:        cdnSdk.OtlpLogSinkCreateType(planModel.Type.ValueString()),
+			},
+		}, nil
+	default:
+		return nil, fmt.Errorf("unexpected log_sink type %q; must be one of %q or %q",
+			planModel.Type.ValueString(),
+			cdnSdk.LOKILOGSINKCREATETYPE_LOKI,
+			cdnSdk.OTLPLOGSINKCREATETYPE_OTLP)
+	}
+}
+
+// toOtlpCreateCredentials builds the OtlpLogSinkCreateCredentials union based
+// on the credentials.type discriminator ("basic" or "bearer").
+func toOtlpCreateCredentials(planCreds, configCreds *logSinkCredentialsConfig) (*cdnSdk.OtlpLogSinkCreateCredentials, error) {
+	switch planCreds.Type.ValueString() {
+	case string(cdnSdk.OTLPLOGSINKBASICCREDENTIALSTYPE_BASIC):
+		return &cdnSdk.OtlpLogSinkCreateCredentials{
+			OtlpLogSinkBasicCredentials: &cdnSdk.OtlpLogSinkBasicCredentials{
+				Type:     cdnSdk.OTLPLOGSINKBASICCREDENTIALSTYPE_BASIC,
+				Username: planCreds.Username.ValueString(),
+				Password: getLogSinkPassword(planCreds, configCreds),
+			},
+		}, nil
+	case string(cdnSdk.OTLPLOGSINKBEARERCREDENTIALSTYPE_BEARER):
+		return &cdnSdk.OtlpLogSinkCreateCredentials{
+			OtlpLogSinkBearerCredentials: &cdnSdk.OtlpLogSinkBearerCredentials{
+				Type:  cdnSdk.OTLPLOGSINKBEARERCREDENTIALSTYPE_BEARER,
+				Token: getLogSinkToken(planCreds, configCreds),
+			},
+		}, nil
+	default:
+		return nil, fmt.Errorf("unexpected otlp credentials type %q; must be one of %q or %q",
+			planCreds.Type.ValueString(),
+			cdnSdk.OTLPLOGSINKBASICCREDENTIALSTYPE_BASIC,
+			cdnSdk.OTLPLOGSINKBEARERCREDENTIALSTYPE_BEARER)
+	}
+}
+
+// toPatchLogSinkPayload converts the log_sink Terraform object into the
+// ConfigPatchLogSink SDK type used by the Update path.
+func toPatchLogSinkPayload(ctx context.Context, planLogSink, stateLogSink, configLogSink types.Object) (*cdnSdk.ConfigPatchLogSink, error) {
+	var planModel logSinkConfig
+
+	diags := planLogSink.As(ctx, &planModel, basetypes.ObjectAsOptions{})
+	if diags.HasError() {
+		return nil, core.DiagsToError(diags)
+	}
+
+	var planCreds logSinkCredentialsConfig
+
+	diags = planModel.Credentials.As(ctx, &planCreds, basetypes.ObjectAsOptions{})
+	if diags.HasError() {
+		return nil, core.DiagsToError(diags)
+	}
+
+	var (
+		stateCreds logSinkCredentialsConfig
+		stateModel logSinkConfig
+	)
+	if !utils.IsUndefined(stateLogSink) {
+		diags = stateLogSink.As(ctx, &stateModel, basetypes.ObjectAsOptions{})
+		if diags.HasError() {
+			return nil, core.DiagsToError(diags)
+		}
+
+		if !utils.IsUndefined(stateModel.Credentials) {
+			diags = stateModel.Credentials.As(ctx, &stateCreds, basetypes.ObjectAsOptions{})
+			if diags.HasError() {
+				return nil, core.DiagsToError(diags)
+			}
+		}
+	}
+
+	var configCreds logSinkCredentialsConfig
+	if !utils.IsUndefined(configLogSink) {
+		var configModel logSinkConfig
+
+		diags = configLogSink.As(ctx, &configModel, basetypes.ObjectAsOptions{})
+		if diags.HasError() {
+			return nil, core.DiagsToError(diags)
+		}
+
+		if !utils.IsUndefined(configModel.Credentials) {
+			diags = configModel.Credentials.As(ctx, &configCreds, basetypes.ObjectAsOptions{})
+			if diags.HasError() {
+				return nil, core.DiagsToError(diags)
+			}
+		}
+	}
+
+	pushUrl := planModel.PushUrl.ValueString()
+
+	switch planModel.Type.ValueString() {
+	case string(cdnSdk.LOKILOGSINKPATCHTYPE_LOKI):
+		var lokiCreds *cdnSdk.LokiLogSinkCredentials
+		if pwd := getLogSinkPasswordForPatch(&planModel, &stateModel, &planCreds, &stateCreds, &configCreds); pwd != nil {
+			lokiCreds = &cdnSdk.LokiLogSinkCredentials{
+				Username: planCreds.Username.ValueString(),
+				Password: *pwd,
+			}
+		}
+
+		return &cdnSdk.ConfigPatchLogSink{
+			LokiLogSinkPatch: &cdnSdk.LokiLogSinkPatch{
+				Credentials: lokiCreds,
+				PushUrl:     &pushUrl,
+				Type:        cdnSdk.LokiLogSinkPatchType(planModel.Type.ValueString()),
+			},
+		}, nil
+	case string(cdnSdk.OTLPLOGSINKPATCHTYPE_OTLP):
+		otlpCreds, err := toOtlpPatchCredentials(&planModel, &stateModel, &planCreds, &stateCreds, &configCreds)
+		if err != nil {
+			return nil, err
+		}
+
+		return &cdnSdk.ConfigPatchLogSink{
+			OtlpLogSinkPatch: &cdnSdk.OtlpLogSinkPatch{
+				Credentials: otlpCreds,
+				PushUrl:     &pushUrl,
+				Type:        cdnSdk.OtlpLogSinkPatchType(planModel.Type.ValueString()),
+			},
+		}, nil
+	default:
+		return nil, fmt.Errorf("unexpected log_sink type %q; must be one of %q or %q",
+			planModel.Type.ValueString(),
+			cdnSdk.LOKILOGSINKPATCHTYPE_LOKI,
+			cdnSdk.OTLPLOGSINKPATCHTYPE_OTLP)
+	}
+}
+
+func toOtlpPatchCredentials(planSink, stateSink *logSinkConfig, planCreds, stateCreds, configCreds *logSinkCredentialsConfig) (*cdnSdk.OtlpLogSinkPatchCredentials, error) {
+	switch planCreds.Type.ValueString() {
+	case string(cdnSdk.OTLPLOGSINKBASICCREDENTIALSTYPE_BASIC):
+		pwd := getLogSinkPasswordForPatch(planSink, stateSink, planCreds, stateCreds, configCreds)
+		if pwd == nil {
+			return nil, nil
+		}
+
+		return &cdnSdk.OtlpLogSinkPatchCredentials{
+			OtlpLogSinkBasicCredentials: &cdnSdk.OtlpLogSinkBasicCredentials{
+				Type:     cdnSdk.OTLPLOGSINKBASICCREDENTIALSTYPE_BASIC,
+				Username: planCreds.Username.ValueString(),
+				Password: *pwd,
+			},
+		}, nil
+	case string(cdnSdk.OTLPLOGSINKBEARERCREDENTIALSTYPE_BEARER):
+		tok := getLogSinkTokenForPatch(planSink, stateSink, planCreds, stateCreds, configCreds)
+		if tok == nil {
+			return nil, nil
+		}
+
+		return &cdnSdk.OtlpLogSinkPatchCredentials{
+			OtlpLogSinkBearerCredentials: &cdnSdk.OtlpLogSinkBearerCredentials{
+				Type:  cdnSdk.OTLPLOGSINKBEARERCREDENTIALSTYPE_BEARER,
+				Token: *tok,
+			},
+		}, nil
+	default:
+		return nil, fmt.Errorf("unexpected otlp credentials type %q; must be one of %q or %q",
+			planCreds.Type.ValueString(),
+			cdnSdk.OTLPLOGSINKBASICCREDENTIALSTYPE_BASIC,
+			cdnSdk.OTLPLOGSINKBEARERCREDENTIALSTYPE_BEARER)
+	}
 }
 
 func convertRedirectconfig(redirectConfigModel *redirectConfig) *cdnSdk.RedirectConfig {
@@ -1856,6 +2679,7 @@ func convertRedirectconfig(redirectConfigModel *redirectConfig) *cdnSdk.Redirect
 				if rule.RuleMatchCondition != nil {
 					ruleMatchCond = new(cdnSdk.MatchCondition(*rule.RuleMatchCondition))
 				}
+
 				targetUrl := rule.TargetUrl
 
 				sdkConfigRule := cdnSdk.RedirectRule{
@@ -1869,10 +2693,12 @@ func convertRedirectconfig(redirectConfigModel *redirectConfig) *cdnSdk.Redirect
 				sdkRules = append(sdkRules, sdkConfigRule)
 			}
 		}
+
 		redirectsConfig = &cdnSdk.RedirectConfig{
 			Rules: sdkRules,
 		}
 	}
+
 	return redirectsConfig
 }
 
@@ -1881,10 +2707,12 @@ func convertConfig(ctx context.Context, model *Model) (*cdnSdk.Config, error) {
 		return nil, errors.New("model cannot be nil")
 	}
 
-	if model.Config.IsNull() || model.Config.IsUnknown() {
+	if utils.IsUndefined(model.Config) {
 		return nil, errors.New("config cannot be nil or unknown")
 	}
+
 	configModel := distributionConfig{}
+
 	diags := model.Config.As(ctx, &configModel, basetypes.ObjectAsOptions{
 		UnhandledNullAsEmpty:    false,
 		UnhandledUnknownAsEmpty: false,
@@ -1900,6 +2728,7 @@ func convertConfig(ctx context.Context, model *Model) (*cdnSdk.Config, error) {
 		if err != nil {
 			return nil, err
 		}
+
 		regions = append(regions, *regionEnum)
 	}
 
@@ -1907,10 +2736,12 @@ func convertConfig(ctx context.Context, model *Model) (*cdnSdk.Config, error) {
 	var tls cdnSdk.TlsConfig
 	if !utils.IsUndefined(configModel.Tls) {
 		var tlsValue tlsConfig
+
 		diags := configModel.Tls.As(ctx, &tlsValue, basetypes.ObjectAsOptions{})
 		if diags.HasError() {
 			return nil, core.DiagsToError(diags)
 		}
+
 		tls = cdnSdk.TlsConfig{
 			EnableTls10: tlsValue.EnableTls10.ValueBool(),
 			EnableTls11: tlsValue.EnableTls11.ValueBool(),
@@ -1925,6 +2756,7 @@ func convertConfig(ctx context.Context, model *Model) (*cdnSdk.Config, error) {
 			if err != nil {
 				return nil, err
 			}
+
 			blockedCountries = append(blockedCountries, validatedBlockedCountry)
 		}
 	}
@@ -1967,6 +2799,7 @@ func convertConfig(ctx context.Context, model *Model) (*cdnSdk.Config, error) {
 				sdkRules = append(sdkRules, sdkConfigRule)
 			}
 		}
+
 		redirectsConfig = &cdnSdk.RedirectConfig{
 			Rules: sdkRules,
 		}
@@ -1981,12 +2814,15 @@ func convertConfig(ctx context.Context, model *Model) (*cdnSdk.Config, error) {
 				if countryCodePtr == nil {
 					return nil, fmt.Errorf("geofencing url %q has a null value", endpoint)
 				}
+
 				validatedCountry, err := validateCountryCode(*countryCodePtr)
 				if err != nil {
 					return nil, err
 				}
+
 				geofencingCountry[i] = validatedCountry
 			}
+
 			geofencing[endpoint] = geofencingCountry
 		}
 	}
@@ -2003,6 +2839,7 @@ func convertConfig(ctx context.Context, model *Model) (*cdnSdk.Config, error) {
 	var cacheConfig cdnSdk.CacheConfig
 	if !utils.IsUndefined(configModel.CacheConfig) {
 		var cacheModel cacheConfigModel
+
 		diags := configModel.CacheConfig.As(ctx, &cacheModel, basetypes.ObjectAsOptions{})
 		if diags.HasError() {
 			return nil, core.DiagsToError(diags)
@@ -2014,16 +2851,20 @@ func convertConfig(ctx context.Context, model *Model) (*cdnSdk.Config, error) {
 			if err != nil {
 				return nil, err
 			}
+
 			cacheKeyHeaders = headers
 		}
+
 		var queryStringVaryParams []string
 		if !utils.IsUndefined(cacheModel.QueryStringVaryParameters) {
 			params, err := conversion.StringListToSlice(cacheModel.QueryStringVaryParameters)
 			if err != nil {
 				return nil, err
 			}
+
 			queryStringVaryParams = params
 		}
+
 		queryStringVaryEnabled := false
 		if !utils.IsUndefined(cacheModel.QueryStringVaryEnabled) {
 			queryStringVaryEnabled = cacheModel.QueryStringVaryEnabled.ValueBool()
@@ -2056,6 +2897,7 @@ func convertConfig(ctx context.Context, model *Model) (*cdnSdk.Config, error) {
 
 	if !utils.IsUndefined(configModel.Waf) {
 		var wafModel wafConfig
+
 		diags := configModel.Waf.As(ctx, &wafModel, basetypes.ObjectAsOptions{})
 		if diags.HasError() {
 			return nil, core.DiagsToError(diags)
@@ -2090,6 +2932,7 @@ func convertConfig(ctx context.Context, model *Model) (*cdnSdk.Config, error) {
 		if configModel.Backend.OriginRequestHeaders != nil {
 			maps.Copy(originRequestHeaders, *configModel.Backend.OriginRequestHeaders)
 		}
+
 		cdnConfig.Backend.HttpBackend = &cdnSdk.HttpBackend{
 			OriginRequestHeaders: originRequestHeaders,
 			OriginUrl:            *configModel.Backend.OriginURL,
@@ -2106,6 +2949,7 @@ func convertConfig(ctx context.Context, model *Model) (*cdnSdk.Config, error) {
 
 	if !utils.IsUndefined(configModel.Optimizer) {
 		var optimizerModel optimizerConfig
+
 		diags := configModel.Optimizer.As(ctx, &optimizerModel, basetypes.ObjectAsOptions{})
 		if diags.HasError() {
 			return nil, core.DiagsToError(diags)
@@ -2117,6 +2961,131 @@ func convertConfig(ctx context.Context, model *Model) (*cdnSdk.Config, error) {
 	}
 
 	return cdnConfig, nil
+}
+
+// mapLogSinkResource maps the API log_sink response into a Terraform object
+// suitable for the resource schema. Credentials are preserved from the prior
+// Terraform state (`oldLogSink`) only when the sink type has not changed,
+// because the API never returns raw secrets. If the sink type was changed
+// out-of-band (e.g. Loki <-> OTLP), credentials from the old sink type do not
+// apply to the new one and are cleared so Terraform can re-apply the configured
+// credentials on the next apply.
+//
+// Returns a null object when the API response has no log_sink configured.
+func mapLogSinkResource(ctx context.Context, apiLogSink *cdnSdk.ConfigLogSink, oldLogSink types.Object) (types.Object, error) {
+	if apiLogSink == nil {
+		return types.ObjectNull(logSinkTypes), nil
+	}
+
+	// Extract the prior credentials and sink type so we can preserve secrets that
+	// the API does not return, provided the sink type hasn't changed.
+	var (
+		oldCreds logSinkCredentialsConfig
+		oldType  types.String
+	)
+	if !utils.IsUndefined(oldLogSink) {
+		var oldLogSinkModel logSinkConfig
+
+		diags := oldLogSink.As(ctx, &oldLogSinkModel, basetypes.ObjectAsOptions{})
+		if diags.HasError() {
+			return types.ObjectNull(logSinkTypes), core.DiagsToError(diags)
+		}
+
+		oldType = oldLogSinkModel.Type
+		if !utils.IsUndefined(oldLogSinkModel.Credentials) {
+			diags = oldLogSinkModel.Credentials.As(ctx, &oldCreds, basetypes.ObjectAsOptions{})
+			if diags.HasError() {
+				return types.ObjectNull(logSinkTypes), core.DiagsToError(diags)
+			}
+		}
+	}
+
+	var typeVal, pushUrlVal types.String
+
+	credsAttrs := map[string]attr.Value{
+		"type":                types.StringNull(),
+		"username":            types.StringNull(),
+		"password":            types.StringNull(),
+		"password_wo":         types.StringNull(),
+		"password_wo_version": types.Int64Null(),
+		"token":               types.StringNull(),
+		"token_wo":            types.StringNull(),
+		"token_wo_version":    types.Int64Null(),
+	}
+
+	switch {
+	case apiLogSink.LokiLogSink != nil:
+		typeVal = types.StringValue(string(apiLogSink.LokiLogSink.Type))
+		pushUrlVal = types.StringValue(apiLogSink.LokiLogSink.PushUrl)
+		// Loki only supports basic auth (username/password). Only preserve
+		// secrets if the prior state was also Loki; if the sink type was changed
+		// out-of-band, the old credentials do not apply.
+		if !utils.IsUndefined(oldType) &&
+			oldType.ValueString() == string(cdnSdk.LOKILOGSINKTYPE_LOKI) {
+			if !oldCreds.Username.IsNull() {
+				credsAttrs["username"] = oldCreds.Username
+			}
+
+			if !oldCreds.Password.IsNull() {
+				credsAttrs["password"] = oldCreds.Password
+			}
+
+			if !oldCreds.PasswordWoVersion.IsNull() {
+				credsAttrs["password_wo_version"] = oldCreds.PasswordWoVersion
+			}
+		}
+	case apiLogSink.OtlpLogSink != nil:
+		typeVal = types.StringValue(string(apiLogSink.OtlpLogSink.Type))
+		pushUrlVal = types.StringValue(apiLogSink.OtlpLogSink.PushUrl)
+		// OTLP supports both basic and bearer credentials. Only restore
+		// whichever credentials the user previously configured if the prior
+		// state was also OTLP; if the sink type was changed out-of-band, the
+		// old credentials do not apply.
+		if !utils.IsUndefined(oldType) &&
+			oldType.ValueString() == string(cdnSdk.OTLPLOGSINKTYPE_OTLP) {
+			if !oldCreds.Type.IsNull() {
+				credsAttrs["type"] = oldCreds.Type
+			}
+
+			if !oldCreds.Username.IsNull() {
+				credsAttrs["username"] = oldCreds.Username
+			}
+
+			if !oldCreds.Password.IsNull() {
+				credsAttrs["password"] = oldCreds.Password
+			}
+
+			if !oldCreds.PasswordWoVersion.IsNull() {
+				credsAttrs["password_wo_version"] = oldCreds.PasswordWoVersion
+			}
+
+			if !oldCreds.Token.IsNull() {
+				credsAttrs["token"] = oldCreds.Token
+			}
+
+			if !oldCreds.TokenWoVersion.IsNull() {
+				credsAttrs["token_wo_version"] = oldCreds.TokenWoVersion
+			}
+		}
+	default:
+		return types.ObjectNull(logSinkTypes), nil
+	}
+
+	credsObj, diags := types.ObjectValue(logSinkCredentialsTypes, credsAttrs)
+	if diags.HasError() {
+		return types.ObjectNull(logSinkTypes), core.DiagsToError(diags)
+	}
+
+	logSinkObj, diags := types.ObjectValue(logSinkTypes, map[string]attr.Value{
+		"type":        typeVal,
+		"push_url":    pushUrlVal,
+		"credentials": credsObj,
+	})
+	if diags.HasError() {
+		return types.ObjectNull(logSinkTypes), core.DiagsToError(diags)
+	}
+
+	return logSinkObj, nil
 }
 
 // validateCountryCode checks for a valid country user input. This is just a quick check

@@ -65,6 +65,7 @@ func Test_initClientCollection_NoErr(t *testing.T) {
 	type args struct {
 		clientFactory ClientFactory
 	}
+
 	tests := []struct {
 		name    string
 		args    args
@@ -105,7 +106,6 @@ func TestInitClientCollection_NoNilFields(t *testing.T) {
 	// This test case makes sure that all fields in the client collection are initialized after initializing it
 	// using a client factory. It uses reflection to make sure all fields are covered, also new ones which got added.
 	// A regular unit test without reflection couldn't cover this.
-
 	mockFactory := &MockClientFactory{}
 
 	cc, err := initClientCollection(mockFactory)
@@ -1005,87 +1005,22 @@ func TestDefaultClientFactory_newModelExperimentsV1Client(t *testing.T) {
 }
 
 func TestDefaultClientFactory_newDremioV1BetaClient(t *testing.T) {
-	var testRoundTripper http.RoundTripper = &http.Transport{
-		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13},
-	}
+	test := testHelper[dremio.DefaultAPI]{
+		factoryMethod: (*DefaultClientFactory).newDremioV1BetaClient,
+		clientInitFunc: func(opts ...config.ConfigurationOption) dremio.DefaultAPI {
+			client, err := dremio.NewAPIClient(opts...)
+			if err != nil {
+				t.Fatalf("error creating client: %v", err)
+			}
 
-	type fields struct {
-		RoundTripper          http.RoundTripper
-		UserAgent             string
-		CustomEndpoints       CustomEndpointConfig
-		ProviderDefaultRegion string
-	}
-
-	tests := []struct {
-		name    string
-		fields  fields
-		want    dremio.DefaultAPI
-		wantErr bool
-	}{
-		{
-			name: "without custom endpoint",
-			fields: fields{
-				RoundTripper: testRoundTripper,
-				UserAgent:    "stackit-terraform-provider/1.2.3",
-				CustomEndpoints: CustomEndpointConfig{
-					DremioCustomEndpoint: "",
-				},
-				ProviderDefaultRegion: "eu01",
-			},
-			want: func() dremio.DefaultAPI {
-				apiClient, err := dremio.NewAPIClient(
-					config.WithUserAgent("stackit-terraform-provider/1.2.3"),
-					config.WithCustomAuth(expectedRetryTransport(testRoundTripper)),
-					config.WithRegion("eu01"),
-				)
-				if err != nil {
-					t.Fatalf("error configuring client: %v", err)
-				}
-				return apiClient.DefaultAPI
-			}(),
+			return client.DefaultAPI
 		},
-		{
-			name: "with custom endpoint",
-			fields: fields{
-				RoundTripper: testRoundTripper,
-				UserAgent:    "stackit-terraform-provider/1.2.3",
-				CustomEndpoints: CustomEndpointConfig{
-					DremioCustomEndpoint: testCustomEndpoint,
-				},
-				ProviderDefaultRegion: "eu01",
-			},
-			want: func() dremio.DefaultAPI {
-				apiClient, err := dremio.NewAPIClient(
-					config.WithUserAgent("stackit-terraform-provider/1.2.3"),
-					config.WithEndpoint(testCustomEndpoint),
-					config.WithRegion("eu01"),
-					config.WithCustomAuth(expectedRetryTransport(testRoundTripper)),
-				)
-				if err != nil {
-					t.Fatalf("error configuring client: %v", err)
-				}
-				return apiClient.DefaultAPI
-			}(),
+		customEndpointSetter: func(cfg *CustomEndpointConfig) {
+			cfg.DremioCustomEndpoint = testCustomEndpoint
 		},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := &DefaultClientFactory{
-				RoundTripper:          tt.fields.RoundTripper,
-				UserAgent:             tt.fields.UserAgent,
-				CustomEndpoints:       tt.fields.CustomEndpoints,
-				ProviderDefaultRegion: tt.fields.ProviderDefaultRegion,
-			}
-			got, err := f.newDremioV1BetaClient()
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("newDremioV1BetaClient() error = %v, wantErr %v", err, tt.wantErr)
-				return
-			}
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("newDremioV1BetaClient() got = %v, want %v", got, tt.want)
-			}
-		})
-	}
+
+	test.run(t)
 }
 
 func TestDefaultClientFactory_newSecretsManagerV1Client(t *testing.T) {
@@ -1125,6 +1060,7 @@ func TestDefaultClientFactory_newSecretsManagerV1Client(t *testing.T) {
 				if err != nil {
 					t.Fatalf("error configuring client: %v", err)
 				}
+
 				return apiClient.DefaultAPI
 			}(),
 		},
@@ -1147,6 +1083,7 @@ func TestDefaultClientFactory_newSecretsManagerV1Client(t *testing.T) {
 				if err != nil {
 					t.Fatalf("error configuring client: %v", err)
 				}
+
 				return apiClient.DefaultAPI
 			}(),
 		},
@@ -1159,11 +1096,13 @@ func TestDefaultClientFactory_newSecretsManagerV1Client(t *testing.T) {
 				CustomEndpoints:       tt.fields.CustomEndpoints,
 				ProviderDefaultRegion: tt.fields.ProviderDefaultRegion,
 			}
+
 			got, err := f.newSecretsManagerV1Client()
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("newSecretsManagerV1Client() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
+
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("newSecretsManagerV1Client() got = %v, want %v", got, tt.want)
 			}
@@ -1208,6 +1147,7 @@ func TestDefaultClientFactory_newSecretsManagerV1AlphaClient(t *testing.T) {
 				if err != nil {
 					t.Fatalf("error configuring client: %v", err)
 				}
+
 				return apiClient.DefaultAPI
 			}(),
 		},
@@ -1230,6 +1170,7 @@ func TestDefaultClientFactory_newSecretsManagerV1AlphaClient(t *testing.T) {
 				if err != nil {
 					t.Fatalf("error configuring client: %v", err)
 				}
+
 				return apiClient.DefaultAPI
 			}(),
 		},
@@ -1242,11 +1183,13 @@ func TestDefaultClientFactory_newSecretsManagerV1AlphaClient(t *testing.T) {
 				CustomEndpoints:       tt.fields.CustomEndpoints,
 				ProviderDefaultRegion: tt.fields.ProviderDefaultRegion,
 			}
+
 			got, err := f.newSecretsManagerV1AlphaClient()
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("newSecretsManagerV1AlphaClient() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
+
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("newSecretsManagerV1AlphaClient() got = %v, want %v", got, tt.want)
 			}
@@ -1291,6 +1234,7 @@ func TestDefaultClientFactory_newObservabilityV1Client(t *testing.T) {
 				if err != nil {
 					t.Fatalf("error configuring client: %v", err)
 				}
+
 				return apiClient.DefaultAPI
 			}(),
 		},
@@ -1313,6 +1257,7 @@ func TestDefaultClientFactory_newObservabilityV1Client(t *testing.T) {
 				if err != nil {
 					t.Fatalf("error configuring client: %v", err)
 				}
+
 				return apiClient.DefaultAPI
 			}(),
 		},
@@ -1325,11 +1270,13 @@ func TestDefaultClientFactory_newObservabilityV1Client(t *testing.T) {
 				CustomEndpoints:       tt.fields.CustomEndpoints,
 				ProviderDefaultRegion: tt.fields.ProviderDefaultRegion,
 			}
+
 			got, err := f.newObservabilityV1Client()
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("newObservabilityV1Client() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
+
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("newObservabilityV1Client() got = %v, want %v", got, tt.want)
 			}
@@ -1372,6 +1319,7 @@ func TestDefaultClientFactory_newObjectStorageV2Client(t *testing.T) {
 				if err != nil {
 					t.Fatalf("error configuring client: %v", err)
 				}
+
 				return apiClient.DefaultAPI
 			}(),
 		},
@@ -1393,6 +1341,7 @@ func TestDefaultClientFactory_newObjectStorageV2Client(t *testing.T) {
 				if err != nil {
 					t.Fatalf("error configuring client: %v", err)
 				}
+
 				return apiClient.DefaultAPI
 			}(),
 		},
@@ -1405,11 +1354,13 @@ func TestDefaultClientFactory_newObjectStorageV2Client(t *testing.T) {
 				CustomEndpoints:       tt.fields.CustomEndpoints,
 				ProviderDefaultRegion: tt.fields.ProviderDefaultRegion,
 			}
+
 			got, err := f.newObjectStorageV2Client()
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("newObjectStorageV2Client() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
+
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("newObjectStorageV2Client() got = %v, want %v", got, tt.want)
 			}
