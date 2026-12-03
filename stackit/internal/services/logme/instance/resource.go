@@ -12,8 +12,6 @@ import (
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 
-	logmeUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/logme/utils"
-
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -73,7 +71,7 @@ type parametersModel struct {
 	FluentdUdp             types.Int32   `tfsdk:"fluentd_udp"`
 	Graphite               types.String  `tfsdk:"graphite"`
 	IsmDeletionAfter       types.String  `tfsdk:"ism_deletion_after"`
-	IsmJitter              types.Float32 `tfsdk:"ism_jitter"`
+	IsmJitter              types.Float64 `tfsdk:"ism_jitter"`
 	IsmJobInterval         types.Int32   `tfsdk:"ism_job_interval"`
 	JavaHeapspace          types.Int32   `tfsdk:"java_heapspace"`
 	JavaMaxmetaspace       types.Int32   `tfsdk:"java_maxmetaspace"`
@@ -99,7 +97,7 @@ var parametersTypes = map[string]attr.Type{
 	"fluentd_udp":              basetypes.Int32Type{},
 	"graphite":                 basetypes.StringType{},
 	"ism_deletion_after":       basetypes.StringType{},
-	"ism_jitter":               basetypes.Float32Type{},
+	"ism_jitter":               basetypes.Float64Type{},
 	"ism_job_interval":         basetypes.Int32Type{},
 	"java_heapspace":           basetypes.Int32Type{},
 	"java_maxmetaspace":        basetypes.Int32Type{},
@@ -119,7 +117,7 @@ func NewInstanceResource() resource.Resource {
 
 // instanceResource is the resource implementation.
 type instanceResource struct {
-	client       *logmeSdk.APIClient
+	client       logmeSdk.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -130,17 +128,14 @@ func (r *instanceResource) Metadata(_ context.Context, req resource.MetadataRequ
 
 // Configure adds the provider configured client to the resource.
 func (r *instanceResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := logmeUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
+	r.providerData = providerData
+	r.client = clients.LogmeV2Client
+
 	tflog.Info(ctx, "LogMe instance client configured")
 }
 
@@ -152,6 +147,7 @@ func (r *instanceResource) ModifyPlan(ctx context.Context, req resource.ModifyPl
 	if req.Config.Raw.IsNull() {
 		return
 	}
+
 	resp.Diagnostics.Append(req.Config.Get(ctx, &configModel)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -319,7 +315,7 @@ func (r *instanceResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 						Optional:    true,
 						Computed:    true,
 					},
-					"ism_jitter": schema.Float32Attribute{
+					"ism_jitter": schema.Float64Attribute{
 						Description: parametersDescriptions["ism_jitter"],
 						Optional:    true,
 						Computed:    true,
@@ -431,6 +427,7 @@ func (r *instanceResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 // Create creates the resource and sets the initial Terraform state.
 func (r *instanceResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -467,7 +464,7 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 	// Create new instance
-	createResp, err := r.client.DefaultAPI.CreateInstance(ctx, projectId, region).CreateInstancePayload(*payload).Execute()
+	createResp, err := r.client.CreateInstance(ctx, projectId, region).CreateInstancePayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating instance", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -486,7 +483,7 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	waitResp, err := wait.CreateInstanceWaitHandler(ctx, r.client.DefaultAPI, projectId, region, instanceId).SetTimeout(90 * time.Minute).WaitWithContext(ctx)
+	waitResp, err := wait.CreateInstanceWaitHandler(ctx, r.client, projectId, region, instanceId).SetTimeout(90 * time.Minute).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating instance", fmt.Sprintf("Instance creation waiting: %v", err))
 		return
@@ -505,12 +502,14 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "LogMe instance created")
 }
 
 // Read refreshes the Terraform state with the latest data.
 func (r *instanceResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -521,24 +520,28 @@ func (r *instanceResource) Read(ctx context.Context, req resource.ReadRequest, r
 
 	projectId := model.ProjectId.ValueString()
 	region := r.providerData.GetRegionWithOverride(model.Region)
+
 	instanceId := model.InstanceId.ValueString()
 	if instanceId == "" {
 		// Resource not yet created; ID is unknown.
 		resp.State.RemoveResource(ctx)
 		return
 	}
+
 	ctx = tflog.SetField(ctx, "project_id", projectId)
 	ctx = tflog.SetField(ctx, "region", region)
 	ctx = tflog.SetField(ctx, "instance_id", instanceId)
 
-	instanceResp, err := r.client.DefaultAPI.GetInstance(ctx, projectId, region, instanceId).Execute()
+	instanceResp, err := r.client.GetInstance(ctx, projectId, region, instanceId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && (oapiErr.StatusCode == http.StatusNotFound || oapiErr.StatusCode == http.StatusGone) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading instance", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -564,12 +567,14 @@ func (r *instanceResource) Read(ctx context.Context, req resource.ReadRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "LogMe instance read")
 }
 
 // Update updates the resource and sets the updated Terraform state on success.
 func (r *instanceResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -608,7 +613,7 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 	// Update existing instance
-	err = r.client.DefaultAPI.PartialUpdateInstance(ctx, projectId, region, instanceId).PartialUpdateInstancePayload(*payload).Execute()
+	err = r.client.PartialUpdateInstance(ctx, projectId, region, instanceId).PartialUpdateInstancePayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating instance", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -616,7 +621,7 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 
 	ctx = core.LogResponse(ctx)
 
-	waitResp, err := wait.PartialUpdateInstanceWaitHandler(ctx, r.client.DefaultAPI, projectId, region, instanceId).WaitWithContext(ctx)
+	waitResp, err := wait.PartialUpdateInstanceWaitHandler(ctx, r.client, projectId, region, instanceId).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating instance", fmt.Sprintf("Instance update waiting: %v", err))
 		return
@@ -634,6 +639,7 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "LogMe instance updated")
 }
 
@@ -641,6 +647,7 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from state
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -657,24 +664,27 @@ func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteReques
 	ctx = tflog.SetField(ctx, "instance_id", instanceId)
 
 	// Delete existing instance
-	err := r.client.DefaultAPI.DeleteInstance(ctx, projectId, region, instanceId).Execute()
+	err := r.client.DeleteInstance(ctx, projectId, region, instanceId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting instance", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
 	ctx = core.LogResponse(ctx)
 
-	_, err = wait.DeleteInstanceWaitHandler(ctx, r.client.DefaultAPI, projectId, region, instanceId).WaitWithContext(ctx)
+	_, err = wait.DeleteInstanceWaitHandler(ctx, r.client, projectId, region, instanceId).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting instance", fmt.Sprintf("Instance deletion waiting: %v", err))
 		return
 	}
+
 	tflog.Info(ctx, "LogMe instance deleted")
 }
 
@@ -688,6 +698,7 @@ func (r *instanceResource) ImportState(ctx context.Context, req resource.ImportS
 			"Error importing instance",
 			fmt.Sprintf("Expected import identifier with format: [project_id],[region],[instance_id]  Got: %q", req.ID),
 		)
+
 		return
 	}
 
@@ -703,6 +714,7 @@ func mapFields(instance *logmeSdk.Instance, model *Model, region string) error {
 	if instance == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -734,16 +746,20 @@ func mapFields(instance *logmeSdk.Instance, model *Model, region string) error {
 		if err != nil {
 			return fmt.Errorf("mapping parameters: %w", err)
 		}
+
 		model.Parameters = parameters
 	}
+
 	return nil
 }
 
 func mapParameters(params map[string]any) (types.Object, error) {
 	attributes := map[string]attr.Value{}
 	for attribute := range parametersTypes {
-		var valueInterface any
-		var ok bool
+		var (
+			valueInterface any
+			ok             bool
+		)
 
 		// This replacement is necessary because Terraform does not allow hyphens in attribute names
 		// And the API uses hyphens in some of the attribute names, which would cause a mismatch
@@ -765,6 +781,7 @@ func mapParameters(params map[string]any) (types.Object, error) {
 		} else {
 			valueInterface, ok = params[attribute]
 		}
+
 		if !ok {
 			// All fields are optional, so this is ok
 			// Set the value as nil, will be handled accordingly
@@ -783,6 +800,7 @@ func mapParameters(params map[string]any) (types.Object, error) {
 				if !ok {
 					return types.ObjectNull(parametersTypes), fmt.Errorf("found attribute '%s' of type %T, failed to assert as string", attribute, valueInterface)
 				}
+
 				value = types.StringValue(valueString)
 			}
 		case basetypes.BoolType:
@@ -793,6 +811,7 @@ func mapParameters(params map[string]any) (types.Object, error) {
 				if !ok {
 					return types.ObjectNull(parametersTypes), fmt.Errorf("found attribute '%s' of type %T, failed to assert as bool", attribute, valueInterface)
 				}
+
 				value = types.BoolValue(valueBool)
 			}
 		case basetypes.Int32Type:
@@ -812,10 +831,12 @@ func mapParameters(params map[string]any) (types.Object, error) {
 					if temp > math.MaxInt32 || temp < math.MinInt32 {
 						return types.ObjectNull(parametersTypes), fmt.Errorf("found attribute '%s' of type %T, overflow detected", attribute, valueInterface)
 					}
+
 					valueInt32 = int32(temp)
 				case float64:
 					valueInt32 = int32(temp)
 				}
+
 				value = types.Int32Value(valueInt32)
 			}
 
@@ -832,6 +853,7 @@ func mapParameters(params map[string]any) (types.Object, error) {
 				case float64:
 					valueFloat32 = float32(temp)
 				}
+
 				value = types.Float32Value(valueFloat32)
 			}
 		case basetypes.Float64Type:
@@ -847,6 +869,7 @@ func mapParameters(params map[string]any) (types.Object, error) {
 				case float64:
 					valueFloat64 = float64(temp)
 				}
+
 				value = types.Float64Value(valueFloat64)
 			}
 		case basetypes.ListType: // Assumed to be a list of strings
@@ -869,16 +892,20 @@ func mapParameters(params map[string]any) (types.Object, error) {
 						if !ok {
 							return types.ObjectNull(parametersTypes), fmt.Errorf("found attribute '%s' with element '%s' of type %T, failed to assert as string", attribute, x, x)
 						}
+
 						valueList = append(valueList, types.StringValue(xString))
 					}
 				}
+
 				temp2, diags := types.ListValue(types.StringType, valueList)
 				if diags.HasError() {
 					return types.ObjectNull(parametersTypes), fmt.Errorf("failed to map %s: %w", attribute, core.DiagsToError(diags))
 				}
+
 				value = temp2
 			}
 		}
+
 		attributes[attribute] = value
 	}
 
@@ -886,6 +913,7 @@ func mapParameters(params map[string]any) (types.Object, error) {
 	if diags.HasError() {
 		return types.ObjectNull(parametersTypes), fmt.Errorf("failed to create object: %w", core.DiagsToError(diags))
 	}
+
 	return output, nil
 }
 
@@ -926,6 +954,7 @@ func toInstanceParams(parameters *parametersModel) (*logmeSdk.InstanceParameters
 	if parameters == nil {
 		return nil, nil
 	}
+
 	payloadParams := &logmeSdk.InstanceParameters{}
 
 	payloadParams.SgwAcl = conversion.StringValueToPointer(parameters.SgwAcl)
@@ -939,7 +968,7 @@ func toInstanceParams(parameters *parametersModel) (*logmeSdk.InstanceParameters
 	payloadParams.FluentdUdp = conversion.Int32ValueToPointer(parameters.FluentdUdp)
 	payloadParams.Graphite = conversion.StringValueToPointer(parameters.Graphite)
 	payloadParams.IsmDeletionAfter = conversion.StringValueToPointer(parameters.IsmDeletionAfter)
-	payloadParams.IsmJitter = conversion.Float32ValueToPointer(parameters.IsmJitter)
+	payloadParams.IsmJitter = conversion.Float64ValueToPointer(parameters.IsmJitter)
 	payloadParams.IsmJobInterval = conversion.Int32ValueToPointer(parameters.IsmJobInterval)
 	payloadParams.JavaHeapspace = conversion.Int32ValueToPointer(parameters.JavaHeapspace)
 	payloadParams.JavaMaxmetaspace = conversion.Int32ValueToPointer(parameters.JavaMaxmetaspace)
@@ -949,6 +978,7 @@ func toInstanceParams(parameters *parametersModel) (*logmeSdk.InstanceParameters
 	payloadParams.MonitoringInstanceId = conversion.StringValueToPointer(parameters.MonitoringInstanceId)
 
 	var err error
+
 	payloadParams.OpensearchTlsCiphers, err = conversion.StringListToEnumSlice[logmeSdk.InstanceParametersOpensearchTlsCiphersInner](parameters.OpensearchTlsCiphers)
 	if err != nil {
 		return nil, fmt.Errorf("convert opensearch_tls_ciphers: %w", err)
@@ -969,7 +999,8 @@ func toInstanceParams(parameters *parametersModel) (*logmeSdk.InstanceParameters
 
 func (r *instanceResource) loadPlanId(ctx context.Context, model *Model, region string) error {
 	projectId := model.ProjectId.ValueString()
-	res, err := r.client.DefaultAPI.ListOfferings(ctx, projectId, region).Execute()
+
+	res, err := r.client.ListOfferings(ctx, projectId, region).Execute()
 	if err != nil {
 		return fmt.Errorf("getting LogMe offerings: %w", err)
 	}
@@ -978,22 +1009,26 @@ func (r *instanceResource) loadPlanId(ctx context.Context, model *Model, region 
 	planName := model.PlanName.ValueString()
 	availableVersions := ""
 	availablePlanNames := ""
+
 	isValidVersion := false
 	for _, offer := range res.Offerings {
 		if !strings.EqualFold(offer.Version, version) {
 			availableVersions = fmt.Sprintf("%s\n- %s", availableVersions, offer.Version)
 			continue
 		}
+
 		isValidVersion = true
 
 		for _, plan := range offer.Plans {
 			if plan.Name == "" {
 				continue
 			}
+
 			if strings.EqualFold(plan.Name, planName) && plan.Id != "" {
 				model.PlanId = types.StringValue(plan.Id)
 				return nil
 			}
+
 			availablePlanNames = fmt.Sprintf("%s\n- %s", availablePlanNames, plan.Name)
 		}
 	}
@@ -1001,13 +1036,15 @@ func (r *instanceResource) loadPlanId(ctx context.Context, model *Model, region 
 	if !isValidVersion {
 		return fmt.Errorf("couldn't find version '%s', available versions are: %s", version, availableVersions)
 	}
+
 	return fmt.Errorf("couldn't find plan_name '%s' for version %s, available names are: %s", planName, version, availablePlanNames)
 }
 
-func loadPlanNameAndVersion(ctx context.Context, client *logmeSdk.APIClient, model *Model, region string) error {
+func loadPlanNameAndVersion(ctx context.Context, client logmeSdk.DefaultAPI, model *Model, region string) error {
 	projectId := model.ProjectId.ValueString()
 	planId := model.PlanId.ValueString()
-	res, err := client.DefaultAPI.ListOfferings(ctx, projectId, region).Execute()
+
+	res, err := client.ListOfferings(ctx, projectId, region).Execute()
 	if err != nil {
 		return fmt.Errorf("getting LogMe offerings: %w", err)
 	}

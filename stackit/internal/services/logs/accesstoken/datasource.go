@@ -15,9 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	logs "github.com/stackitcloud/stackit-sdk-go/services/logs/v1api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/logs/utils"
 	tfutils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -47,7 +45,7 @@ func NewLogsAccessTokenDataSource() datasource.DataSource {
 }
 
 type logsAccessTokenDataSource struct {
-	client       *logs.APIClient
+	client       logs.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -56,17 +54,14 @@ func (d *logsAccessTokenDataSource) Metadata(_ context.Context, req datasource.M
 }
 
 func (d *logsAccessTokenDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	providerData, ok := conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
-	d.providerData = providerData
 
-	apiClient := utils.ConfigureClient(ctx, &providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	d.client = apiClient
+	d.providerData = providerData
+	d.client = clients.LogsV1Client
+
 	tflog.Info(ctx, "Logs client configured")
 }
 
@@ -143,6 +138,7 @@ func (d *logsAccessTokenDataSource) Schema(_ context.Context, _ datasource.Schem
 
 func (d *logsAccessTokenDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model DataSourceModel
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -161,7 +157,7 @@ func (d *logsAccessTokenDataSource) Read(ctx context.Context, req datasource.Rea
 	ctx = tflog.SetField(ctx, "instance_id", instanceID)
 	ctx = tflog.SetField(ctx, "access_token_id", accessTokenID)
 
-	accessTokenResponse, err := d.client.DefaultAPI.GetAccessToken(ctx, projectID, region, instanceID, accessTokenID).Execute()
+	accessTokenResponse, err := d.client.GetAccessToken(ctx, projectID, region, instanceID, accessTokenID).Execute()
 	if err != nil {
 		tfutils.LogError(
 			ctx,
@@ -174,8 +170,10 @@ func (d *logsAccessTokenDataSource) Read(ctx context.Context, req datasource.Rea
 			},
 		)
 		resp.State.RemoveResource(ctx)
+
 		return
 	}
+
 	ctx = core.LogResponse(ctx)
 
 	err = mapDataSourceFields(ctx, accessTokenResponse, &model)
@@ -183,11 +181,13 @@ func (d *logsAccessTokenDataSource) Read(ctx context.Context, req datasource.Rea
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading Logs access token", fmt.Sprintf("Processing response: %v", err))
 		return
 	}
+
 	diags = resp.State.Set(ctx, model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Logs access token read", map[string]any{
 		"access_token_id": accessTokenID,
 	})
@@ -197,6 +197,7 @@ func mapDataSourceFields(ctx context.Context, accessToken *logs.AccessToken, mod
 	if accessToken == nil {
 		return fmt.Errorf("access token is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model is nil")
 	}
@@ -225,6 +226,7 @@ func mapDataSourceFields(ctx context.Context, accessToken *logs.AccessToken, mod
 	}
 
 	permissionList := types.ListNull(types.StringType)
+
 	var diags diag.Diagnostics
 	if len(accessToken.Permissions) > 0 {
 		permissionList, diags = types.ListValueFrom(ctx, types.StringType, accessToken.Permissions)
@@ -232,6 +234,7 @@ func mapDataSourceFields(ctx context.Context, accessToken *logs.AccessToken, mod
 			return fmt.Errorf("mapping permissions: %w", core.DiagsToError(diags))
 		}
 	}
+
 	model.Permissions = permissionList
 
 	return nil

@@ -8,8 +8,6 @@ import (
 	"regexp"
 	"strings"
 
-	observabilityUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/observability/utils"
-
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -84,33 +82,34 @@ func NewLogAlertGroupResource() resource.Resource {
 
 // alertGroupResource is the resource implementation.
 type logAlertGroupResource struct {
-	client *observabilitySdk.APIClient
+	client observabilitySdk.DefaultAPI
 }
 
 // Metadata returns the resource type name.
-func (l *logAlertGroupResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+func (r *logAlertGroupResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_observability_logalertgroup"
 }
 
 // Configure adds the provider configured client to the resource.
-func (l *logAlertGroupResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	providerData, ok := conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+func (r *logAlertGroupResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := observabilityUtils.ConfigureClient(ctx, &providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
+	if !core.ValidateServiceRegion(ctx, &providerData, "Observability", &resp.Diagnostics) {
 		return
 	}
-	l.client = apiClient
+
+	r.client = clients.ObservabilityV1Client
+
 	tflog.Info(ctx, "Observability log alert group client configured")
 }
 
 // Schema defines the schema for the resource.
-func (l *logAlertGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *logAlertGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Observability log alert group resource schema. Used to create alerts based on logs (Loki). Must have a `region` specified in the provider configuration.",
+		Description: "Observability log alert group resource schema. Used to create alerts based on logs (Loki). Must have a `region` specified in the provider configuration. This service is only available when the provider is configured with `default_region = \"eu01\"`.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: descriptions["id"],
@@ -230,9 +229,10 @@ func (l *logAlertGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 }
 
 // Create creates the resource and sets the initial Terraform state.
-func (l *logAlertGroupResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
+func (r *logAlertGroupResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from plan
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -254,7 +254,7 @@ func (l *logAlertGroupResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	createAlertGroupResp, err := l.client.DefaultAPI.CreateLogsAlertgroups(ctx, instanceId, projectId).CreateLogsAlertgroupsPayload(*payload).Execute()
+	createAlertGroupResp, err := r.client.CreateLogsAlertgroups(ctx, instanceId, projectId).CreateLogsAlertgroupsPayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating alertgroup", fmt.Sprintf("Creating API payload: %v", err))
 		return
@@ -291,12 +291,14 @@ func (l *logAlertGroupResource) Create(ctx context.Context, req resource.CreateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "log alert group created")
 }
 
 // Read refreshes the Terraform state with the latest data.
-func (l *logAlertGroupResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
+func (r *logAlertGroupResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -312,14 +314,16 @@ func (l *logAlertGroupResource) Read(ctx context.Context, req resource.ReadReque
 	ctx = tflog.SetField(ctx, "log_alert_group_name", alertGroupName)
 	ctx = tflog.SetField(ctx, "instance_id", instanceId)
 
-	readAlertGroupResp, err := l.client.DefaultAPI.GetLogsAlertgroup(ctx, alertGroupName, instanceId, projectId).Execute()
+	readAlertGroupResp, err := r.client.GetLogsAlertgroup(ctx, alertGroupName, instanceId, projectId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading log alert group", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -340,14 +344,15 @@ func (l *logAlertGroupResource) Read(ctx context.Context, req resource.ReadReque
 // The Update function is redundant since any modifications will
 // automatically trigger a resource recreation through Terraform's built-in
 // lifecycle management.
-func (l *logAlertGroupResource) Update(ctx context.Context, _ resource.UpdateRequest, resp *resource.UpdateResponse) { // nolint:gocritic // function signature required by Terraform
+func (r *logAlertGroupResource) Update(ctx context.Context, _ resource.UpdateRequest, resp *resource.UpdateResponse) { // nolint:gocritic // function signature required by Terraform
 	core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating log alert group", "Observability log alert groups can't be updated")
 }
 
 // Delete deletes the resource and removes the Terraform state on success.
-func (l *logAlertGroupResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
+func (r *logAlertGroupResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from state
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -363,14 +368,16 @@ func (l *logAlertGroupResource) Delete(ctx context.Context, req resource.DeleteR
 	ctx = tflog.SetField(ctx, "log_alert_group_name", alertGroupName)
 	ctx = tflog.SetField(ctx, "instance_id", instanceId)
 
-	_, err := l.client.DefaultAPI.DeleteLogsAlertgroup(ctx, alertGroupName, instanceId, projectId).Execute()
+	_, err := r.client.DeleteLogsAlertgroup(ctx, alertGroupName, instanceId, projectId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting log alert group", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -381,7 +388,7 @@ func (l *logAlertGroupResource) Delete(ctx context.Context, req resource.DeleteR
 
 // ImportState imports a resource into the Terraform state on success.
 // The expected format of the resource import identifier is: project_id,instance_id,name
-func (l *logAlertGroupResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+func (r *logAlertGroupResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	idParts := strings.Split(req.ID, core.Separator)
 
 	if len(idParts) != 3 || idParts[0] == "" || idParts[1] == "" || idParts[2] == "" {
@@ -389,6 +396,7 @@ func (l *logAlertGroupResource) ImportState(ctx context.Context, req resource.Im
 			"Error importing scrape config",
 			fmt.Sprintf("Expected import identifier with format: [project_id],[instance_id],[name]  Got: %q", req.ID),
 		)
+
 		return
 	}
 
@@ -421,6 +429,7 @@ func toCreatePayload(ctx context.Context, model *Model) (*observabilitySdk.Creat
 		if err != nil {
 			return nil, err
 		}
+
 		payload.Rules = rules
 	}
 
@@ -434,6 +443,7 @@ func toRulesPayload(ctx context.Context, model *Model) ([]observabilitySdk.Creat
 	}
 
 	var rules []rule
+
 	diags := model.Rules.ElementsAs(ctx, &rules, false)
 	if diags.HasError() {
 		return nil, core.DiagsToError(diags)
@@ -449,6 +459,7 @@ func toRulesPayload(ctx context.Context, model *Model) ([]observabilitySdk.Creat
 			if alert == nil {
 				return nil, fmt.Errorf("found nil alert for rule[%d]", i)
 			}
+
 			oarr.Alert = alert
 		}
 
@@ -457,6 +468,7 @@ func toRulesPayload(ctx context.Context, model *Model) ([]observabilitySdk.Creat
 			if expression == nil {
 				return nil, fmt.Errorf("found nil expression for rule[%d]", i)
 			}
+
 			oarr.Expr = *expression
 		}
 
@@ -465,6 +477,7 @@ func toRulesPayload(ctx context.Context, model *Model) ([]observabilitySdk.Creat
 			if for_ == nil {
 				return nil, fmt.Errorf("found nil expression for for_[%d]", i)
 			}
+
 			oarr.For = for_
 		}
 
@@ -473,6 +486,7 @@ func toRulesPayload(ctx context.Context, model *Model) ([]observabilitySdk.Creat
 			if err != nil {
 				return nil, fmt.Errorf("converting to Go map: %w", err)
 			}
+
 			oarr.Labels = labels
 		}
 
@@ -481,6 +495,7 @@ func toRulesPayload(ctx context.Context, model *Model) ([]observabilitySdk.Creat
 			if err != nil {
 				return nil, fmt.Errorf("converting to Go map: %w", err)
 			}
+
 			oarr.Annotations = annotations
 		}
 
@@ -532,6 +547,7 @@ func mapFields(ctx context.Context, alertGroup *observabilitySdk.AlertGroup, mod
 	} else {
 		return fmt.Errorf("found empty interval")
 	}
+
 	model.Interval = types.StringValue(interval)
 
 	if alertGroup.Rules != nil {
@@ -562,6 +578,7 @@ func mapRules(_ context.Context, alertGroup *observabilitySdk.AlertGroup, model 
 			for k, v := range *r.Labels {
 				labelElems[k] = types.StringValue(v)
 			}
+
 			ruleMap["labels"] = types.MapValueMust(types.StringType, labelElems)
 		}
 
@@ -570,6 +587,7 @@ func mapRules(_ context.Context, alertGroup *observabilitySdk.AlertGroup, model 
 			for k, v := range *r.Annotations {
 				annoElems[k] = types.StringValue(v)
 			}
+
 			ruleMap["annotations"] = types.MapValueMust(types.StringType, annoElems)
 		}
 
@@ -577,6 +595,7 @@ func mapRules(_ context.Context, alertGroup *observabilitySdk.AlertGroup, model 
 		if diags.HasError() {
 			return fmt.Errorf("mapping index %d: %w", i, core.DiagsToError(diags))
 		}
+
 		newRules = append(newRules, ruleTf)
 	}
 
@@ -586,5 +605,6 @@ func mapRules(_ context.Context, alertGroup *observabilitySdk.AlertGroup, model 
 	}
 
 	model.Rules = rulesTf
+
 	return nil
 }

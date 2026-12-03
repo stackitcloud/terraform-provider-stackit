@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"strings"
 
-	loadbalancerUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/loadbalancer/utils"
-
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -52,7 +50,7 @@ func NewObservabilityCredentialResource() resource.Resource {
 
 // observabilityCredentialResource is the resource implementation.
 type observabilityCredentialResource struct {
-	client       *loadbalancer.APIClient
+	client       loadbalancer.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -69,6 +67,7 @@ func (r *observabilityCredentialResource) ModifyPlan(ctx context.Context, req re
 	if req.Config.Raw.IsNull() {
 		return
 	}
+
 	resp.Diagnostics.Append(req.Config.Get(ctx, &configModel)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -93,17 +92,14 @@ func (r *observabilityCredentialResource) ModifyPlan(ctx context.Context, req re
 
 // Configure adds the provider configured client to the resource.
 func (r *observabilityCredentialResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := loadbalancerUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
+	r.providerData = providerData
+	r.client = clients.LoadbalancerV2Client
+
 	tflog.Info(ctx, "Load Balancer client configured")
 }
 
@@ -185,6 +181,7 @@ func (r *observabilityCredentialResource) Schema(_ context.Context, _ resource.S
 func (r *observabilityCredentialResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from plan
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -206,7 +203,7 @@ func (r *observabilityCredentialResource) Create(ctx context.Context, req resour
 	}
 
 	// Create new observability credentials
-	createResp, err := r.client.DefaultAPI.CreateCredentials(ctx, projectId, region).CreateCredentialsPayload(*payload).XRequestID(uuid.NewString()).Execute()
+	createResp, err := r.client.CreateCredentials(ctx, projectId, region).CreateCredentialsPayload(*payload).XRequestID(uuid.NewString()).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating observability credential", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -236,6 +233,7 @@ func (r *observabilityCredentialResource) Create(ctx context.Context, req resour
 // Read refreshes the Terraform state with the latest data.
 func (r *observabilityCredentialResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -258,14 +256,16 @@ func (r *observabilityCredentialResource) Read(ctx context.Context, req resource
 	}
 
 	// Get credentials
-	credResp, err := r.client.DefaultAPI.GetCredentials(ctx, projectId, region, credentialsRef).Execute()
+	credResp, err := r.client.GetCredentials(ctx, projectId, region, credentialsRef).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading observability credential", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -284,6 +284,7 @@ func (r *observabilityCredentialResource) Read(ctx context.Context, req resource
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Load balancer observability credential read")
 }
 
@@ -295,6 +296,7 @@ func (r *observabilityCredentialResource) Update(ctx context.Context, _ resource
 // Delete deletes the resource and removes the Terraform state on success.
 func (r *observabilityCredentialResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -311,14 +313,16 @@ func (r *observabilityCredentialResource) Delete(ctx context.Context, req resour
 	ctx = tflog.SetField(ctx, "region", region)
 
 	// Delete credentials
-	_, err := r.client.DefaultAPI.DeleteCredentials(ctx, projectId, region, credentialsRef).Execute()
+	_, err := r.client.DeleteCredentials(ctx, projectId, region, credentialsRef).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting observability credential", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -337,6 +341,7 @@ func (r *observabilityCredentialResource) ImportState(ctx context.Context, req r
 			"Error importing observability credential",
 			fmt.Sprintf("Expected import identifier with format: [project_id],[region],[credentials_ref]  Got: %q", req.ID),
 		)
+
 		return
 	}
 
@@ -362,6 +367,7 @@ func mapFields(cred *loadbalancer.CredentialsResponse, m *Model, region string) 
 	if cred == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if m == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -374,8 +380,10 @@ func mapFields(cred *loadbalancer.CredentialsResponse, m *Model, region string) 
 	} else {
 		return fmt.Errorf("credentials ref not present")
 	}
+
 	m.CredentialsRef = types.StringValue(credentialsRef)
 	m.DisplayName = types.StringPointerValue(cred.DisplayName)
+
 	var username string
 	if m.Username.ValueString() != "" {
 		username = m.Username.ValueString()
@@ -384,6 +392,7 @@ func mapFields(cred *loadbalancer.CredentialsResponse, m *Model, region string) 
 	} else {
 		return fmt.Errorf("username not present")
 	}
+
 	m.Username = types.StringValue(username)
 	m.Region = types.StringValue(region)
 	m.Id = utils.BuildInternalTerraformId(

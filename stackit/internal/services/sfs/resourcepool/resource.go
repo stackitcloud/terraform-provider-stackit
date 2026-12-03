@@ -26,10 +26,7 @@ import (
 	sfs "github.com/stackitcloud/stackit-sdk-go/services/sfs/v1api"
 	"github.com/stackitcloud/stackit-sdk-go/services/sfs/v1api/wait"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/features"
-	sfsUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/sfs/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	stringplanmodifierUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils/planmodifiers/stringplanmodifier"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
@@ -76,7 +73,7 @@ func NewResourcePoolResource() resource.Resource {
 
 // resourcePoolResource is the resource implementation.
 type resourcePoolResource struct {
-	client       *sfs.APIClient
+	client       sfs.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -87,6 +84,7 @@ func (r *resourcePoolResource) ModifyPlan(ctx context.Context, req resource.Modi
 	if req.Config.Raw.IsNull() {
 		return
 	}
+
 	resp.Diagnostics.Append(req.Config.Get(ctx, &configModel)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -116,22 +114,14 @@ func (r *resourcePoolResource) Metadata(_ context.Context, req resource.Metadata
 
 // Configure adds the provider configured client to the resource.
 func (r *resourcePoolResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	features.CheckBetaResourcesEnabled(ctx, &r.providerData, &resp.Diagnostics, "stackit_sfs_resource_pool", core.Resource)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+	r.providerData = providerData
+	r.client = clients.SfsV1Client
 
-	apiClient := sfsUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
 	tflog.Info(ctx, "SFS client configured")
 }
 
@@ -139,7 +129,7 @@ func (r *resourcePoolResource) Configure(ctx context.Context, req resource.Confi
 func (r *resourcePoolResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	description := "Resource-pool resource schema. Must have a `region` specified in the provider configuration."
 	resp.Schema = schema.Schema{
-		MarkdownDescription: features.AddBetaDescription(description, core.Resource),
+		MarkdownDescription: description,
 		Description:         description,
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -256,6 +246,7 @@ func (r *resourcePoolResource) Schema(ctx context.Context, _ resource.SchemaRequ
 func (r *resourcePoolResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from plan
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -264,12 +255,13 @@ func (r *resourcePoolResource) Create(ctx context.Context, req resource.CreateRe
 
 	// The wait handler only enforces its own timeout when the context carries no deadline,
 	// so the context deadline set here is what actually bounds the polling.
-	waiterTimeout := wait.CreateResourcePoolWaitHandler(ctx, r.client.DefaultAPI, "", "", "").GetTimeout() //nolint:tfctxinit,tfwriteid // false positive - only called to read the default wait handler timeout
+	waiterTimeout := wait.CreateResourcePoolWaitHandler(ctx, r.client, "", "", "").GetTimeout() //nolint:tfctxinit,tfwriteid // false positive - only called to read the default wait handler timeout
 	createTimeout, diags := model.Timeouts.Create(ctx, waiterTimeout+core.DefaultTimeoutMargin)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, createTimeout)
 	defer cancel()
 
@@ -287,7 +279,7 @@ func (r *resourcePoolResource) Create(ctx context.Context, req resource.CreateRe
 	}
 
 	// Create new resourcepool
-	resourcePool, err := r.client.DefaultAPI.CreateResourcePool(ctx, projectId, region).
+	resourcePool, err := r.client.CreateResourcePool(ctx, projectId, region).
 		CreateResourcePoolPayload(*payload).
 		Execute()
 	if err != nil {
@@ -312,13 +304,14 @@ func (r *resourcePoolResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 
-	response, err := wait.CreateResourcePoolWaitHandler(ctx, r.client.DefaultAPI, projectId, region, *resourcePool.ResourcePool.Id).
+	response, err := wait.CreateResourcePoolWaitHandler(ctx, r.client, projectId, region, *resourcePool.ResourcePool.Id).
 		WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating resource pool",
 			fmt.Sprintf("resource pool creation waiting: %v%s", err, utils.TimeoutHint(ctx, "create", createTimeout)))
 		return
 	}
+
 	ctx = tflog.SetField(ctx, "resource_pool_id", response.ResourcePool.Id)
 
 	// the responses of create and update are not compatible, so we can't use a unified
@@ -328,7 +321,8 @@ func (r *resourcePoolResource) Create(ctx context.Context, req resource.CreateRe
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating resource pool", "response did not contain an ID")
 		return
 	}
-	getResponse, err := r.client.DefaultAPI.GetResourcePool(ctx, projectId, region, *response.ResourcePool.Id).Execute()
+
+	getResponse, err := r.client.GetResourcePool(ctx, projectId, region, *response.ResourcePool.Id).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating resource pool", fmt.Sprintf("resource pool get: %v", err))
 		return
@@ -347,12 +341,14 @@ func (r *resourcePoolResource) Create(ctx context.Context, req resource.CreateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "SFS ResourcePool created")
 }
 
 // Read refreshes the Terraform state with the latest data.
 func (r *resourcePoolResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -364,16 +360,19 @@ func (r *resourcePoolResource) Read(ctx context.Context, req resource.ReadReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 
 	projectId := model.ProjectId.ValueString()
+
 	resourcePoolId := model.ResourcePoolId.ValueString()
 	if resourcePoolId == "" {
 		// Resource not yet created; ID is unknown.
 		resp.State.RemoveResource(ctx)
 		return
 	}
+
 	region := r.providerData.GetRegionWithOverride(model.Region)
 	ctx = tflog.SetField(ctx, "project_id", projectId)
 	ctx = tflog.SetField(ctx, "resource_pool_id", resourcePoolId)
@@ -381,7 +380,7 @@ func (r *resourcePoolResource) Read(ctx context.Context, req resource.ReadReques
 
 	ctx = core.InitProviderContext(ctx)
 
-	response, err := r.client.DefaultAPI.GetResourcePool(ctx, projectId, region, resourcePoolId).Execute()
+	response, err := r.client.GetResourcePool(ctx, projectId, region, resourcePoolId).Execute()
 	if err != nil {
 		if openapiError, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok {
 			if openapiError.StatusCode == http.StatusNotFound || openapiError.StatusCode == http.StatusGone {
@@ -389,7 +388,9 @@ func (r *resourcePoolResource) Read(ctx context.Context, req resource.ReadReques
 				return
 			}
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading resource pool", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -407,6 +408,7 @@ func (r *resourcePoolResource) Read(ctx context.Context, req resource.ReadReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "SFS resource pool read")
 }
 
@@ -414,18 +416,20 @@ func (r *resourcePoolResource) Read(ctx context.Context, req resource.ReadReques
 func (r *resourcePoolResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from plan
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	waiterTimeout := wait.UpdateResourcePoolWaitHandler(ctx, r.client.DefaultAPI, "", "", "").GetTimeout() //nolint:tfctxinit // false positive - only called to read the default wait handler timeout
+	waiterTimeout := wait.UpdateResourcePoolWaitHandler(ctx, r.client, "", "", "").GetTimeout() //nolint:tfctxinit // false positive - only called to read the default wait handler timeout
 	updateTimeout, diags := model.Timeouts.Update(ctx, waiterTimeout+core.DefaultTimeoutMargin)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
 
@@ -440,6 +444,7 @@ func (r *resourcePoolResource) Update(ctx context.Context, req resource.UpdateRe
 
 	// Retrieve values from state
 	var stateModel Model
+
 	diags = req.State.Get(ctx, &stateModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -452,7 +457,7 @@ func (r *resourcePoolResource) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 
-	response, err := r.client.DefaultAPI.UpdateResourcePool(ctx, projectId, region, resourcePoolId).
+	response, err := r.client.UpdateResourcePool(ctx, projectId, region, resourcePoolId).
 		UpdateResourcePoolPayload(*payload).
 		Execute()
 	if err != nil {
@@ -463,7 +468,9 @@ func (r *resourcePoolResource) Update(ctx context.Context, req resource.UpdateRe
 				return
 			}
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating resource pool", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -477,22 +484,25 @@ func (r *resourcePoolResource) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 
-	getResponse, err := wait.UpdateResourcePoolWaitHandler(ctx, r.client.DefaultAPI, projectId, region, resourcePoolId).WaitWithContext(ctx)
+	getResponse, err := wait.UpdateResourcePoolWaitHandler(ctx, r.client, projectId, region, resourcePoolId).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating resource pool",
 			fmt.Sprintf("resource pool update waiting: %v%s", err, utils.TimeoutHint(ctx, "update", updateTimeout)))
 		return
 	}
+
 	err = mapFields(ctx, region, getResponse.ResourcePool, &model)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating resource pool", fmt.Sprintf("Processing API payload: %v", err))
 		return
 	}
+
 	diags = resp.State.Set(ctx, model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "SFS resource pool updated")
 }
 
@@ -500,18 +510,20 @@ func (r *resourcePoolResource) Update(ctx context.Context, req resource.UpdateRe
 func (r *resourcePoolResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from state
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	waiterTimeout := wait.DeleteResourcePoolWaitHandler(ctx, r.client.DefaultAPI, "", "", "").GetTimeout() //nolint:tfctxinit // false positive - only called to read the default wait handler timeout
+	waiterTimeout := wait.DeleteResourcePoolWaitHandler(ctx, r.client, "", "", "").GetTimeout() //nolint:tfctxinit // false positive - only called to read the default wait handler timeout
 	deleteTimeout, diags := model.Timeouts.Delete(ctx, waiterTimeout+core.DefaultTimeoutMargin)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, deleteTimeout)
 	defer cancel()
 
@@ -525,7 +537,7 @@ func (r *resourcePoolResource) Delete(ctx context.Context, req resource.DeleteRe
 	ctx = core.InitProviderContext(ctx)
 
 	// Delete existing resource pool
-	_, err := r.client.DefaultAPI.DeleteResourcePool(ctx, projectId, region, resourcePoolId).Execute()
+	_, err := r.client.DeleteResourcePool(ctx, projectId, region, resourcePoolId).Execute()
 	if err != nil {
 		var openapiError *oapierror.GenericOpenAPIError
 		if errors.As(err, &openapiError) {
@@ -533,14 +545,16 @@ func (r *resourcePoolResource) Delete(ctx context.Context, req resource.DeleteRe
 				return
 			}
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting resource pool", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
 	ctx = core.LogResponse(ctx)
 
 	// only delete, if no error occurred
-	_, err = wait.DeleteResourcePoolWaitHandler(ctx, r.client.DefaultAPI, projectId, region, resourcePoolId).WaitWithContext(ctx)
+	_, err = wait.DeleteResourcePoolWaitHandler(ctx, r.client, projectId, region, resourcePoolId).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting resource pool",
 			fmt.Sprintf("resource pool deletion waiting: %v%s", err, utils.TimeoutHint(ctx, "delete", deleteTimeout)))
@@ -558,6 +572,7 @@ func (r *resourcePoolResource) ImportState(ctx context.Context, req resource.Imp
 			"Error importing resource pool",
 			fmt.Sprintf("Expected import identifier with format [project_id],[region],[resource_pool_id], got %q", req.ID),
 		)
+
 		return
 	}
 
@@ -573,6 +588,7 @@ func mapFields(ctx context.Context, region string, resourcePool *sfs.ResourcePoo
 	if resourcePool == nil {
 		return fmt.Errorf("resource pool empty in response")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -580,6 +596,7 @@ func mapFields(ctx context.Context, region string, resourcePool *sfs.ResourcePoo
 	if resourcePool.Id == nil {
 		return fmt.Errorf("resource pool id not present")
 	}
+
 	model.Region = types.StringValue(region)
 	model.Id = utils.BuildInternalTerraformId(
 		model.ProjectId.ValueString(),
@@ -592,6 +609,7 @@ func mapFields(ctx context.Context, region string, resourcePool *sfs.ResourcePoo
 
 	if resourcePool.IpAcl != nil {
 		var diags diag.Diagnostics
+
 		model.IpAcl, diags = types.ListValueFrom(ctx, types.StringType, resourcePool.IpAcl)
 		if diags.HasError() {
 			return fmt.Errorf("failed to map ip acls: %w", core.DiagsToError(diags))
@@ -604,6 +622,7 @@ func mapFields(ctx context.Context, region string, resourcePool *sfs.ResourcePoo
 	if err != nil {
 		return err
 	}
+
 	model.Labels = labels
 
 	model.Name = types.StringPointerValue(resourcePool.Name)
@@ -624,6 +643,7 @@ func mapFields(ctx context.Context, region string, resourcePool *sfs.ResourcePoo
 		if diags.HasError() {
 			return fmt.Errorf("failed to map snapshot policy: %w", core.DiagsToError(diags))
 		}
+
 		model.SnapshotPolicy = snapshotPolicyTf
 	}
 
@@ -634,6 +654,7 @@ func toCreatePayload(ctx context.Context, model *Model) (*sfs.CreateResourcePool
 	if model == nil {
 		return nil, fmt.Errorf("nil model")
 	}
+
 	var (
 		aclList []string
 	)
@@ -642,6 +663,7 @@ func toCreatePayload(ctx context.Context, model *Model) (*sfs.CreateResourcePool
 		if err != nil {
 			return nil, fmt.Errorf("cannot get acl ip list from model: %w", err)
 		}
+
 		aclList = tmp
 	}
 
@@ -676,6 +698,7 @@ func toUpdatePayload(ctx context.Context, model *Model) (*sfs.UpdateResourcePool
 	if model == nil {
 		return nil, fmt.Errorf("nil model")
 	}
+
 	var (
 		aclList []string
 	)
@@ -684,6 +707,7 @@ func toUpdatePayload(ctx context.Context, model *Model) (*sfs.UpdateResourcePool
 		if err != nil {
 			return nil, fmt.Errorf("cannot get acl ip list from model: %w", err)
 		}
+
 		aclList = tmp
 	}
 
@@ -708,5 +732,6 @@ func toUpdatePayload(ctx context.Context, model *Model) (*sfs.UpdateResourcePool
 		SnapshotPolicyId:    *sfs.NewNullableString(snapshotPolicy.Id.ValueStringPointer()),
 		Labels:              &labels,
 	}
+
 	return result, nil
 }

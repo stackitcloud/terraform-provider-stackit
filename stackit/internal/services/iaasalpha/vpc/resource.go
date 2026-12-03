@@ -23,7 +23,6 @@ import (
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/features"
 	iaasUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/iaas/utils"
-	iaasAlphaUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/iaasalpha/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -57,7 +56,7 @@ func NewVPCResource() resource.Resource {
 
 // networkResource is the resource implementation.
 type vpcResource struct {
-	client *iaas.APIClient
+	client iaas.DefaultAPI
 }
 
 // Metadata returns the resource type name.
@@ -67,17 +66,14 @@ func (r *vpcResource) Metadata(_ context.Context, req resource.MetadataRequest, 
 
 // Configure adds the provider configured client to the resource.
 func (r *vpcResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	providerData, ok := conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	features.CheckExperimentEnabled(ctx, &providerData, features.VpcExperiment, "stackit_vpc", core.Resource, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+	r.client = clients.IaaSv2AlphaClient
 
-	r.client = iaasAlphaUtils.ConfigureClient(ctx, &providerData, &resp.Diagnostics)
+	features.CheckExperimentEnabled(ctx, &providerData, features.VpcExperiment, "stackit_vpc", core.Resource, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -159,6 +155,7 @@ func (r *vpcResource) Create(ctx context.Context, req resource.CreateRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, createTimeout)
 	defer cancel()
 
@@ -175,7 +172,7 @@ func (r *vpcResource) Create(ctx context.Context, req resource.CreateRequest, re
 	}
 
 	// Create new vpc
-	vpc, err := r.client.DefaultAPI.CreateVPC(ctx, projectId).CreateVPCPayload(*payload).Execute()
+	vpc, err := r.client.CreateVPC(ctx, projectId).CreateVPCPayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating vpc", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -187,6 +184,7 @@ func (r *vpcResource) Create(ctx context.Context, req resource.CreateRequest, re
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating vpc", "Missing VPC ID in response")
 		return
 	}
+
 	ctx = tflog.SetField(ctx, "vpc_id", vpc.Id)
 
 	ctx = utils.SetAndLogStateFields(ctx, &resp.Diagnostics, &resp.State, map[string]any{
@@ -209,6 +207,7 @@ func (r *vpcResource) Create(ctx context.Context, req resource.CreateRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPC created")
 }
 
@@ -225,10 +224,12 @@ func (r *vpcResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 
 	projectId := model.ProjectId.ValueString()
+
 	vpcId := model.VpcId.ValueString()
 	if vpcId == "" {
 		// Resource not yet created; ID is unknown.
@@ -241,13 +242,15 @@ func (r *vpcResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 	ctx = tflog.SetField(ctx, "project_id", projectId)
 	ctx = tflog.SetField(ctx, "vpc_id", vpcId)
 
-	vpcResp, err := r.client.DefaultAPI.GetVPC(ctx, projectId, vpcId).Execute()
+	vpcResp, err := r.client.GetVPC(ctx, projectId, vpcId).Execute()
 	if err != nil {
 		if oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading vpc", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -265,6 +268,7 @@ func (r *vpcResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPC read")
 }
 
@@ -282,6 +286,7 @@ func (r *vpcResource) Update(ctx context.Context, req resource.UpdateRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
 
@@ -307,7 +312,7 @@ func (r *vpcResource) Update(ctx context.Context, req resource.UpdateRequest, re
 		return
 	}
 	// Update existing network
-	vpcResp, err := r.client.DefaultAPI.PartialUpdateVPC(ctx, projectId, vpcId).PartialUpdateVPCPayload(*payload).Execute()
+	vpcResp, err := r.client.PartialUpdateVPC(ctx, projectId, vpcId).PartialUpdateVPCPayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating vpc", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -325,6 +330,7 @@ func (r *vpcResource) Update(ctx context.Context, req resource.UpdateRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPC updated")
 }
 
@@ -332,6 +338,7 @@ func (r *vpcResource) Update(ctx context.Context, req resource.UpdateRequest, re
 func (r *vpcResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from state
 	var model ResourceModel
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -343,6 +350,7 @@ func (r *vpcResource) Delete(ctx context.Context, req resource.DeleteRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, deleteTimeout)
 	defer cancel()
 
@@ -355,13 +363,15 @@ func (r *vpcResource) Delete(ctx context.Context, req resource.DeleteRequest, re
 	ctx = tflog.SetField(ctx, "vpc_id", vpcId)
 
 	// Delete existing vpc
-	err := r.client.DefaultAPI.DeleteVPC(ctx, projectId, vpcId).Execute()
+	err := r.client.DeleteVPC(ctx, projectId, vpcId).Execute()
 	if err != nil {
 		if oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting vpc", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -380,6 +390,7 @@ func (r *vpcResource) ImportState(ctx context.Context, req resource.ImportStateR
 			"Error importing vpc",
 			fmt.Sprintf("Expected import identifier with format: [project_id],[vpc_id]  Got: %q", req.ID),
 		)
+
 		return
 	}
 
@@ -390,6 +401,7 @@ func (r *vpcResource) ImportState(ctx context.Context, req resource.ImportStateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPC state imported")
 }
 
@@ -397,6 +409,7 @@ func mapFields(ctx context.Context, vpcResp *iaas.VPC, model *Model) error {
 	if vpcResp == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}

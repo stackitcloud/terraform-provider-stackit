@@ -12,11 +12,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	sfs "github.com/stackitcloud/stackit-sdk-go/services/sfs/v1api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/features"
-
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	sfsUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/sfs/utils"
+
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -42,7 +39,7 @@ func NewSnapshotPoliciesDataSource() datasource.DataSource {
 }
 
 type policiesDataSource struct {
-	client       *sfs.APIClient
+	client       sfs.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -52,21 +49,15 @@ func (r *policiesDataSource) Metadata(_ context.Context, req datasource.Metadata
 
 func (r *policiesDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	features.CheckBetaResourcesEnabled(ctx, &r.providerData, &resp.Diagnostics, "stackit_sfs_snapshot_policies", core.Datasource)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+	r.providerData = providerData
+	r.client = clients.SfsV1Client
 
-	apiClient := sfsUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
 	tflog.Info(ctx, "SFS client configured.")
 }
 
@@ -74,7 +65,7 @@ func (r *policiesDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 	description := "SFS snapshot policies datasource schema"
 	resp.Schema = schema.Schema{
 		Description:         description,
-		MarkdownDescription: features.AddBetaDescription(description, core.Datasource),
+		MarkdownDescription: description,
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "Terraform's internal data source ID. It is structured as \"`project_id`\".",
@@ -189,6 +180,7 @@ type schedule struct {
 
 func (r *policiesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model model
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -201,7 +193,7 @@ func (r *policiesDataSource) Read(ctx context.Context, req datasource.ReadReques
 
 	ctx = tflog.SetField(ctx, "project_id", projectId)
 
-	listRequest := r.client.DefaultAPI.ListSnapshotPolicies(ctx, projectId)
+	listRequest := r.client.ListSnapshotPolicies(ctx, projectId)
 	if !utils.IsUndefined(model.Immutable) {
 		switch model.Immutable.ValueString() {
 		case ImmutableFilterImmutableOnly:
@@ -215,6 +207,7 @@ func (r *policiesDataSource) Read(ctx context.Context, req datasource.ReadReques
 		tflog.Warn(ctx, fmt.Sprintf(`%s | %s`, title, content))
 		resp.Diagnostics.AddWarning(title, content)
 	}
+
 	policies, err := listRequest.Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &diags, "Error listing snapshot policies", fmt.Sprintf("Calling API: %v", err))
@@ -234,6 +227,7 @@ func (r *policiesDataSource) Read(ctx context.Context, req datasource.ReadReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "SFS snapshot policies read")
 }
 
@@ -241,6 +235,7 @@ func mapFields(_ context.Context, resp *sfs.ListSnapshotPoliciesResponse, model 
 	if resp == nil || resp.SnapshotPolicies == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -254,6 +249,7 @@ func mapFields(_ context.Context, resp *sfs.ListSnapshotPoliciesResponse, model 
 		if respPolicy.CreatedAt != nil {
 			createdAt = types.StringValue(respPolicy.CreatedAt.String())
 		}
+
 		modelPolicy := policy{
 			ID:        types.StringPointerValue(respPolicy.Id),
 			Name:      types.StringPointerValue(respPolicy.Name),
@@ -266,6 +262,7 @@ func mapFields(_ context.Context, resp *sfs.ListSnapshotPoliciesResponse, model 
 			if respPolicy.CreatedAt != nil {
 				scheduleCreatedAt = types.StringValue(respSchedule.CreatedAt.String())
 			}
+
 			modelSchedule := schedule{
 				ID:              types.StringPointerValue(respSchedule.Id),
 				Name:            types.StringPointerValue(respSchedule.Name),
@@ -277,7 +274,9 @@ func mapFields(_ context.Context, resp *sfs.ListSnapshotPoliciesResponse, model 
 			}
 			modelPolicy.SnapshotSchedules = append(modelPolicy.SnapshotSchedules, modelSchedule)
 		}
+
 		model.Items = append(model.Items, modelPolicy)
 	}
+
 	return nil
 }

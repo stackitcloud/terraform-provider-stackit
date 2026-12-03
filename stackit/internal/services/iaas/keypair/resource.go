@@ -45,7 +45,7 @@ func NewKeyPairResource() resource.Resource {
 
 // keyPairResource is the resource implementation.
 type keyPairResource struct {
-	client *iaas.APIClient
+	client iaas.DefaultAPI
 }
 
 // Metadata returns the resource type name.
@@ -55,16 +55,13 @@ func (r *keyPairResource) Metadata(_ context.Context, req resource.MetadataReque
 
 // Configure adds the provider configured client to the resource.
 func (r *keyPairResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	providerData, ok := conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	_, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := iaasUtils.ConfigureClient(ctx, &providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
+	r.client = clients.IaaSv2Client
+
 	tflog.Info(ctx, "iaas client configured")
 }
 
@@ -125,10 +122,12 @@ func (r *keyPairResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 	}
 
 	var planModel Model
+
 	diags := req.Plan.Get(ctx, &planModel)
 	resp.Diagnostics.Append(diags...)
 
 	var stateModel Model
+
 	diags = req.State.Get(ctx, &stateModel)
 	resp.Diagnostics.Append(diags...)
 
@@ -141,6 +140,7 @@ func (r *keyPairResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 func (r *keyPairResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from plan
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -162,7 +162,7 @@ func (r *keyPairResource) Create(ctx context.Context, req resource.CreateRequest
 
 	// Create new key pair
 
-	keyPair, err := r.client.DefaultAPI.CreateKeyPair(ctx).CreateKeyPairPayload(*payload).Execute()
+	keyPair, err := r.client.CreateKeyPair(ctx).CreateKeyPairPayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating key pair", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -182,31 +182,36 @@ func (r *keyPairResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Key pair created")
 }
 
 // Read refreshes the Terraform state with the latest data.
 func (r *keyPairResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	name := model.Name.ValueString()
 
 	ctx = core.InitProviderContext(ctx)
 
 	ctx = tflog.SetField(ctx, "name", name)
 
-	keyPairResp, err := r.client.DefaultAPI.GetKeyPair(ctx, name).Execute()
+	keyPairResp, err := r.client.GetKeyPair(ctx, name).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading key pair", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -224,6 +229,7 @@ func (r *keyPairResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Key pair read")
 }
 
@@ -231,11 +237,13 @@ func (r *keyPairResource) Read(ctx context.Context, req resource.ReadRequest, re
 func (r *keyPairResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from plan
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	name := model.Name.ValueString()
 
 	ctx = core.InitProviderContext(ctx)
@@ -244,6 +252,7 @@ func (r *keyPairResource) Update(ctx context.Context, req resource.UpdateRequest
 
 	// Retrieve values from state
 	var stateModel Model
+
 	diags = req.State.Get(ctx, &stateModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -257,7 +266,7 @@ func (r *keyPairResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 	// Update existing key pair
-	updatedKeyPair, err := r.client.DefaultAPI.UpdateKeyPair(ctx, name).UpdateKeyPairPayload(*payload).Execute()
+	updatedKeyPair, err := r.client.UpdateKeyPair(ctx, name).UpdateKeyPairPayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating key pair", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -270,11 +279,13 @@ func (r *keyPairResource) Update(ctx context.Context, req resource.UpdateRequest
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating key pair", fmt.Sprintf("Processing API payload: %v", err))
 		return
 	}
+
 	diags = resp.State.Set(ctx, model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "key pair updated")
 }
 
@@ -282,6 +293,7 @@ func (r *keyPairResource) Update(ctx context.Context, req resource.UpdateRequest
 func (r *keyPairResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from state
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -295,14 +307,16 @@ func (r *keyPairResource) Delete(ctx context.Context, req resource.DeleteRequest
 	ctx = tflog.SetField(ctx, "name", name)
 
 	// Delete existing key pair
-	err := r.client.DefaultAPI.DeleteKeyPair(ctx, name).Execute()
+	err := r.client.DeleteKeyPair(ctx, name).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting key pair", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -321,6 +335,7 @@ func (r *keyPairResource) ImportState(ctx context.Context, req resource.ImportSt
 			"Error importing key pair",
 			fmt.Sprintf("Expected import identifier with format: [name]  Got: %q", req.ID),
 		)
+
 		return
 	}
 
@@ -335,6 +350,7 @@ func mapFields(ctx context.Context, keyPairResp *iaas.Keypair, model *Model) err
 	if keyPairResp == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -353,6 +369,7 @@ func mapFields(ctx context.Context, keyPairResp *iaas.Keypair, model *Model) err
 	model.Fingerprint = types.StringPointerValue(keyPairResp.Fingerprint)
 
 	var err error
+
 	model.Labels, err = iaasUtils.MapLabels(ctx, keyPairResp.Labels, model.Labels)
 	if err != nil {
 		return err

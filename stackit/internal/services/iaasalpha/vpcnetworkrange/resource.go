@@ -28,7 +28,6 @@ import (
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/features"
 	iaasUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/iaas/utils"
-	iaasAlphaUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/iaasalpha/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -70,7 +69,7 @@ func NewVpcNetworkRangeResource() resource.Resource {
 
 // networkResource is the resource implementation.
 type vpcNetworkRangeResource struct {
-	client       *iaas.APIClient
+	client       iaas.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -81,18 +80,15 @@ func (r *vpcNetworkRangeResource) Metadata(_ context.Context, req resource.Metad
 
 // Configure adds the provider configured client to the resource.
 func (r *vpcNetworkRangeResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	features.CheckExperimentEnabled(ctx, &r.providerData, features.VpcExperiment, "stackit_vpc_network_range", core.Resource, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+	r.providerData = providerData
+	r.client = clients.IaaSv2AlphaClient
 
-	r.client = iaasAlphaUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
+	features.CheckExperimentEnabled(ctx, &r.providerData, features.VpcExperiment, "stackit_vpc_network_range", core.Resource, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -108,6 +104,7 @@ func (r *vpcNetworkRangeResource) ModifyPlan(ctx context.Context, req resource.M
 	if req.Config.Raw.IsNull() {
 		return
 	}
+
 	resp.Diagnostics.Append(req.Config.Get(ctx, &configModel)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -256,12 +253,13 @@ func (r *vpcNetworkRangeResource) Create(ctx context.Context, req resource.Creat
 		return
 	}
 
-	waiterTimeout := wait.CreateVPCNetworkRangeWaitHandler(ctx, r.client.DefaultAPI, "", "", "", "").GetTimeout() //nolint:tfctxinit,tfwriteid // false positive - only called to get default wait handler timeout value
+	waiterTimeout := wait.CreateVPCNetworkRangeWaitHandler(ctx, r.client, "", "", "", "").GetTimeout() //nolint:tfctxinit,tfwriteid // false positive - only called to get default wait handler timeout value
 	createTimeout, diags := model.Timeouts.Create(ctx, waiterTimeout+core.DefaultTimeoutMargin)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, createTimeout)
 	defer cancel()
 
@@ -282,7 +280,7 @@ func (r *vpcNetworkRangeResource) Create(ctx context.Context, req resource.Creat
 	}
 
 	// Create new network range
-	networkRange, err := r.client.DefaultAPI.CreateVPCNetworkRange(ctx, projectId, vpcId, region).CreateVPCNetworkRangePayload(*payload).Execute()
+	networkRange, err := r.client.CreateVPCNetworkRange(ctx, projectId, vpcId, region).CreateVPCNetworkRangePayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating network range", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -294,6 +292,7 @@ func (r *vpcNetworkRangeResource) Create(ctx context.Context, req resource.Creat
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating network range", fmt.Sprintf("Missing Network Range ID in response: %+v", networkRange))
 		return
 	}
+
 	ctx = tflog.SetField(ctx, "network_range_id", *networkRange.VPCNetworkRangeIPv4.Id)
 
 	ctx = utils.SetAndLogStateFields(ctx, &resp.Diagnostics, &resp.State, map[string]any{
@@ -306,7 +305,7 @@ func (r *vpcNetworkRangeResource) Create(ctx context.Context, req resource.Creat
 		return
 	}
 
-	waitResp, err := wait.CreateVPCNetworkRangeWaitHandler(ctx, r.client.DefaultAPI, projectId, vpcId, region, *networkRange.VPCNetworkRangeIPv4.Id).WaitWithContext(ctx)
+	waitResp, err := wait.CreateVPCNetworkRangeWaitHandler(ctx, r.client, projectId, vpcId, region, *networkRange.VPCNetworkRangeIPv4.Id).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating network range", fmt.Sprintf("Waiting for network range become ready: %v", err))
 		return
@@ -324,6 +323,7 @@ func (r *vpcNetworkRangeResource) Create(ctx context.Context, req resource.Creat
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPC Network range created")
 }
 
@@ -340,12 +340,14 @@ func (r *vpcNetworkRangeResource) Read(ctx context.Context, req resource.ReadReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 
 	projectId := model.ProjectId.ValueString()
 	vpcId := model.VpcId.ValueString()
 	region := r.providerData.GetRegionWithOverride(model.Region)
+
 	networkRangeId := model.NetworkRangeId.ValueString()
 	if networkRangeId == "" {
 		// Resource not yet created; ID is unknown.
@@ -360,13 +362,15 @@ func (r *vpcNetworkRangeResource) Read(ctx context.Context, req resource.ReadReq
 	ctx = tflog.SetField(ctx, "region", region)
 	ctx = tflog.SetField(ctx, "network_range_id", networkRangeId)
 
-	networkRangeResp, err := r.client.DefaultAPI.GetVPCNetworkRange(ctx, projectId, vpcId, region, networkRangeId).Execute()
+	networkRangeResp, err := r.client.GetVPCNetworkRange(ctx, projectId, vpcId, region, networkRangeId).Execute()
 	if err != nil {
 		if oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading network range", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -384,6 +388,7 @@ func (r *vpcNetworkRangeResource) Read(ctx context.Context, req resource.ReadReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPC Network range read")
 }
 
@@ -396,12 +401,13 @@ func (r *vpcNetworkRangeResource) Update(ctx context.Context, req resource.Updat
 		return
 	}
 
-	waiterTimeout := wait.UpdateVPCNetworkRangeWaitHandler(ctx, r.client.DefaultAPI, "", "", "", "").GetTimeout() //nolint:tfctxinit,tfwriteid // false positive - only called to get default wait handler timeout value
+	waiterTimeout := wait.UpdateVPCNetworkRangeWaitHandler(ctx, r.client, "", "", "", "").GetTimeout() //nolint:tfctxinit,tfwriteid // false positive - only called to get default wait handler timeout value
 	updateTimeout, diags := model.Timeouts.Update(ctx, waiterTimeout+core.DefaultTimeoutMargin)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
 
@@ -431,7 +437,7 @@ func (r *vpcNetworkRangeResource) Update(ctx context.Context, req resource.Updat
 		return
 	}
 	// Update existing network
-	_, err = r.client.DefaultAPI.UpdateVPCNetworkRange(ctx, projectId, vpcId, region, networkRangeId).UpdateVPCNetworkRangePayload(*payload).Execute()
+	_, err = r.client.UpdateVPCNetworkRange(ctx, projectId, vpcId, region, networkRangeId).UpdateVPCNetworkRangePayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating network range", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -439,7 +445,7 @@ func (r *vpcNetworkRangeResource) Update(ctx context.Context, req resource.Updat
 
 	ctx = core.LogResponse(ctx)
 
-	waitResp, err := wait.UpdateVPCNetworkRangeWaitHandler(ctx, r.client.DefaultAPI, projectId, vpcId, region, networkRangeId).WaitWithContext(ctx)
+	waitResp, err := wait.UpdateVPCNetworkRangeWaitHandler(ctx, r.client, projectId, vpcId, region, networkRangeId).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error update network range", fmt.Sprintf("Waiting for network range become ready: %v", err))
 		return
@@ -455,6 +461,7 @@ func (r *vpcNetworkRangeResource) Update(ctx context.Context, req resource.Updat
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPC Network range updated")
 }
 
@@ -462,18 +469,20 @@ func (r *vpcNetworkRangeResource) Update(ctx context.Context, req resource.Updat
 func (r *vpcNetworkRangeResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from state
 	var model ResourceModel
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	waiterTimeout := wait.DeleteVPCNetworkRangeWaitHandler(ctx, r.client.DefaultAPI, "", "", "", "").GetTimeout() //nolint:tfctxinit,tfwriteid // false positive - only called to get default wait handler timeout value
+	waiterTimeout := wait.DeleteVPCNetworkRangeWaitHandler(ctx, r.client, "", "", "", "").GetTimeout() //nolint:tfctxinit,tfwriteid // false positive - only called to get default wait handler timeout value
 	updateTimeout, diags := model.Timeouts.Delete(ctx, waiterTimeout+core.DefaultTimeoutMargin)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
 
@@ -490,19 +499,21 @@ func (r *vpcNetworkRangeResource) Delete(ctx context.Context, req resource.Delet
 	ctx = tflog.SetField(ctx, "network_range_id", networkRangeId)
 
 	// Delete existing vpc
-	err := r.client.DefaultAPI.DeleteVPCNetworkRange(ctx, projectId, vpcId, region, networkRangeId).Execute()
+	err := r.client.DeleteVPCNetworkRange(ctx, projectId, vpcId, region, networkRangeId).Execute()
 	if err != nil {
 		if oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting network range", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
 	ctx = core.LogResponse(ctx)
 
-	_, err = wait.DeleteVPCNetworkRangeWaitHandler(ctx, r.client.DefaultAPI, projectId, vpcId, region, networkRangeId).WaitWithContext(ctx)
+	_, err = wait.DeleteVPCNetworkRangeWaitHandler(ctx, r.client, projectId, vpcId, region, networkRangeId).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting network range", fmt.Sprintf("Waiting for network range become deleted: %v", err))
 		return
@@ -521,6 +532,7 @@ func (r *vpcNetworkRangeResource) ImportState(ctx context.Context, req resource.
 			"Error importing vpc network range",
 			fmt.Sprintf("Expected import identifier with format: [project_id],[vpc_id],[region],[network_range_id]  Got: %q", req.ID),
 		)
+
 		return
 	}
 
@@ -533,6 +545,7 @@ func (r *vpcNetworkRangeResource) ImportState(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPC Network range state imported")
 }
 
@@ -540,6 +553,7 @@ func mapFields(ctx context.Context, networkRangeResp *iaas.VPCNetworkRange, mode
 	if networkRangeResp == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -557,6 +571,7 @@ func mapIpv4NetworkRange(ctx context.Context, ipv4Resp *iaas.VPCNetworkRangeIPv4
 	if ipv4Resp == nil {
 		return fmt.Errorf("response network range ipv4 is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -601,6 +616,7 @@ func mapIpv4NetworkRange(ctx context.Context, ipv4Resp *iaas.VPCNetworkRangeIPv4
 		reconciledRangePrefixes := utils.ReconcileStringSlices(modelNameservers, ipv4Resp.Nameservers)
 
 		var diags diag.Diagnostics
+
 		model.Nameservers, diags = types.ListValueFrom(ctx, types.StringType, reconciledRangePrefixes)
 		if diags.HasError() {
 			return fmt.Errorf("failed to map nameservers: %w", core.DiagsToError(diags))
@@ -614,6 +630,7 @@ func mapIpv6NetworkRange(ctx context.Context, ipv6Resp *iaas.VPCNetworkRangeIPv6
 	if ipv6Resp == nil {
 		return fmt.Errorf("response network range ipv6 is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -658,6 +675,7 @@ func mapIpv6NetworkRange(ctx context.Context, ipv6Resp *iaas.VPCNetworkRangeIPv6
 		reconciledRangePrefixes := utils.ReconcileStringSlices(modelNameservers, ipv6Resp.Nameservers)
 
 		var diags diag.Diagnostics
+
 		model.Nameservers, diags = types.ListValueFrom(ctx, types.StringType, reconciledRangePrefixes)
 		if diags.HasError() {
 			return fmt.Errorf("failed to map nameservers: %w", core.DiagsToError(diags))
@@ -692,6 +710,7 @@ func toCreatePayload(ctx context.Context, model *SharedModel) (*iaas.CreateVPCNe
 		Nameservers:      modelNameservers,
 		Prefix:           model.Prefix.ValueString(),
 	})
+
 	return &payload, nil
 }
 
@@ -719,5 +738,6 @@ func toUpdatePayload(ctx context.Context, model *SharedModel, currentLabels type
 		MinPrefixLen:     model.MinPrefixLength.ValueInt64Pointer(),
 		Nameservers:      modelNameservers,
 	})
+
 	return &payload, nil
 }

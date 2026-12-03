@@ -13,9 +13,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	scf "github.com/stackitcloud/stackit-sdk-go/services/scf/v1api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	scfUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/scf/utils"
+
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -45,22 +44,19 @@ func NewScfOrganizationManagerDataSource() datasource.DataSource {
 
 // scfOrganizationManagerDataSource is the datasource implementation.
 type scfOrganizationManagerDataSource struct {
-	client       *scf.APIClient
+	client       scf.DefaultAPI
 	providerData core.ProviderData
 }
 
 func (s *scfOrganizationManagerDataSource) Configure(ctx context.Context, request datasource.ConfigureRequest, response *datasource.ConfigureResponse) {
-	var ok bool
-	s.providerData, ok = conversion.ParseProviderData(ctx, request.ProviderData, &response.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, request.ProviderData, &response.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := scfUtils.ConfigureClient(ctx, &s.providerData, &response.Diagnostics)
-	if response.Diagnostics.HasError() {
-		return
-	}
-	s.client = apiClient
+	s.providerData = providerData
+	s.client = clients.ScfV1Client
+
 	tflog.Info(ctx, "scf client configured for scfOrganizationManagerDataSource")
 }
 
@@ -135,8 +131,10 @@ func (s *scfOrganizationManagerDataSource) Schema(_ context.Context, _ datasourc
 func (s *scfOrganizationManagerDataSource) Read(ctx context.Context, request datasource.ReadRequest, response *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve the current state of the resource.
 	var model DataSourceModel
+
 	diags := request.Config.Get(ctx, &model)
 	response.Diagnostics.Append(diags...)
+
 	if response.Diagnostics.HasError() {
 		return
 	}
@@ -152,7 +150,7 @@ func (s *scfOrganizationManagerDataSource) Read(ctx context.Context, request dat
 	ctx = tflog.SetField(ctx, "org_id", orgId)
 	ctx = tflog.SetField(ctx, "region", region)
 	// Read the current scf organization manager via orgId
-	ScfOrgManager, err := s.client.DefaultAPI.GetOrgManager(ctx, projectId, region, orgId).Execute()
+	ScfOrgManager, err := s.client.GetOrgManager(ctx, projectId, region, orgId).Execute()
 	if err != nil {
 		utils.LogError(
 			ctx,
@@ -165,6 +163,7 @@ func (s *scfOrganizationManagerDataSource) Read(ctx context.Context, request dat
 			},
 		)
 		response.State.RemoveResource(ctx)
+
 		return
 	}
 
@@ -186,9 +185,11 @@ func mapFieldsDataSource(response *scf.OrgManager, model *DataSourceModel) error
 	if response == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
+
 	if userId := model.UserId.ValueString(); userId != "" && userId != response.Guid {
 		return fmt.Errorf("user id mismatch in response and model")
 	}
@@ -202,5 +203,6 @@ func mapFieldsDataSource(response *scf.OrgManager, model *DataSourceModel) error
 	model.UserName = types.StringValue(response.Username)
 	model.CreateAt = types.StringValue(response.CreatedAt.String())
 	model.UpdatedAt = types.StringValue(response.UpdatedAt.String())
+
 	return nil
 }

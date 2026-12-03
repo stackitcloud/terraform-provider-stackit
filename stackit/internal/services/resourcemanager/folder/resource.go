@@ -27,7 +27,7 @@ import (
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	resourcemanagerUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/resourcemanager/utils"
+
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -66,7 +66,7 @@ func NewFolderResource() resource.Resource {
 
 // folderResource is the resource implementation.
 type folderResource struct {
-	client *resourcemanager.APIClient
+	client resourcemanager.DefaultAPI
 }
 
 // Metadata returns the resource type name.
@@ -76,16 +76,12 @@ func (r *folderResource) Metadata(_ context.Context, req resource.MetadataReques
 
 // Configure adds the provider configured client to the resource.
 func (r *folderResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	providerData, ok := conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	_, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := resourcemanagerUtils.ConfigureClient(ctx, &providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
+	r.client = clients.ResourceManagerClient
 
 	tflog.Info(ctx, "Resource Manager client configured")
 }
@@ -186,7 +182,9 @@ func (r *folderResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 // Create creates the resource and sets the initial Terraform state.
 func (r *folderResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	tflog.Info(ctx, "creating folder")
+
 	var model ResourceModel
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -207,7 +205,7 @@ func (r *folderResource) Create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 
-	folderCreateResp, err := r.client.DefaultAPI.CreateFolder(ctx).CreateFolderPayload(*payload).Execute()
+	folderCreateResp, err := r.client.CreateFolder(ctx).CreateFolderPayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating folder", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -231,7 +229,7 @@ func (r *folderResource) Create(ctx context.Context, req resource.CreateRequest,
 		// continue
 	}
 
-	folderGetResponse, err := r.client.DefaultAPI.GetFolderDetails(ctx, folderCreateResp.ContainerId).Execute()
+	folderGetResponse, err := r.client.GetFolderDetails(ctx, folderCreateResp.ContainerId).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating folder", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -250,6 +248,7 @@ func (r *folderResource) Create(ctx context.Context, req resource.CreateRequest,
 // Read refreshes the Terraform state with the latest data.
 func (r *folderResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model ResourceModel
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -264,18 +263,21 @@ func (r *folderResource) Read(ctx context.Context, req resource.ReadRequest, res
 		resp.State.RemoveResource(ctx)
 		return
 	}
+
 	folderName := model.Name.ValueString()
 	ctx = tflog.SetField(ctx, "folder_name", folderName)
 	ctx = tflog.SetField(ctx, "container_id", containerId)
 
-	folderResp, err := r.client.DefaultAPI.GetFolderDetails(ctx, containerId).Execute()
+	folderResp, err := r.client.GetFolderDetails(ctx, containerId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusForbidden {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading folder", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -293,14 +295,25 @@ func (r *folderResource) Read(ctx context.Context, req resource.ReadRequest, res
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Resource Manager folder read")
 }
 
 // Update updates the resource and sets the updated Terraform state on success.
 func (r *folderResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from plan
-	var model ResourceModel
-	diags := req.Plan.Get(ctx, &model)
+	var planModel ResourceModel
+
+	diags := req.Plan.Get(ctx, &planModel)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// Retrieve values from state
+	var stateModel ResourceModel
+
+	diags = req.State.Get(ctx, &stateModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -308,17 +321,17 @@ func (r *folderResource) Update(ctx context.Context, req resource.UpdateRequest,
 
 	ctx = core.InitProviderContext(ctx)
 
-	containerId := model.ContainerId.ValueString()
+	containerId := planModel.ContainerId.ValueString()
 	ctx = tflog.SetField(ctx, "container_id", containerId)
 
 	// Generate API request body from model
-	payload, err := toUpdatePayload(ctx, &model)
+	payload, err := toUpdatePayload(ctx, &planModel, &stateModel)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating folder", fmt.Sprintf("Creating API payload: %v", err))
 		return
 	}
 	// Update existing folder
-	_, err = r.client.DefaultAPI.PartialUpdateFolder(ctx, containerId).PartialUpdateFolderPayload(*payload).Execute()
+	_, err = r.client.PartialUpdateFolder(ctx, containerId).PartialUpdateFolderPayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating folder", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -327,23 +340,24 @@ func (r *folderResource) Update(ctx context.Context, req resource.UpdateRequest,
 	ctx = core.LogResponse(ctx)
 
 	// Fetch updated folder
-	folderResp, err := r.client.DefaultAPI.GetFolderDetails(ctx, containerId).Execute()
+	folderResp, err := r.client.GetFolderDetails(ctx, containerId).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating folder", fmt.Sprintf("Calling API for updated data: %v", err))
 		return
 	}
 
-	err = mapFolderFields(ctx, folderResp, &model.Model, &resp.State)
+	err = mapFolderFields(ctx, folderResp, &planModel.Model, &resp.State)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating folder", fmt.Sprintf("Processing API response: %v", err))
 		return
 	}
 
-	diags = resp.State.Set(ctx, model)
+	diags = resp.State.Set(ctx, planModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Resource Manager folder updated")
 }
 
@@ -351,6 +365,7 @@ func (r *folderResource) Update(ctx context.Context, req resource.UpdateRequest,
 func (r *folderResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from state
 	var model ResourceModel
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -363,19 +378,21 @@ func (r *folderResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	ctx = tflog.SetField(ctx, "container_id", containerId)
 
 	// Delete existing folder
-	err := r.client.DefaultAPI.DeleteFolder(ctx, containerId).Execute()
+	err := r.client.DeleteFolder(ctx, containerId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(
 			ctx,
 			&resp.Diagnostics,
 			"Error deleting folder. Deletion may fail because associated projects remain hidden for up to 7 days after user deletion due to technical requirements.",
 			fmt.Sprintf("Calling API: %v", err),
 		)
+
 		return
 	}
 
@@ -393,6 +410,7 @@ func (r *folderResource) ImportState(ctx context.Context, req resource.ImportSta
 			"Error importing folder",
 			fmt.Sprintf("Expected import identifier with format: [container_id]  Got: %q", req.ID),
 		)
+
 		return
 	}
 
@@ -464,6 +482,7 @@ func mapFolderFields(
 		diags.Append(state.SetAttribute(ctx, path.Root("labels"), model.Labels)...)
 		diags.Append(state.SetAttribute(ctx, path.Root("creation_time"), model.CreationTime)...)
 		diags.Append(state.SetAttribute(ctx, path.Root("update_time"), model.UpdateTime)...)
+
 		if diags.HasError() {
 			return fmt.Errorf("update terraform state: %w", core.DiagsToError(diags))
 		}
@@ -476,6 +495,7 @@ func toMembersPayload(model *ResourceModel) ([]resourcemanager.Member, error) {
 	if model == nil {
 		return nil, fmt.Errorf("nil model")
 	}
+
 	if model.OwnerEmail.IsNull() {
 		return nil, fmt.Errorf("owner_email is null")
 	}
@@ -511,19 +531,21 @@ func toCreatePayload(ctx context.Context, model *ResourceModel) (*resourcemanage
 	}, nil
 }
 
-func toUpdatePayload(ctx context.Context, model *ResourceModel) (*resourcemanager.PartialUpdateFolderPayload, error) {
-	if model == nil {
-		return nil, fmt.Errorf("nil model")
+func toUpdatePayload(ctx context.Context, planModel, stateModel *ResourceModel) (*resourcemanager.PartialUpdateFolderPayload, error) {
+	if planModel == nil {
+		return nil, fmt.Errorf("nil plan model")
+	} else if stateModel == nil {
+		return nil, fmt.Errorf("nil state model")
 	}
 
-	labels, err := utils.LabelsToNullableValuePayload(ctx, model.Labels)
+	labels, err := conversion.ToLabelsMapPartialUpdatePayload(ctx, stateModel.Labels, planModel.Labels)
 	if err != nil {
 		return nil, err
 	}
 
 	return &resourcemanager.PartialUpdateFolderPayload{
-		ContainerParentId: conversion.StringValueToPointer(model.ContainerParentId),
-		Name:              conversion.StringValueToPointer(model.Name),
+		ContainerParentId: conversion.StringValueToPointer(planModel.ContainerParentId),
+		Name:              conversion.StringValueToPointer(planModel.Name),
 		Labels:            &labels,
 	}, nil
 }

@@ -50,6 +50,7 @@ func RouteModelTypes() map[string]attr.Type {
 	modelTypes["routing_table_id"] = types.StringType
 	modelTypes["network_area_id"] = types.StringType
 	modelTypes["region"] = types.StringType
+
 	return modelTypes
 }
 
@@ -81,6 +82,7 @@ func MapRouteModel(ctx context.Context, route *iaas.Route, model *RouteModel, re
 	if route == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -109,6 +111,7 @@ func MapRouteReadModel(ctx context.Context, route *iaas.Route, model *RouteReadM
 	if route == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -133,6 +136,7 @@ func MapRouteReadModel(ctx context.Context, route *iaas.Route, model *RouteReadM
 		createdAtValue := *route.CreatedAt
 		createdAtTF = types.StringValue(createdAtValue.Format(time.RFC3339))
 	}
+
 	if route.UpdatedAt != nil {
 		updatedAtValue := *route.UpdatedAt
 		updatedAtTF = types.StringValue(updatedAtValue.Format(time.RFC3339))
@@ -154,6 +158,7 @@ func MapRouteReadModel(ctx context.Context, route *iaas.Route, model *RouteReadM
 	model.CreatedAt = createdAtTF
 	model.UpdatedAt = updatedAtTF
 	model.Labels = labels
+
 	return nil
 }
 
@@ -161,16 +166,16 @@ func MapRouteNextHop(routeResp *iaas.Route) (types.Object, error) {
 	nextHopMap := map[string]attr.Value{}
 	switch i := routeResp.Nexthop.GetActualInstance().(type) {
 	case *iaas.NexthopIPv4:
-		nextHopMap["type"] = types.StringValue(i.Type)
+		nextHopMap["type"] = types.StringValue(string(i.Type))
 		nextHopMap["value"] = types.StringValue(i.Value)
 	case *iaas.NexthopIPv6:
-		nextHopMap["type"] = types.StringValue(i.Type)
+		nextHopMap["type"] = types.StringValue(string(i.Type))
 		nextHopMap["value"] = types.StringValue(i.Value)
 	case *iaas.NexthopBlackhole:
-		nextHopMap["type"] = types.StringValue(i.Type)
+		nextHopMap["type"] = types.StringValue(string(i.Type))
 		nextHopMap["value"] = types.StringNull()
 	case *iaas.NexthopInternet:
-		nextHopMap["type"] = types.StringValue(i.Type)
+		nextHopMap["type"] = types.StringValue(string(i.Type))
 		nextHopMap["value"] = types.StringNull()
 	default:
 		return types.ObjectNull(RouteNextHopTypes), fmt.Errorf("unexpected Nexthop type: %T", i)
@@ -188,10 +193,10 @@ func MapRouteDestination(routeResp *iaas.Route) (types.Object, error) {
 	destinationMap := map[string]attr.Value{}
 	switch i := routeResp.Destination.GetActualInstance().(type) {
 	case *iaas.DestinationCIDRv4:
-		destinationMap["type"] = types.StringValue(i.Type)
+		destinationMap["type"] = types.StringValue(string(i.Type))
 		destinationMap["value"] = types.StringValue(i.Value)
 	case *iaas.DestinationCIDRv6:
-		destinationMap["type"] = types.StringValue(i.Type)
+		destinationMap["type"] = types.StringValue(string(i.Type))
 		destinationMap["value"] = types.StringValue(i.Value)
 	default:
 		return types.ObjectNull(RouteDestinationTypes), fmt.Errorf("unexpected Destionation type: %T", i)

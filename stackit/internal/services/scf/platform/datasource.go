@@ -12,9 +12,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	scf "github.com/stackitcloud/stackit-sdk-go/services/scf/v1api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	scfUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/scf/utils"
+
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -32,22 +31,19 @@ func NewScfPlatformDataSource() datasource.DataSource {
 
 // scfPlatformDataSource is the datasource implementation.
 type scfPlatformDataSource struct {
-	client       *scf.APIClient
+	client       scf.DefaultAPI
 	providerData core.ProviderData
 }
 
 func (s *scfPlatformDataSource) Configure(ctx context.Context, request datasource.ConfigureRequest, response *datasource.ConfigureResponse) {
-	var ok bool
-	s.providerData, ok = conversion.ParseProviderData(ctx, request.ProviderData, &response.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, request.ProviderData, &response.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := scfUtils.ConfigureClient(ctx, &s.providerData, &response.Diagnostics)
-	if response.Diagnostics.HasError() {
-		return
-	}
-	s.client = apiClient
+	s.providerData = providerData
+	s.client = clients.ScfV1Client
+
 	tflog.Info(ctx, "scf client configured for platform")
 }
 
@@ -130,8 +126,10 @@ func (s *scfPlatformDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 func (s *scfPlatformDataSource) Read(ctx context.Context, request datasource.ReadRequest, response *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve the current state of the resource.
 	var model Model
+
 	diags := request.Config.Get(ctx, &model)
 	response.Diagnostics.Append(diags...)
+
 	if response.Diagnostics.HasError() {
 		return
 	}
@@ -147,7 +145,7 @@ func (s *scfPlatformDataSource) Read(ctx context.Context, request datasource.Rea
 	ctx = tflog.SetField(ctx, "region", region)
 
 	// Read the scf platform
-	scfPlatformResponse, err := s.client.DefaultAPI.GetPlatform(ctx, projectId, region, platformId).Execute()
+	scfPlatformResponse, err := s.client.GetPlatform(ctx, projectId, region, platformId).Execute()
 	if err != nil {
 		utils.LogError(
 			ctx,
@@ -160,6 +158,7 @@ func (s *scfPlatformDataSource) Read(ctx context.Context, request datasource.Rea
 			},
 		)
 		response.State.RemoveResource(ctx)
+
 		return
 	}
 
@@ -182,6 +181,7 @@ func mapFields(response *scf.Platforms, model *Model) error {
 	if response == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -194,5 +194,6 @@ func mapFields(response *scf.Platforms, model *Model) error {
 	model.Region = types.StringValue(response.Region)
 	model.ApiUrl = types.StringValue(response.ApiUrl)
 	model.ConsoleUrl = types.StringPointerValue(response.ConsoleUrl)
+
 	return nil
 }

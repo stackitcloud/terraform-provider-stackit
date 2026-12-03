@@ -7,9 +7,6 @@ import (
 
 	sdkUtils "github.com/stackitcloud/stackit-sdk-go/core/utils"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
-	albUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/alb/utils"
-
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -32,7 +29,7 @@ func NewApplicationLoadBalancerDataSource() datasource.DataSource {
 
 // albDataSource is the data source implementation.
 type albDataSource struct {
-	client       *albSdk.APIClient
+	client       albSdk.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -44,16 +41,15 @@ func (r *albDataSource) Metadata(_ context.Context, req datasource.MetadataReque
 // Configure adds the provider configured client to the data source.
 func (r *albDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := albUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
+	r.providerData = providerData
+	r.client = clients.AlbV2Client
+
 	tflog.Info(ctx, "Application Load Balancer client configured")
 }
 
@@ -547,6 +543,7 @@ func (r *albDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, re
 // Read refreshes the Terraform state with the latest data.
 func (r *albDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -562,7 +559,7 @@ func (r *albDataSource) Read(ctx context.Context, req datasource.ReadRequest, re
 	ctx = tflog.SetField(ctx, "name", name)
 	ctx = tflog.SetField(ctx, "region", region)
 
-	albResp, err := r.client.DefaultAPI.GetLoadBalancer(ctx, projectId, region, name).Execute()
+	albResp, err := r.client.GetLoadBalancer(ctx, projectId, region, name).Execute()
 	if err != nil {
 		utils.LogError(
 			ctx,
@@ -575,6 +572,7 @@ func (r *albDataSource) Read(ctx context.Context, req datasource.ReadRequest, re
 			},
 		)
 		resp.State.RemoveResource(ctx)
+
 		return
 	}
 
@@ -593,5 +591,6 @@ func (r *albDataSource) Read(ctx context.Context, req datasource.ReadRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Application Load Balancer read")
 }

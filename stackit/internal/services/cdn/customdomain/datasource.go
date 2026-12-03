@@ -6,8 +6,6 @@ import (
 
 	cdnSdk "github.com/stackitcloud/stackit-sdk-go/services/cdn/v1api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
-	cdnUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/cdn/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -34,7 +32,7 @@ var certificateDataSourceTypes = map[string]attr.Type{
 }
 
 type customDomainDataSource struct {
-	client *cdnSdk.APIClient
+	client cdnSdk.DefaultAPI
 }
 
 func NewCustomDomainDataSource() datasource.DataSource {
@@ -52,7 +50,7 @@ type customDomainDataSourceModel struct {
 }
 
 func (d *customDomainDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	providerData, ok := conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
@@ -62,11 +60,8 @@ func (d *customDomainDataSource) Configure(ctx context.Context, req datasource.C
 		return
 	}
 
-	apiClient := cdnUtils.ConfigureClient(ctx, &providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	d.client = apiClient
+	d.client = clients.CdnV1Client
+
 	tflog.Info(ctx, "CDN client configured")
 }
 
@@ -125,6 +120,7 @@ func (r *customDomainDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 
 func (r *customDomainDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model customDomainDataSourceModel // Use the new data source model
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -140,7 +136,7 @@ func (r *customDomainDataSource) Read(ctx context.Context, req datasource.ReadRe
 	name := model.Name.ValueString()
 	ctx = tflog.SetField(ctx, "name", name)
 
-	customDomainResp, err := r.client.DefaultAPI.GetCustomDomain(ctx, projectId, distributionId, name).Execute()
+	customDomainResp, err := r.client.GetCustomDomain(ctx, projectId, distributionId, name).Execute()
 	if err != nil {
 		utils.LogError(
 			ctx,
@@ -151,6 +147,7 @@ func (r *customDomainDataSource) Read(ctx context.Context, req datasource.ReadRe
 			map[int]string{},
 		)
 		resp.State.RemoveResource(ctx)
+
 		return
 	}
 
@@ -169,6 +166,7 @@ func (r *customDomainDataSource) Read(ctx context.Context, req datasource.ReadRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "CDN custom domain read")
 }
 
@@ -176,6 +174,7 @@ func mapCustomDomainDataSourceFields(customDomainResponse *cdnSdk.GetCustomDomai
 	if customDomainResponse == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -183,6 +182,7 @@ func mapCustomDomainDataSourceFields(customDomainResponse *cdnSdk.GetCustomDomai
 	if customDomainResponse.CustomDomain.Name == "" {
 		return fmt.Errorf("name is empty in response")
 	}
+
 	if customDomainResponse.CustomDomain.Status == "" {
 		return fmt.Errorf("status is empty in response")
 	}
@@ -201,6 +201,7 @@ func mapCustomDomainDataSourceFields(customDomainResponse *cdnSdk.GetCustomDomai
 		if normalizedCert.Version != nil {
 			version = types.Int32Value(*normalizedCert.Version)
 		}
+
 		skipDnsCheck := types.BoolPointerValue(normalizedCert.SkipDnsCheck)
 
 		certificateObj, diags := types.ObjectValue(certificateDataSourceTypes, map[string]attr.Value{
@@ -210,6 +211,7 @@ func mapCustomDomainDataSourceFields(customDomainResponse *cdnSdk.GetCustomDomai
 		if diags.HasError() {
 			return fmt.Errorf("failed to map certificate: %w", core.DiagsToError(diags))
 		}
+
 		model.Certificate = certificateObj
 	}
 
@@ -222,13 +224,16 @@ func mapCustomDomainDataSourceFields(customDomainResponse *cdnSdk.GetCustomDomai
 			if e.En == "" {
 				return fmt.Errorf("error description missing")
 			}
+
 			customDomainErrors = append(customDomainErrors, types.StringValue(e.En))
 		}
 	}
+
 	modelErrors, diags := types.ListValue(types.StringType, customDomainErrors)
 	if diags.HasError() {
 		return core.DiagsToError(diags)
 	}
+
 	model.Errors = modelErrors
 
 	// Also map the fields back to the model from the config

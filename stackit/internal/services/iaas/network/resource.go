@@ -42,15 +42,6 @@ var (
 	_ resource.ResourceWithModifyPlan  = &networkResource{}
 )
 
-const (
-	// Deprecated: Keep this warning until end of September 2026, to make aware of the changed behavior.
-	ipv4BehaviorChangeTitle = "Behavior of not configured `ipv4_nameservers` has changed"
-	// Deprecated: Keep this warning until end of September 2026, to make aware of the changed behavior.
-	ipv4BehaviorChangeDescription = "When `ipv4_nameservers` is not set, it will be set to the network area's `default_nameservers`.\n" +
-		"To prevent any nameserver configuration, the `ipv4_nameservers` attribute should be explicitly set to an empty list `[]`.\n" +
-		"In cases where `ipv4_nameservers` are defined within the resource, the existing behavior will remain unchanged."
-)
-
 type Model struct {
 	Id                    types.String `tfsdk:"id"` // needed by TF
 	ProjectId             types.String `tfsdk:"project_id"`
@@ -86,7 +77,7 @@ func NewNetworkResource() resource.Resource {
 
 // networkResource is the resource implementation.
 type networkResource struct {
-	client       *iaas.APIClient
+	client       iaas.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -97,17 +88,14 @@ func (r *networkResource) Metadata(_ context.Context, req resource.MetadataReque
 
 // Configure adds the provider configured client to the resource.
 func (r *networkResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := iaasUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
+	r.providerData = providerData
+	r.client = clients.IaaSv2Client
+
 	tflog.Info(ctx, "IaaS client configured")
 }
 
@@ -119,6 +107,7 @@ func (r *networkResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 	if req.Config.Raw.IsNull() {
 		return
 	}
+
 	resp.Diagnostics.Append(req.Config.Get(ctx, &configModel)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -128,12 +117,6 @@ func (r *networkResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &planModel)...)
 	if resp.Diagnostics.HasError() {
 		return
-	}
-
-	// Deprecated: Keep this warning until end of September 2026, to make aware of the changed behavior.
-	// Warning should only be shown during the plan of the creation. This can be detected by checking if the ID is set.
-	if utils.IsUndefined(planModel.Id) && utils.IsUndefined(planModel.IPv4Nameservers) {
-		addIPv4Warning(&resp.Diagnostics)
 	}
 
 	utils.AdaptRegion(ctx, configModel.Region, &planModel.Region, r.providerData.GetRegion(), resp)
@@ -223,9 +206,8 @@ func validateConfig(ctx context.Context, diags *diag.Diagnostics, model *Model) 
 // Schema defines the schema for the resource.
 func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	description := "Network resource schema. Must have a `region` specified in the provider configuration."
-	descriptionNote := fmt.Sprintf("~> %s. %s", ipv4BehaviorChangeTitle, ipv4BehaviorChangeDescription)
 	resp.Schema = schema.Schema{
-		MarkdownDescription: fmt.Sprintf("%s\n%s", description, descriptionNote),
+		MarkdownDescription: description,
 		Description:         description,
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -452,6 +434,7 @@ func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from plan
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -465,12 +448,6 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 	ctx = tflog.SetField(ctx, "project_id", projectId)
 	ctx = tflog.SetField(ctx, "region", region)
 
-	// Deprecated: Keep this warning until end of September 2026, to make aware of the changed behavior.
-	// When IPv4Nameserver is not set, print warning that the behavior of ipv4_nameservers has changed
-	if utils.IsUndefined(model.IPv4Nameservers) {
-		addIPv4Warning(&resp.Diagnostics)
-	}
-
 	// Generate API request body from model
 	payload, err := toCreatePayload(ctx, &model)
 	if err != nil {
@@ -480,7 +457,7 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 
 	// Create new network
 
-	network, err := r.client.DefaultAPI.CreateNetwork(ctx, projectId, region).CreateNetworkPayload(*payload).Execute()
+	network, err := r.client.CreateNetwork(ctx, projectId, region).CreateNetworkPayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating network", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -499,7 +476,7 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	network, err = wait.CreateNetworkWaitHandler(ctx, r.client.DefaultAPI, projectId, region, networkId).WaitWithContext(ctx)
+	network, err = wait.CreateNetworkWaitHandler(ctx, r.client, projectId, region, networkId).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating network", fmt.Sprintf("Network creation waiting: %v", err))
 		return
@@ -517,12 +494,14 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Network created")
 }
 
 // Read refreshes the Terraform state with the latest data.
 func (r *networkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -532,25 +511,29 @@ func (r *networkResource) Read(ctx context.Context, req resource.ReadRequest, re
 	ctx = core.InitProviderContext(ctx)
 
 	projectId := model.ProjectId.ValueString()
+
 	networkId := model.NetworkId.ValueString()
 	if networkId == "" {
 		// Resource not yet created; ID is unknown.
 		resp.State.RemoveResource(ctx)
 		return
 	}
+
 	region := r.providerData.GetRegionWithOverride(model.Region)
 	ctx = tflog.SetField(ctx, "project_id", projectId)
 	ctx = tflog.SetField(ctx, "network_id", networkId)
 	ctx = tflog.SetField(ctx, "region", region)
 
-	networkResp, err := r.client.DefaultAPI.GetNetwork(ctx, projectId, region, networkId).Execute()
+	networkResp, err := r.client.GetNetwork(ctx, projectId, region, networkId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading network", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -568,6 +551,7 @@ func (r *networkResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Network read")
 }
 
@@ -575,6 +559,7 @@ func (r *networkResource) Read(ctx context.Context, req resource.ReadRequest, re
 func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from plan
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -592,6 +577,7 @@ func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest
 
 	// Retrieve values from state
 	var stateModel Model
+
 	diags = req.State.Get(ctx, &stateModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -606,13 +592,13 @@ func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	// Update existing network
-	err = r.client.DefaultAPI.PartialUpdateNetwork(ctx, projectId, region, networkId).PartialUpdateNetworkPayload(*payload).Execute()
+	err = r.client.PartialUpdateNetwork(ctx, projectId, region, networkId).PartialUpdateNetworkPayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating network", fmt.Sprintf("Calling API: %v", err))
 		return
 	}
 
-	waitResp, err := wait.UpdateNetworkWaitHandler(ctx, r.client.DefaultAPI, projectId, region, networkId).WaitWithContext(ctx)
+	waitResp, err := wait.UpdateNetworkWaitHandler(ctx, r.client, projectId, region, networkId).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating network", fmt.Sprintf("Network update waiting: %v", err))
 		return
@@ -625,11 +611,13 @@ func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating network", fmt.Sprintf("Processing API payload: %v", err))
 		return
 	}
+
 	diags = resp.State.Set(ctx, model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Network updated")
 }
 
@@ -637,6 +625,7 @@ func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest
 func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from state
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -653,20 +642,22 @@ func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest
 	ctx = core.InitProviderContext(ctx)
 
 	// Delete existing network
-	err := r.client.DefaultAPI.DeleteNetwork(ctx, projectId, region, networkId).Execute()
+	err := r.client.DeleteNetwork(ctx, projectId, region, networkId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting network", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
 	ctx = core.LogResponse(ctx)
 
-	_, err = wait.DeleteNetworkWaitHandler(ctx, r.client.DefaultAPI, projectId, region, networkId).WaitWithContext(ctx)
+	_, err = wait.DeleteNetworkWaitHandler(ctx, r.client, projectId, region, networkId).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting network", fmt.Sprintf("Network deletion waiting: %v", err))
 		return
@@ -685,8 +676,10 @@ func (r *networkResource) ImportState(ctx context.Context, req resource.ImportSt
 			"Error importing network",
 			fmt.Sprintf("Expected import identifier with format: [project_id],[region],[network_id]  Got: %q", req.ID),
 		)
+
 		return
 	}
+
 	ctx = utils.SetAndLogStateFields(ctx, &resp.Diagnostics, &resp.State, map[string]any{
 		"project_id": idParts[0],
 		"region":     idParts[1],
@@ -699,6 +692,7 @@ func mapFields(ctx context.Context, networkResp *iaas.Network, model *Model, reg
 	if networkResp == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -723,6 +717,7 @@ func mapFields(ctx context.Context, networkResp *iaas.Network, model *Model, reg
 		model.IPv4Nameservers = types.ListNull(types.StringType)
 	} else {
 		respNameservers := networkResp.Ipv4.Nameservers
+
 		modelIPv4Nameservers, err := utils.ListValueToStringSlice(model.IPv4Nameservers)
 		if err != nil {
 			return fmt.Errorf("get current IPv4 network nameservers from model: %w", err)
@@ -743,12 +738,15 @@ func mapFields(ctx context.Context, networkResp *iaas.Network, model *Model, reg
 		model.IPv4Prefixes = types.ListNull(types.StringType)
 	} else {
 		respPrefixes := networkResp.Ipv4.Prefixes
+
 		prefixesTF, diags := types.ListValueFrom(ctx, types.StringType, respPrefixes)
 		if diags.HasError() {
 			return fmt.Errorf("map network prefixes: %w", core.DiagsToError(diags))
 		}
+
 		if len(respPrefixes) > 0 {
 			model.IPv4Prefix = types.StringValue(respPrefixes[0])
+
 			_, netmask, err := net.ParseCIDR(respPrefixes[0])
 			if err != nil {
 				tflog.Error(ctx, fmt.Sprintf("ipv4_prefix_length: %+v", err))
@@ -786,6 +784,7 @@ func mapFields(ctx context.Context, networkResp *iaas.Network, model *Model, reg
 		model.IPv6Nameservers = types.ListNull(types.StringType)
 	} else {
 		respIPv6Nameservers := networkResp.Ipv6.Nameservers
+
 		modelIPv6Nameservers, errIpv6 := utils.ListValueToStringSlice(model.IPv6Nameservers)
 		if errIpv6 != nil {
 			return fmt.Errorf("get current IPv6 network nameservers from model: %w", errIpv6)
@@ -802,17 +801,21 @@ func mapFields(ctx context.Context, networkResp *iaas.Network, model *Model, reg
 	}
 
 	model.IPv6PrefixLength = types.Int64Null()
+
 	model.IPv6Prefix = types.StringNull()
 	if networkResp.Ipv6 == nil || networkResp.Ipv6.Prefixes == nil {
 		model.IPv6Prefixes = types.ListNull(types.StringType)
 	} else {
 		respPrefixesV6 := networkResp.Ipv6.Prefixes
+
 		prefixesV6TF, diags := types.ListValueFrom(ctx, types.StringType, respPrefixesV6)
 		if diags.HasError() {
 			return fmt.Errorf("map network IPv6 prefixes: %w", core.DiagsToError(diags))
 		}
+
 		if len(respPrefixesV6) > 0 {
 			model.IPv6Prefix = types.StringValue(respPrefixesV6[0])
+
 			_, netmask, err := net.ParseCIDR(respPrefixesV6[0])
 			if err != nil {
 				// silently ignore parsing error for the netmask
@@ -822,6 +825,7 @@ func mapFields(ctx context.Context, networkResp *iaas.Network, model *Model, reg
 				model.IPv6PrefixLength = types.Int64Value(int64(ones))
 			}
 		}
+
 		model.IPv6Prefixes = prefixesV6TF
 	}
 
@@ -864,6 +868,7 @@ func toCreatePayload(ctx context.Context, model *Model) (*iaas.CreateNetworkPayl
 			if !ok {
 				return nil, fmt.Errorf("type assertion failed")
 			}
+
 			modelIPv6Nameservers = append(modelIPv6Nameservers, ipv6NameserverString.ValueString())
 		}
 	}
@@ -916,6 +921,7 @@ func toCreatePayload(ctx context.Context, model *Model) (*iaas.CreateNetworkPayl
 			if !ok {
 				return nil, fmt.Errorf("type assertion failed")
 			}
+
 			modelIPv4Nameservers = append(modelIPv4Nameservers, ipv4NameserverString.ValueString())
 		}
 	}
@@ -986,6 +992,7 @@ func toUpdatePayload(ctx context.Context, model, stateModel *Model) (*iaas.Parti
 			if !ok {
 				return nil, fmt.Errorf("type assertion failed")
 			}
+
 			modelIPv6Nameservers = append(modelIPv6Nameservers, ipv6NameserverString.ValueString())
 		}
 	}
@@ -1017,8 +1024,10 @@ func toUpdatePayload(ctx context.Context, model, stateModel *Model) (*iaas.Parti
 				if !ok {
 					return nil, fmt.Errorf("type assertion failed")
 				}
+
 				modelIPv4Nameservers = append(modelIPv4Nameservers, ipv4NameserverString.ValueString())
 			}
+
 			ipv4Body.Nameservers = modelIPv4Nameservers
 		}
 
@@ -1030,6 +1039,7 @@ func toUpdatePayload(ctx context.Context, model, stateModel *Model) (*iaas.Parti
 	}
 
 	currentLabels := stateModel.Labels
+
 	labels, err := conversion.ToJSONMapPartialUpdatePayload(ctx, currentLabels, model.Labels)
 	if err != nil {
 		return nil, fmt.Errorf("converting to Go map: %w", err)
@@ -1049,11 +1059,4 @@ func toUpdatePayload(ctx context.Context, model, stateModel *Model) (*iaas.Parti
 
 func (m *Model) isIPv4UpdateConfigSet() bool {
 	return !utils.IsUndefined(m.IPv4Nameservers) || m.NoIPv4Gateway.ValueBool() || !utils.IsUndefined(m.IPv4Gateway)
-}
-
-// Deprecated: Keep this warning until end of September 2026, to make aware of the changed behavior.
-func addIPv4Warning(diags *diag.Diagnostics) {
-	diags.AddAttributeWarning(path.Root("ipv4_nameservers"),
-		ipv4BehaviorChangeTitle,
-		ipv4BehaviorChangeDescription)
 }

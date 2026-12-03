@@ -16,10 +16,7 @@ import (
 	"github.com/stackitcloud/stackit-sdk-go/core/oapierror"
 	sfs "github.com/stackitcloud/stackit-sdk-go/services/sfs/v1api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/features"
-	sfsUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/sfs/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -58,7 +55,7 @@ type dataSourceModel struct {
 }
 
 type resourcePoolSnapshotDataSource struct {
-	client       *sfs.APIClient
+	client       sfs.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -68,22 +65,14 @@ func NewResourcePoolSnapshotDataSource() datasource.DataSource {
 
 // Configure implements datasource.DataSourceWithConfigure.
 func (r *resourcePoolSnapshotDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	features.CheckBetaResourcesEnabled(ctx, &r.providerData, &resp.Diagnostics, "stackit_sfs_resource_pool_snapshot", core.Datasource)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+	r.providerData = providerData
+	r.client = clients.SfsV1Client
 
-	apiClient := sfsUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
 	tflog.Info(ctx, "SFS client configured")
 }
 
@@ -95,11 +84,13 @@ func (r *resourcePoolSnapshotDataSource) Metadata(_ context.Context, req datasou
 // Read implements datasource.DataSource.
 func (r *resourcePoolSnapshotDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model dataSourceModel
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	projectId := model.ProjectId.ValueString()
 	resourcePoolId := model.ResourcePoolId.ValueString()
 	region := r.providerData.GetRegionWithOverride(model.Region)
@@ -109,7 +100,7 @@ func (r *resourcePoolSnapshotDataSource) Read(ctx context.Context, req datasourc
 
 	ctx = core.InitProviderContext(ctx)
 
-	response, err := r.client.DefaultAPI.ListResourcePoolSnapshots(ctx, projectId, region, resourcePoolId).Execute()
+	response, err := r.client.ListResourcePoolSnapshots(ctx, projectId, region, resourcePoolId).Execute()
 	if err != nil {
 		var openapiError *oapierror.GenericOpenAPIError
 		if errors.As(err, &openapiError) {
@@ -118,7 +109,9 @@ func (r *resourcePoolSnapshotDataSource) Read(ctx context.Context, req datasourc
 				return
 			}
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading resource pool snapshot", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -136,6 +129,7 @@ func (r *resourcePoolSnapshotDataSource) Read(ctx context.Context, req datasourc
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "SFS resource pool snapshot read")
 }
 
@@ -143,7 +137,7 @@ func (r *resourcePoolSnapshotDataSource) Read(ctx context.Context, req datasourc
 func (r *resourcePoolSnapshotDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	description := "Resource-pool datasource schema. Must have a `region` specified in the provider configuration."
 	resp.Schema = schema.Schema{
-		MarkdownDescription: features.AddBetaDescription(description, core.Datasource),
+		MarkdownDescription: description,
 		Description:         description,
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -210,25 +204,31 @@ func mapDataSourceFields(ctx context.Context, region string, snapshots *[]sfs.Re
 	if snapshots == nil {
 		return fmt.Errorf("resource pool snapshot empty in response")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
+
 	model.Region = types.StringValue(region)
+
 	var resourcePoolId types.String
 	if utils.IsUndefined(model.ResourcePoolId) {
 		if snapshots == nil || len(*snapshots) == 0 {
 			return fmt.Errorf("no resource pool id defined")
 		}
+
 		resourcePoolId = types.StringPointerValue((*snapshots)[0].ResourcePoolId)
 	} else {
 		resourcePoolId = model.ResourcePoolId
 	}
+
 	model.Id = utils.BuildInternalTerraformId(
 		model.ProjectId.ValueString(),
 		region,
 		resourcePoolId.ValueString(),
 	)
 	model.Snapshots = types.ListNull(snapshotModelType)
+
 	var vals []attr.Value
 	for _, snapshot := range *snapshots {
 		elem := snapshotModel{
@@ -240,13 +240,16 @@ func mapDataSourceFields(ctx context.Context, region string, snapshots *[]sfs.Re
 		if commentPtr, ok := snapshot.GetCommentOk(); ok {
 			elem.Comment = types.StringPointerValue(commentPtr)
 		}
+
 		if val := snapshot.CreatedAt; val != nil {
 			elem.CreatedAt = types.StringValue(val.Format(time.RFC3339))
 		}
+
 		val, diags := types.ObjectValueFrom(ctx, snapshotModelType.AttrTypes, elem)
 		if diags.HasError() {
 			return fmt.Errorf("error while converting snapshot list: %v", diags.Errors())
 		}
+
 		vals = append(vals, val)
 	}
 
@@ -254,6 +257,7 @@ func mapDataSourceFields(ctx context.Context, region string, snapshots *[]sfs.Re
 	if diags.HasError() {
 		return fmt.Errorf("cannot convert snapshot list: %v", diags.Errors())
 	}
+
 	model.Snapshots = list
 
 	return nil

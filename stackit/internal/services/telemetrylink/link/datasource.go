@@ -14,9 +14,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	telemetrylink "github.com/stackitcloud/stackit-sdk-go/services/telemetrylink/v1api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/telemetrylink/utils"
+
 	tfutils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -40,10 +39,11 @@ type DataSourceModel struct {
 	CreateTime        types.String `tfsdk:"create_time"`
 	Status            types.String `tfsdk:"status"`
 	Enabled           types.Bool   `tfsdk:"enabled"`
+	Labels            types.Map    `tfsdk:"labels"`
 }
 
 type telemetryLinkDataSource struct {
-	client       *telemetrylink.APIClient
+	client       telemetrylink.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -52,17 +52,14 @@ func (d *telemetryLinkDataSource) Metadata(_ context.Context, req datasource.Met
 }
 
 func (d *telemetryLinkDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	providerData, ok := conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
-	d.providerData = providerData
 
-	apiClient := utils.ConfigureClient(ctx, &providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	d.client = apiClient
+	d.providerData = providerData
+	d.client = clients.TelemetryLinkV1Client
+
 	tflog.Info(ctx, "TelemetryLink client configured")
 }
 
@@ -120,12 +117,18 @@ func (d *telemetryLinkDataSource) Schema(_ context.Context, _ datasource.SchemaR
 				Description: schemaDescriptions["enabled"],
 				Computed:    true,
 			},
+			"labels": schema.MapAttribute{
+				Description: schemaDescriptions["labels"],
+				ElementType: types.StringType,
+				Computed:    true,
+			},
 		},
 	}
 }
 
 func (d *telemetryLinkDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model DataSourceModel
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -142,19 +145,22 @@ func (d *telemetryLinkDataSource) Read(ctx context.Context, req datasource.ReadR
 	ctx = tflog.SetField(ctx, "resource_id", resourceID)
 	ctx = tflog.SetField(ctx, "region", region)
 
-	var response *telemetrylink.TelemetryLinkResponse
-	var err error
+	var (
+		response *telemetrylink.TelemetryLinkResponse
+		err      error
+	)
 	switch resourceType {
 	case resourceTypeOrganization:
-		response, err = d.client.DefaultAPI.GetOrganizationTelemetryLink(ctx, resourceID, region).Execute()
+		response, err = d.client.GetOrganizationTelemetryLink(ctx, resourceID, region).Execute()
 	case resourceTypeFolder:
-		response, err = d.client.DefaultAPI.GetFolderTelemetryLink(ctx, resourceID, region).Execute()
+		response, err = d.client.GetFolderTelemetryLink(ctx, resourceID, region).Execute()
 	case resourceTypeProject:
-		response, err = d.client.DefaultAPI.GetProjectTelemetryLink(ctx, resourceID, region).Execute()
+		response, err = d.client.GetProjectTelemetryLink(ctx, resourceID, region).Execute()
 	default:
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading TelemetryLink", fmt.Sprintf("Unsupported resource type: %s", resourceType))
 		return
 	}
+
 	if err != nil {
 		tfutils.LogError(
 			ctx,
@@ -167,8 +173,10 @@ func (d *telemetryLinkDataSource) Read(ctx context.Context, req datasource.ReadR
 			},
 		)
 		resp.State.RemoveResource(ctx)
+
 		return
 	}
+
 	ctx = core.LogResponse(ctx)
 
 	err = mapDataSourceFields(ctx, response, &model, region)
@@ -176,21 +184,24 @@ func (d *telemetryLinkDataSource) Read(ctx context.Context, req datasource.ReadR
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading TelemetryLink", fmt.Sprintf("Processing response: %v", err))
 		return
 	}
+
 	diags = resp.State.Set(ctx, model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "TelemetryLink read", map[string]interface{}{
 		"resource_type": resourceType,
 		"resource_id":   resourceID,
 	})
 }
 
-func mapDataSourceFields(_ context.Context, link *telemetrylink.TelemetryLinkResponse, model *DataSourceModel, region string) error {
+func mapDataSourceFields(ctx context.Context, link *telemetrylink.TelemetryLinkResponse, model *DataSourceModel, region string) error {
 	if link == nil {
 		return fmt.Errorf("link is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model is nil")
 	}
@@ -203,6 +214,13 @@ func mapDataSourceFields(_ context.Context, link *telemetrylink.TelemetryLinkRes
 	model.CreateTime = types.StringValue(link.CreateTime.Format(time.RFC3339))
 	model.Status = types.StringValue(string(link.Status))
 	model.Enabled = types.BoolValue(link.Enabled)
+
+	labels, err := tfutils.MapLabels(ctx, link.ResourceLabels, model.Labels)
+	if err != nil {
+		return fmt.Errorf("mapping labels: %w", err)
+	}
+
+	model.Labels = labels
 
 	return nil
 }

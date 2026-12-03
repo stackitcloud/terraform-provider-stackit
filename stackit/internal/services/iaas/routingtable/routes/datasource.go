@@ -13,11 +13,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/features"
 	shared "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/iaas/routingtable/shared"
-	iaasUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/iaas/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 )
 
@@ -42,7 +40,7 @@ func NewRoutingTableRoutesDataSource() datasource.DataSource {
 
 // routingTableDataSource is the data source implementation.
 type routingTableRoutesDataSource struct {
-	client       *iaas.APIClient
+	client       iaas.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -52,22 +50,19 @@ func (d *routingTableRoutesDataSource) Metadata(_ context.Context, req datasourc
 }
 
 func (d *routingTableRoutesDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	var ok bool
-	d.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
+
+	d.providerData = providerData
+	d.client = clients.IaaSv2Client
 
 	features.CheckExperimentEnabled(ctx, &d.providerData, features.RoutingTablesExperiment, "stackit_routing_table_routes", core.Datasource, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	apiClient := iaasUtils.ConfigureClient(ctx, &d.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	d.client = apiClient
 	tflog.Info(ctx, "IaaS client configured")
 }
 
@@ -85,6 +80,7 @@ func (d *routingTableRoutesDataSource) Schema(_ context.Context, _ datasource.Sc
 // Read refreshes the Terraform state with the latest data.
 func (d *routingTableRoutesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model RoutingTableRoutesDataSourceModel
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -102,7 +98,7 @@ func (d *routingTableRoutesDataSource) Read(ctx context.Context, req datasource.
 	ctx = tflog.SetField(ctx, "network_area_id", networkAreaId)
 	ctx = tflog.SetField(ctx, "routing_table_id", routingTableId)
 
-	routesResp, err := d.client.DefaultAPI.ListRoutesOfRoutingTable(ctx, organizationId, networkAreaId, region, routingTableId).Execute()
+	routesResp, err := d.client.ListRoutesOfRoutingTable(ctx, organizationId, networkAreaId, region, routingTableId).Execute()
 	if err != nil {
 		utils.LogError(
 			ctx,
@@ -115,6 +111,7 @@ func (d *routingTableRoutesDataSource) Read(ctx context.Context, req datasource.
 			},
 		)
 		resp.State.RemoveResource(ctx)
+
 		return
 	}
 
@@ -125,11 +122,13 @@ func (d *routingTableRoutesDataSource) Read(ctx context.Context, req datasource.
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading routing table routes", fmt.Sprintf("Processing API payload: %v", err))
 		return
 	}
+
 	diags = resp.State.Set(ctx, model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Routing table routes read")
 }
 
@@ -137,9 +136,11 @@ func mapDataSourceRoutingTableRoutes(ctx context.Context, routes *iaas.RouteList
 	if routes == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
+
 	if routes.Items == nil {
 		return fmt.Errorf("items input is nil")
 	}
@@ -156,6 +157,7 @@ func mapDataSourceRoutingTableRoutes(ctx context.Context, routes *iaas.RouteList
 	itemsList := []attr.Value{}
 	for i, route := range routes.Items {
 		var routeModel shared.RouteReadModel
+
 		err := shared.MapRouteReadModel(ctx, &route, &routeModel)
 		if err != nil {
 			return fmt.Errorf("mapping route: %w", err)
@@ -174,6 +176,7 @@ func mapDataSourceRoutingTableRoutes(ctx context.Context, routes *iaas.RouteList
 		if diags.HasError() {
 			return fmt.Errorf("mapping index %d: %w", i, core.DiagsToError(diags))
 		}
+
 		itemsList = append(itemsList, routeTF)
 	}
 

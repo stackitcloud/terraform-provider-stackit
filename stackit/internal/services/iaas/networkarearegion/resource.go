@@ -9,18 +9,15 @@ import (
 
 	resourcemanager "github.com/stackitcloud/stackit-sdk-go/services/resourcemanager/v0api"
 
-	resourcemanagerUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/resourcemanager/utils"
-
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api/wait"
 
+	iaasUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/iaas/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
-
-	iaasUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/iaas/utils"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -74,8 +71,8 @@ func NewNetworkAreaRegionResource() resource.Resource {
 
 // networkAreaRegionResource is the resource implementation.
 type networkAreaRegionResource struct {
-	client                *iaas.APIClient
-	resourceManagerClient *resourcemanager.APIClient
+	client                iaas.DefaultAPI
+	resourceManagerClient resourcemanager.DefaultAPI
 	providerData          core.ProviderData
 }
 
@@ -92,6 +89,7 @@ func (r *networkAreaRegionResource) ModifyPlan(ctx context.Context, req resource
 	if req.Config.Raw.IsNull() {
 		return
 	}
+
 	resp.Diagnostics.Append(req.Config.Get(ctx, &configModel)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -116,21 +114,14 @@ func (r *networkAreaRegionResource) ModifyPlan(ctx context.Context, req resource
 
 // Configure adds the provider configured client to the resource.
 func (r *networkAreaRegionResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	r.client = iaasUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	r.resourceManagerClient = resourcemanagerUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+	r.providerData = providerData
+	r.client = clients.IaaSv2Client
+	r.resourceManagerClient = clients.ResourceManagerClient
 
 	tflog.Info(ctx, "iaas client configured")
 }
@@ -282,7 +273,7 @@ func (r *networkAreaRegionResource) Create(ctx context.Context, req resource.Cre
 	}
 
 	// Create new network area region configuration
-	networkAreaRegion, err := r.client.DefaultAPI.CreateNetworkAreaRegion(ctx, organizationId, networkAreaId, region).CreateNetworkAreaRegionPayload(*payload).Execute()
+	networkAreaRegion, err := r.client.CreateNetworkAreaRegion(ctx, organizationId, networkAreaId, region).CreateNetworkAreaRegionPayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating network area region", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -298,7 +289,7 @@ func (r *networkAreaRegionResource) Create(ctx context.Context, req resource.Cre
 	})
 
 	// wait for creation of network area region to complete
-	_, err = wait.CreateNetworkAreaRegionWaitHandler(ctx, r.client.DefaultAPI, organizationId, networkAreaId, region).WaitWithContext(ctx)
+	_, err = wait.CreateNetworkAreaRegionWaitHandler(ctx, r.client, organizationId, networkAreaId, region).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating server", fmt.Sprintf("server creation waiting: %v", err))
 		return
@@ -316,6 +307,7 @@ func (r *networkAreaRegionResource) Create(ctx context.Context, req resource.Cre
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Network area region created")
 }
 
@@ -328,12 +320,14 @@ func (r *networkAreaRegionResource) Read(ctx context.Context, req resource.ReadR
 	}
 
 	organizationId := model.OrganizationId.ValueString()
+
 	networkAreaId := model.NetworkAreaId.ValueString()
 	if networkAreaId == "" {
 		// Resource not yet created; ID is unknown.
 		resp.State.RemoveResource(ctx)
 		return
 	}
+
 	region := r.providerData.GetRegionWithOverride(model.Region)
 	ctx = tflog.SetField(ctx, "organization_id", organizationId)
 	ctx = tflog.SetField(ctx, "network_area_id", networkAreaId)
@@ -341,14 +335,15 @@ func (r *networkAreaRegionResource) Read(ctx context.Context, req resource.ReadR
 
 	ctx = core.InitProviderContext(ctx)
 
-	networkAreaRegionResp, err := r.client.DefaultAPI.GetNetworkAreaRegion(ctx, organizationId, networkAreaId, region).Execute()
+	networkAreaRegionResp, err := r.client.GetNetworkAreaRegion(ctx, organizationId, networkAreaId, region).Execute()
 	if err != nil {
-		var oapiErr *oapierror.GenericOpenAPIError
-		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
+		if iaasUtils.IsNetworkAreaRegionNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading network area region", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -366,6 +361,7 @@ func (r *networkAreaRegionResource) Read(ctx context.Context, req resource.ReadR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Network area region read")
 }
 
@@ -402,7 +398,7 @@ func (r *networkAreaRegionResource) Update(ctx context.Context, req resource.Upd
 	}
 
 	// Update existing network area region configuration
-	_, err = r.client.DefaultAPI.UpdateNetworkAreaRegion(ctx, organizationId, networkAreaId, region).UpdateNetworkAreaRegionPayload(*payload).Execute()
+	_, err = r.client.UpdateNetworkAreaRegion(ctx, organizationId, networkAreaId, region).UpdateNetworkAreaRegionPayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating network area region", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -410,13 +406,13 @@ func (r *networkAreaRegionResource) Update(ctx context.Context, req resource.Upd
 
 	ctx = core.LogResponse(ctx)
 
-	err = updateIpv4NetworkRanges(ctx, organizationId, networkAreaId, model.Ipv4.NetworkRanges, r.client.DefaultAPI, region)
+	err = updateIpv4NetworkRanges(ctx, organizationId, networkAreaId, model.Ipv4.NetworkRanges, r.client, region)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating network area region", fmt.Sprintf("Updating Network ranges: %v", err))
 		return
 	}
 
-	updatedNetworkAreaRegion, err := r.client.DefaultAPI.GetNetworkAreaRegion(ctx, organizationId, networkAreaId, region).Execute()
+	updatedNetworkAreaRegion, err := r.client.GetNetworkAreaRegion(ctx, organizationId, networkAreaId, region).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating network area region", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -432,6 +428,7 @@ func (r *networkAreaRegionResource) Update(ctx context.Context, req resource.Upd
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "network area region updated")
 }
 
@@ -453,26 +450,35 @@ func (r *networkAreaRegionResource) Delete(ctx context.Context, req resource.Del
 
 	ctx = core.InitProviderContext(ctx)
 
-	_, err := wait.ReadyForNetworkAreaDeletionWaitHandler(ctx, r.client.DefaultAPI, r.resourceManagerClient.DefaultAPI, organizationId, networkAreaId).WaitWithContext(ctx)
+	_, err := wait.ReadyForNetworkAreaDeletionWaitHandler(ctx, r.client, r.resourceManagerClient, organizationId, networkAreaId).WaitWithContext(ctx)
 	if err != nil {
+		// The network area is already gone, and its regional configuration with it
+		var oapiErr *oapierror.GenericOpenAPIError
+		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
+			tflog.Info(ctx, "Network area region already deleted")
+			return
+		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting network area region", fmt.Sprintf("Network area ready for deletion waiting: %v", err))
+
 		return
 	}
 
 	// Delete network area region configuration
-	err = r.client.DefaultAPI.DeleteNetworkAreaRegion(ctx, organizationId, networkAreaId, region).Execute()
+	err = r.client.DeleteNetworkAreaRegion(ctx, organizationId, networkAreaId, region).Execute()
 	if err != nil {
-		var oapiErr *oapierror.GenericOpenAPIError
-		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
+		if iaasUtils.IsNetworkAreaRegionNotFound(err) {
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting network area region", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
 	ctx = core.LogResponse(ctx)
 
-	_, err = wait.DeleteNetworkAreaRegionWaitHandler(ctx, r.client.DefaultAPI, organizationId, networkAreaId, region).WaitWithContext(ctx)
+	_, err = wait.DeleteNetworkAreaRegionWaitHandler(ctx, r.client, organizationId, networkAreaId, region).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting network area region", fmt.Sprintf("network area deletion waiting: %v", err))
 		return
@@ -491,6 +497,7 @@ func (r *networkAreaRegionResource) ImportState(ctx context.Context, req resourc
 			"Error importing network area region",
 			fmt.Sprintf("Expected import identifier with format: [organization_id],[network_area_id],[region]  Got: %q", req.ID),
 		)
+
 		return
 	}
 
@@ -508,6 +515,7 @@ func mapFields(ctx context.Context, networkAreaRegion *iaas.RegionalArea, model 
 	if networkAreaRegion == nil {
 		return fmt.Errorf("network are region input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -537,6 +545,7 @@ func mapFields(ctx context.Context, networkAreaRegion *iaas.RegionalArea, model 
 		model.Ipv4.DefaultNameservers = types.ListNull(types.StringType)
 	} else {
 		respDefaultNameservers := networkAreaRegion.Ipv4.DefaultNameservers
+
 		modelDefaultNameservers, err := utils.ListValueToStringSlice(model.Ipv4.DefaultNameservers)
 		if err != nil {
 			return fmt.Errorf("get current network area default nameservers from model: %w", err)
@@ -604,6 +613,7 @@ func toDefaultNameserversPayload(_ context.Context, model *Model) ([]string, err
 		if !ok {
 			return nil, fmt.Errorf("type assertion failed")
 		}
+
 		modelDefaultNameservers = append(modelDefaultNameservers, nameserverString.ValueString())
 	}
 
@@ -704,6 +714,7 @@ func updateIpv4NetworkRanges(ctx context.Context, organizationId, networkAreaId 
 		if _, ok := networkRangesState[prefix]; !ok {
 			networkRangesState[prefix] = &networkRangeState{}
 		}
+
 		networkRangesState[prefix].isCreated = true
 		networkRangesState[prefix].id = *networkRange.Id
 	}

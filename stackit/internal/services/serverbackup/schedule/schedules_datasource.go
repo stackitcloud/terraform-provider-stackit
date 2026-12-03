@@ -5,9 +5,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
-	serverbackupUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/serverbackup/utils"
-
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -33,7 +30,7 @@ func NewSchedulesDataSource() datasource.DataSource {
 
 // schedulesDataSource is the data source implementation.
 type schedulesDataSource struct {
-	client       *serverbackup.APIClient
+	client       serverbackup.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -44,18 +41,14 @@ func (r *schedulesDataSource) Metadata(_ context.Context, req datasource.Metadat
 
 // Configure adds the provider configured client to the data source.
 func (r *schedulesDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := serverbackupUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+	r.providerData = providerData
+	r.client = clients.ServerBackupV2Client
 
-	r.client = apiClient
 	tflog.Info(ctx, "Server backup client configured")
 }
 
@@ -152,6 +145,7 @@ type schedulesDatasourceItemModel struct {
 // Read refreshes the Terraform state with the latest data.
 func (r *schedulesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model schedulesDataSourceModel
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -167,7 +161,7 @@ func (r *schedulesDataSource) Read(ctx context.Context, req datasource.ReadReque
 	ctx = tflog.SetField(ctx, "server_id", serverId)
 	ctx = tflog.SetField(ctx, "region", region)
 
-	schedules, err := r.client.DefaultAPI.ListBackupSchedules(ctx, projectId, serverId, region).Execute()
+	schedules, err := r.client.ListBackupSchedules(ctx, projectId, serverId, region).Execute()
 	if err != nil {
 		utils.LogError(
 			ctx,
@@ -180,6 +174,7 @@ func (r *schedulesDataSource) Read(ctx context.Context, req datasource.ReadReque
 			},
 		)
 		resp.State.RemoveResource(ctx)
+
 		return
 	}
 
@@ -198,6 +193,7 @@ func (r *schedulesDataSource) Read(ctx context.Context, req datasource.ReadReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Server backup schedules read")
 }
 
@@ -205,11 +201,13 @@ func mapSchedulesDatasourceFields(ctx context.Context, schedules *serverbackup.G
 	if schedules == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
 
 	tflog.Debug(ctx, "response", map[string]any{"schedules": schedules})
+
 	projectId := model.ProjectId.ValueString()
 	serverId := model.ServerId.ValueString()
 
@@ -223,10 +221,12 @@ func mapSchedulesDatasourceFields(ctx context.Context, schedules *serverbackup.G
 			Rrule:            types.StringValue(schedule.Rrule),
 			Enabled:          types.BoolValue(schedule.Enabled),
 		}
+
 		ids, diags := types.ListValueFrom(ctx, types.StringType, schedule.BackupProperties.VolumeIds)
 		if diags.HasError() {
 			return fmt.Errorf("failed to map hosts: %w", core.DiagsToError(diags))
 		}
+
 		scheduleState.BackupProperties = &scheduleBackupPropertiesModel{
 			BackupName:      types.StringValue(schedule.BackupProperties.Name),
 			RetentionPeriod: types.Int32Value(schedule.BackupProperties.RetentionPeriod),
@@ -234,5 +234,6 @@ func mapSchedulesDatasourceFields(ctx context.Context, schedules *serverbackup.G
 		}
 		model.Items = append(model.Items, scheduleState)
 	}
+
 	return nil
 }

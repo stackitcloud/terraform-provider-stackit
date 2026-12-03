@@ -7,9 +7,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
-	serviceaccountUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/serviceaccount/utils"
-
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -18,6 +15,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	serviceaccount "github.com/stackitcloud/stackit-sdk-go/services/serviceaccount/v2api"
+
+	serviceaccountUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/serviceaccount/utils"
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
@@ -52,20 +51,17 @@ func NewServiceAccountsDataSource() datasource.DataSource {
 
 // serviceAccountsDataSource is the datasource implementation for querying multiple service accounts.
 type serviceAccountsDataSource struct {
-	client *serviceaccount.APIClient
+	client serviceaccount.DefaultAPI
 }
 
 func (r *serviceAccountsDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	providerData, ok := conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	_, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := serviceaccountUtils.ConfigureClient(ctx, &providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
+	r.client = clients.ServiceAccountV2Client
+
 	tflog.Info(ctx, "Service Accounts (plural) client configured")
 }
 
@@ -137,6 +133,7 @@ func (r *serviceAccountsDataSource) Schema(_ context.Context, _ datasource.Schem
 
 func (r *serviceAccountsDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic
 	var model ServiceAccountsModel
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -147,8 +144,10 @@ func (r *serviceAccountsDataSource) Read(ctx context.Context, req datasource.Rea
 	projectId := model.ProjectId.ValueString()
 
 	// Compile the regex if provided
-	var compiledRegex *regexp.Regexp
-	var err error
+	var (
+		compiledRegex *regexp.Regexp
+		err           error
+	)
 	if !model.EmailRegex.IsNull() && model.EmailRegex.ValueString() != "" {
 		compiledRegex, err = regexp.Compile(model.EmailRegex.ValueString())
 		if err != nil {
@@ -158,7 +157,7 @@ func (r *serviceAccountsDataSource) Read(ctx context.Context, req datasource.Rea
 	}
 
 	// Fetch all service accounts
-	listSaResp, err := r.client.DefaultAPI.ListServiceAccounts(ctx, projectId).Execute()
+	listSaResp, err := r.client.ListServiceAccounts(ctx, projectId).Execute()
 	if err != nil {
 		utils.LogError(
 			ctx,
@@ -169,6 +168,7 @@ func (r *serviceAccountsDataSource) Read(ctx context.Context, req datasource.Rea
 			map[int]string{},
 		)
 		resp.State.RemoveResource(ctx)
+
 		return
 	}
 
@@ -192,6 +192,7 @@ func mapDataSourceFields(apiItems []serviceaccount.ServiceAccount, model *Servic
 	}
 
 	var matchedItems []ServiceAccountItem
+
 	emailSuffix := model.EmailSuffix.ValueString()
 
 	for _, sa := range apiItems {
@@ -201,6 +202,7 @@ func mapDataSourceFields(apiItems []serviceaccount.ServiceAccount, model *Servic
 		if compiledRegex != nil && !compiledRegex.MatchString(email) {
 			continue
 		}
+
 		if emailSuffix != "" && !strings.HasSuffix(email, emailSuffix) {
 			continue
 		}
@@ -223,10 +225,12 @@ func mapDataSourceFields(apiItems []serviceaccount.ServiceAccount, model *Servic
 
 	sort.SliceStable(matchedItems, func(i, j int) bool {
 		emailA := matchedItems[i].Email.ValueString()
+
 		emailB := matchedItems[j].Email.ValueString()
 		if sortAsc {
 			return emailA < emailB
 		}
+
 		return emailA > emailB
 	})
 

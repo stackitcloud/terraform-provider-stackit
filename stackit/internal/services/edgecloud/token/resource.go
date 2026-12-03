@@ -18,7 +18,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
@@ -75,7 +74,7 @@ func NewTokenResource() resource.Resource {
 
 // tokenResource is the resource implementation.
 type tokenResource struct {
-	client       *edgeCloud.APIClient
+	client       edgeCloud.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -86,21 +85,19 @@ func (r *tokenResource) Metadata(_ context.Context, req resource.MetadataRequest
 
 // Configure adds the provider configured client to the resource.
 func (r *tokenResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
+
+	r.providerData = providerData
+	r.client = clients.EdgeV1Client
+
 	features.CheckBetaResourcesEnabled(ctx, &r.providerData, &resp.Diagnostics, "stackit_edgecloud_token", "resource")
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	apiClient := edgeCloudUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
 	tflog.Info(ctx, "Edge Cloud token client configured")
 }
 
@@ -255,7 +252,6 @@ func (r *tokenResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 			}
 
 			shouldRecreate, err := edgeCloudUtils.CheckExpiration(stateModel.ExpiresAt, recreateBefore, time.Now())
-
 			if err != nil {
 				resp.Diagnostics.AddError("Error checking kubeconfig expiration in plan", err.Error())
 				return
@@ -268,6 +264,7 @@ func (r *tokenResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 				})
 
 				planModel.ExpiresAt = types.StringUnknown()
+
 				resp.RequiresReplace.Append(path.Root("expires_at"))
 			}
 		}
@@ -282,6 +279,7 @@ func (r *tokenResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 // Create creates the resource and sets the initial Terraform state.
 func (r *tokenResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -303,25 +301,31 @@ func (r *tokenResource) Create(ctx context.Context, req resource.CreateRequest, 
 	// Note: The token itself must not be created via an endpoint. There's only a GET endpoint for the token.
 	// But the instance needs to be ready, that's why wait handlers are used here.
 
-	var tokenResp *edgeCloud.Token
-	var err error
+	var (
+		tokenResp *edgeCloud.Token
+		err       error
+	)
 	if !model.InstanceId.IsNull() {
 		instanceId := model.InstanceId.ValueString()
 		ctx = tflog.SetField(ctx, "instance_id", model.InstanceId)
-		tokenResp, err = edgeCloudWait.TokenWaitHandler(ctx, r.client.DefaultAPI, projectId, region, instanceId, &expirationSeconds).WaitWithContext(ctx) //nolint:tfwriteid // see above
+
+		tokenResp, err = edgeCloudWait.TokenWaitHandler(ctx, r.client, projectId, region, instanceId, &expirationSeconds).WaitWithContext(ctx) //nolint:tfwriteid // see above
 		if err != nil {
 			core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating token", fmt.Sprintf("token waiting: %v", err))
 			return
 		}
+
 		model.Id = types.StringValue(fmt.Sprintf("%s,%s,%s,%s", projectId, region, instanceId, tokenUUID))
 	} else if !model.InstanceName.IsNull() {
 		instanceName := model.InstanceName.ValueString()
 		ctx = tflog.SetField(ctx, "instance_name", model.InstanceName)
-		tokenResp, err = edgeCloudWait.TokenByInstanceNameWaitHandler(ctx, r.client.DefaultAPI, projectId, region, instanceName, &expirationSeconds).WaitWithContext(ctx) //nolint:tfwriteid // see above
+
+		tokenResp, err = edgeCloudWait.TokenByInstanceNameWaitHandler(ctx, r.client, projectId, region, instanceName, &expirationSeconds).WaitWithContext(ctx) //nolint:tfwriteid // see above
 		if err != nil {
 			core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating token", fmt.Sprintf("token waiting: %v", err))
 			return
 		}
+
 		model.Id = types.StringValue(fmt.Sprintf("%s,%s,%s,%s", projectId, region, instanceName, tokenUUID))
 	}
 
@@ -337,10 +341,12 @@ func (r *tokenResource) Create(ctx context.Context, req resource.CreateRequest, 
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating token", "API response is nil")
 		return
 	}
+
 	if tokenResp.Token == "" {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating token", "token field in the API response is empty")
 		return
 	}
+
 	model.Token = types.StringValue(tokenResp.Token)
 
 	diags = resp.State.Set(ctx, model)
@@ -348,6 +354,7 @@ func (r *tokenResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Edge Cloud token created")
 }
 
@@ -355,11 +362,13 @@ func (r *tokenResource) Create(ctx context.Context, req resource.CreateRequest, 
 // it returns. Otherwise, the token will the expired token will be removed from state.
 func (r *tokenResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	if expired, err := edgeCloudUtils.CheckExpiration(model.ExpiresAt, types.Int64Null(), time.Now()); err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading token", fmt.Sprintf("Checking expiration: %v", err))
 		return
@@ -367,18 +376,22 @@ func (r *tokenResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		resp.State.RemoveResource(ctx)
 		return
 	}
+
 	if !model.InstanceId.IsNull() {
 		ctx = tflog.SetField(ctx, "instance_id", model.InstanceId)
 	} else if !model.InstanceName.IsNull() {
 		ctx = tflog.SetField(ctx, "instance_name", model.InstanceName)
 	}
+
 	projectId := model.ProjectId.ValueString()
 	tokenUUID := model.TokenId.ValueString()
 	region := r.providerData.GetRegionWithOverride(model.Region)
+
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx = tflog.SetField(ctx, "project_id", projectId)
 	ctx = tflog.SetField(ctx, "token_id", tokenUUID)
 	ctx = tflog.SetField(ctx, "region", region)
@@ -388,6 +401,7 @@ func (r *tokenResource) Read(ctx context.Context, req resource.ReadRequest, resp
 // Update only works for recreate_before, since this is a provider internal state value. Everything else requires recreation.
 func (r *tokenResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	ctx = tflog.SetField(ctx, "region", model.Region.ValueString())
 	ctx = tflog.SetField(ctx, "project_id", model.ProjectId.ValueString())
 	ctx = tflog.SetField(ctx, "instance_id", model.InstanceId.ValueString())
@@ -412,6 +426,7 @@ func (r *tokenResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 
 	// Retrieve values from plan
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {

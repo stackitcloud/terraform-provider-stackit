@@ -32,16 +32,16 @@ var defaultLabels = config.ObjectVariable(
 	},
 )
 
-var projectNameParentContainerId = fmt.Sprintf("tfe2e-project-%s", acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum))
+var projectNameParentContainerId = fmt.Sprintf("tf-acc-project-%s", acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum))
 var projectNameParentContainerIdUpdated = fmt.Sprintf("%s-updated", projectNameParentContainerId)
 
-var projectNameParentUUID = fmt.Sprintf("tfe2e-project-%s", acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum))
+var projectNameParentUUID = fmt.Sprintf("tf-acc-project-%s", acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum))
 var projectNameParentUUIDUpdated = fmt.Sprintf("%s-updated", projectNameParentUUID)
 
-var folderNameParentContainerId = fmt.Sprintf("tfe2e-folder-%s", acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum))
+var folderNameParentContainerId = fmt.Sprintf("tf-acc-folder-%s", acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum))
 var folderNameParentContainerIdUpdated = fmt.Sprintf("%s-updated", folderNameParentContainerId)
 
-var folderNameParentUUID = fmt.Sprintf("tfe2e-folder-%s", acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum))
+var folderNameParentUUID = fmt.Sprintf("tf-acc-folder-%s", acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum))
 var folderNameParentUUIDUpdated = fmt.Sprintf("%s-updated", folderNameParentUUID)
 
 var testConfigResourceProjectParentContainerId = config.Variables{
@@ -430,6 +430,7 @@ func testAccCheckDestroy(s *terraform.State) error {
 		testAccCheckResourceManagerProjectsDestroy,
 		testAccCheckResourceManagerFoldersDestroy,
 	}
+
 	var errs []error
 
 	wg := sync.WaitGroup{}
@@ -441,15 +442,19 @@ func testAccCheckDestroy(s *terraform.State) error {
 			if err != nil {
 				errs = append(errs, err)
 			}
+
 			wg.Done()
 		}()
 	}
+
 	wg.Wait()
+
 	return errors.Join(errs...)
 }
 
 func testAccCheckResourceManagerProjectsDestroy(s *terraform.State) error {
 	ctx := context.Background()
+
 	client, err := resourcemanager.NewAPIClient(testutil.NewConfigBuilder().BuildClientOptions(testutil.ResourceManagerCustomEndpoint, false)...)
 	if err != nil {
 		return fmt.Errorf("creating client: %w", err)
@@ -485,6 +490,7 @@ func testAccCheckResourceManagerProjectsDestroy(s *terraform.State) error {
 		if items[i].LifecycleState == resourcemanager.LIFECYCLESTATE_DELETING {
 			continue
 		}
+
 		if !utils.Contains(projectsToDestroy, items[i].ContainerId) {
 			continue
 		}
@@ -499,11 +505,13 @@ func testAccCheckResourceManagerProjectsDestroy(s *terraform.State) error {
 			return fmt.Errorf("destroying project %s during CheckDestroy: waiting for deletion %w", items[i].ContainerId, err)
 		}
 	}
+
 	return nil
 }
 
 func testAccCheckResourceManagerFoldersDestroy(s *terraform.State) error {
 	ctx := context.Background()
+
 	client, err := resourcemanager.NewAPIClient(testutil.NewConfigBuilder().BuildClientOptions(testutil.ResourceManagerCustomEndpoint, false)...)
 	if err != nil {
 		return fmt.Errorf("creating client: %w", err)
@@ -545,6 +553,7 @@ func testAccCheckResourceManagerFoldersDestroy(s *terraform.State) error {
 			return fmt.Errorf("destroying folder %s during CheckDestroy: %w", items[i].ContainerId, err)
 		}
 	}
+
 	return nil
 }
 
@@ -553,9 +562,11 @@ func getImportIdFromID(s *terraform.State, resourceName, keyName string) (string
 	if !ok {
 		return "", fmt.Errorf("couldn't find resource %s", resourceName)
 	}
+
 	id, ok := r.Primary.Attributes[keyName]
 	if !ok {
 		return "", fmt.Errorf("couldn't find attribute %s", keyName)
 	}
+
 	return id, nil
 }

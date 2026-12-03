@@ -6,9 +6,6 @@ import (
 	"net/http"
 	"sort"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
-	iaasUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/iaas/utils"
-
 	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
@@ -36,7 +33,7 @@ func NewPublicIpRangesDataSource() datasource.DataSource {
 
 // publicIpRangesDataSource is the data source implementation.
 type publicIpRangesDataSource struct {
-	client *iaas.APIClient
+	client iaas.DefaultAPI
 }
 
 type Model struct {
@@ -55,16 +52,13 @@ func (d *publicIpRangesDataSource) Metadata(_ context.Context, req datasource.Me
 }
 
 func (d *publicIpRangesDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	providerData, ok := conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	_, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := iaasUtils.ConfigureClient(ctx, &providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	d.client = apiClient
+	d.client = clients.IaaSv2Client
+
 	tflog.Info(ctx, "iaas client configured")
 }
 
@@ -111,6 +105,7 @@ func (d *publicIpRangesDataSource) Schema(_ context.Context, _ datasource.Schema
 // Read refreshes the Terraform state with the latest data.
 func (d *publicIpRangesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -119,7 +114,7 @@ func (d *publicIpRangesDataSource) Read(ctx context.Context, req datasource.Read
 
 	ctx = core.InitProviderContext(ctx)
 
-	publicIpRangeResp, err := d.client.DefaultAPI.ListPublicIPRanges(ctx).Execute()
+	publicIpRangeResp, err := d.client.ListPublicIPRanges(ctx).Execute()
 	if err != nil {
 		utils.LogError(
 			ctx,
@@ -132,6 +127,7 @@ func (d *publicIpRangesDataSource) Read(ctx context.Context, req datasource.Read
 			},
 		)
 		resp.State.RemoveResource(ctx)
+
 		return
 	}
 
@@ -143,11 +139,13 @@ func (d *publicIpRangesDataSource) Read(ctx context.Context, req datasource.Read
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading public IP ranges", fmt.Sprintf("Processing API payload: %v", err))
 		return
 	}
+
 	diags = resp.State.Set(ctx, model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "read public IP ranges")
 }
 
@@ -155,6 +153,7 @@ func mapFields(ctx context.Context, publicIpRangeResp *iaas.PublicNetworkListRes
 	if publicIpRangeResp == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -163,6 +162,7 @@ func mapFields(ctx context.Context, publicIpRangeResp *iaas.PublicNetworkListRes
 	if err != nil {
 		return fmt.Errorf("error mapping public IP ranges: %w", err)
 	}
+
 	return nil
 }
 
@@ -191,10 +191,12 @@ func mapPublicIpRanges(ctx context.Context, publicIpRanges []iaas.PublicNetwork,
 		ipRangeValues := map[string]attr.Value{
 			"cidr": types.StringValue(cidr),
 		}
+
 		ipRangeObject, diag := types.ObjectValue(publicIpRangesTypes, ipRangeValues)
 		if diag.HasError() {
 			return core.DiagsToError(diag)
 		}
+
 		ipRangesList = append(ipRangesList, ipRangeObject)
 	}
 
@@ -212,6 +214,7 @@ func mapPublicIpRanges(ctx context.Context, publicIpRanges []iaas.PublicNetwork,
 	if diags.HasError() {
 		return core.DiagsToError(diags)
 	}
+
 	model.CidrList = cidrListTF
 
 	return nil

@@ -10,9 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	certSdk "github.com/stackitcloud/stackit-sdk-go/services/certificates/v2api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	certUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/albcertificates/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 )
 
@@ -28,7 +26,7 @@ func NewCertificatesDataSource() datasource.DataSource {
 
 // certDataSource is the data source implementation.
 type certDataSource struct {
-	client       *certSdk.APIClient
+	client       certSdk.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -39,17 +37,14 @@ func (r *certDataSource) Metadata(_ context.Context, req datasource.MetadataRequ
 
 // Configure adds the provider configured client to the data source.
 func (r *certDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := certUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
+	r.providerData = providerData
+	r.client = clients.AlbCertificatesV2Client
+
 	tflog.Info(ctx, "Certificate client configured")
 }
 
@@ -102,6 +97,7 @@ func (r *certDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 // Read refreshes the Terraform state with the latest data.
 func (r *certDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model DataSourceModel
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -117,7 +113,7 @@ func (r *certDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	ctx = tflog.SetField(ctx, "region", region)
 	ctx = tflog.SetField(ctx, "cert_id", certId)
 
-	certResp, err := r.client.DefaultAPI.GetCertificate(ctx, projectId, region, certId).Execute()
+	certResp, err := r.client.GetCertificate(ctx, projectId, region, certId).Execute()
 	if err != nil {
 		utils.LogError(
 			ctx,
@@ -130,6 +126,7 @@ func (r *certDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 			},
 		)
 		resp.State.RemoveResource(ctx)
+
 		return
 	}
 
@@ -148,5 +145,6 @@ func (r *certDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Certificate read")
 }

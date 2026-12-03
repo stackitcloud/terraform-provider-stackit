@@ -16,11 +16,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
+	sqlserverflex "github.com/stackitcloud/stackit-sdk-go/services/sqlserverflex/v3api"
 
 	"github.com/stackitcloud/stackit-sdk-go/core/oapierror"
-	sdk "github.com/stackitcloud/stackit-sdk-go/services/sqlserverflex/v3api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
 	sqlserverflexUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/sqlserverflex/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
@@ -39,7 +38,7 @@ func NewDatabaseResource() resource.Resource {
 }
 
 type databaseResource struct {
-	client       *sdk.APIClient
+	client       sqlserverflex.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -53,23 +52,22 @@ func (r *databaseResource) Metadata(_ context.Context, req resource.MetadataRequ
 }
 
 func (r *databaseResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
-	apiClient := sqlserverflexUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
+
+	r.providerData = providerData
+	r.client = clients.SqlServerFlexV3Client
 }
 
 func (r *databaseResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) { // nolint:gocritic // function signature required by Terraform
 	var configModel Model
+
 	if req.Config.Raw.IsNull() {
 		return
 	}
+
 	resp.Diagnostics.Append(req.Config.Get(ctx, &configModel)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -187,6 +185,7 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, createTimeout)
 	defer cancel()
 
@@ -204,7 +203,7 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 
 	// Workaround: The database creation will be tried 5 times. In some cases the instance might be
 	// in maintenance mode and the database API is temporarily unavailable. Usually this is only for 1-2 seconds.
-	_, err = utils.RetryRequest(ctx, r.client.DefaultAPI.CreateDatabase(ctx, projectId, region, instanceId).CreateDatabasePayload(*payload).Execute, sqlserverflexUtils.RetryConfig)
+	_, err = utils.RetryRequest(ctx, r.client.CreateDatabase(ctx, projectId, region, instanceId).CreateDatabasePayload(*payload).Execute, sqlserverflexUtils.RetryConfig)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating database", err.Error())
 		return
@@ -222,7 +221,7 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	apiResp, err := r.client.DefaultAPI.GetDatabase(ctx, projectId, region, instanceId, model.Name.ValueString()).Execute()
+	apiResp, err := r.client.GetDatabase(ctx, projectId, region, instanceId, model.Name.ValueString()).Execute()
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading database after creation", err.Error())
 		return
@@ -240,6 +239,7 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "SqlserverFlex database created")
 }
 
@@ -255,6 +255,7 @@ func (r *databaseResource) Read(ctx context.Context, req resource.ReadRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 
@@ -265,13 +266,15 @@ func (r *databaseResource) Read(ctx context.Context, req resource.ReadRequest, r
 
 	ctx = core.InitProviderContext(ctx)
 
-	apiResp, err := r.client.DefaultAPI.GetDatabase(ctx, projectId, region, instanceId, name).Execute()
+	apiResp, err := r.client.GetDatabase(ctx, projectId, region, instanceId, name).Execute()
 	if err != nil {
 		if oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading database", fmt.Sprintf("calling API: %v", err))
+
 		return
 	}
 
@@ -287,6 +290,7 @@ func (r *databaseResource) Read(ctx context.Context, req resource.ReadRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "SqlserverFlex database read")
 }
 
@@ -306,6 +310,7 @@ func (r *databaseResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, deleteTimeout)
 	defer cancel()
 
@@ -318,12 +323,14 @@ func (r *databaseResource) Delete(ctx context.Context, req resource.DeleteReques
 
 	// Workaround: The database deletion will be tried 5 times. In some cases the instance might be
 	// in maintenance mode and the database API is temporarily unavailable. Usually this is only for 1-2 seconds.
-	err := utils.RetryRequestWithoutResponse(ctx, r.client.DefaultAPI.DeleteDatabase(ctx, projectId, region, instanceId, name).Execute, sqlserverflexUtils.RetryConfig)
+	err := utils.RetryRequestWithoutResponse(ctx, r.client.DeleteDatabase(ctx, projectId, region, instanceId, name).Execute, sqlserverflexUtils.RetryConfig)
 	if err != nil {
 		if oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok && oapiErr.StatusCode == http.StatusNotFound {
 			return
 		}
+
 		resp.Diagnostics.AddError("Error deleting database", err.Error())
+
 		return
 	}
 
@@ -339,8 +346,10 @@ func (r *databaseResource) ImportState(ctx context.Context, req resource.ImportS
 			"Unexpected Import Identifier",
 			fmt.Sprintf("Expected import identifier with format: project_id,region,instance_id,name. Got: %q", req.ID),
 		)
+
 		return
 	}
+
 	ctx = utils.SetAndLogStateFields(ctx, &resp.Diagnostics, &resp.State, map[string]any{
 		"project_id":  idParts[0],
 		"region":      idParts[1],
@@ -350,13 +359,15 @@ func (r *databaseResource) ImportState(ctx context.Context, req resource.ImportS
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "SqlserverFlex database state imported")
 }
 
-func mapFields(apiResp *sdk.GetDatabaseResponse, model *SharedModel, region string) error {
+func mapFields(apiResp *sqlserverflex.GetDatabaseResponse, model *SharedModel, region string) error {
 	if apiResp == nil {
 		return fmt.Errorf("response is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -378,11 +389,12 @@ func mapFields(apiResp *sdk.GetDatabaseResponse, model *SharedModel, region stri
 	return nil
 }
 
-func toCreatePayload(model *Model) (*sdk.CreateDatabasePayload, error) {
+func toCreatePayload(model *Model) (*sqlserverflex.CreateDatabasePayload, error) {
 	if model == nil {
 		return nil, fmt.Errorf("nil model")
 	}
-	payload := &sdk.CreateDatabasePayload{
+
+	payload := &sqlserverflex.CreateDatabasePayload{
 		Name:  model.Name.ValueString(),
 		Owner: model.Owner.ValueString(),
 	}
@@ -390,9 +402,11 @@ func toCreatePayload(model *Model) (*sdk.CreateDatabasePayload, error) {
 	if !model.Collation.IsNull() && !model.Collation.IsUnknown() {
 		payload.Collation = model.Collation.ValueStringPointer()
 	}
+
 	if !model.Compatibility.IsNull() && !model.Compatibility.IsUnknown() {
 		compatibility := int32(model.Compatibility.ValueInt64()) // nolint:gosec // user input is controlled by schema
 		payload.Compatibility = &compatibility
 	}
+
 	return payload, nil
 }

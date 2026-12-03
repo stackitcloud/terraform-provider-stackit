@@ -13,10 +13,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	edge "github.com/stackitcloud/stackit-sdk-go/services/edge/v1beta1api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/features"
-	edgeutils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/edgecloud/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -49,25 +47,23 @@ func NewPlansDataSource() datasource.DataSource {
 
 // plansDataSource is the datasource implementation.
 type plansDataSource struct {
-	client *edge.APIClient
+	client edge.DefaultAPI
 }
 
 // Configure sets up the API client for the Edge Cloud plans data source.
 func (d *plansDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	providerData, ok := conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
+
+	d.client = clients.EdgeV1Client
 
 	features.CheckBetaResourcesEnabled(ctx, &providerData, &resp.Diagnostics, "stackit_edgecloud_plans", "datasource")
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	d.client = edgeutils.ConfigureClient(ctx, &providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
 	tflog.Info(ctx, "edge cloud client configured")
 }
 
@@ -128,6 +124,7 @@ func (d *plansDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 // Read fetches the list of Edge Cloud plans and populates the data source.
 func (d *plansDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var state DataSourceModel
+
 	diags := req.Config.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -141,7 +138,7 @@ func (d *plansDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	ctx = tflog.SetField(ctx, "project_id", projectId)
 
 	// Fetch all Plans for the project
-	plansResp, err := d.client.DefaultAPI.ListPlansProject(ctx, projectId).Execute()
+	plansResp, err := d.client.ListPlansProject(ctx, projectId).Execute()
 	if err != nil {
 		utils.LogError(
 			ctx,
@@ -153,6 +150,7 @@ func (d *plansDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 				http.StatusNotFound: fmt.Sprintf("Project %q not found", projectId),
 			},
 		)
+
 		return
 	}
 
@@ -173,6 +171,7 @@ func (d *plansDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 			if resp.Diagnostics.HasError() {
 				return
 			}
+
 			plansList = append(plansList, planObjectValue)
 		}
 	}
@@ -184,6 +183,7 @@ func (d *plansDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	state.Plans = planListValue
 
 	diags = resp.State.Set(ctx, &state)
@@ -191,6 +191,7 @@ func (d *plansDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "read all Edge Cloud plans")
 }
 

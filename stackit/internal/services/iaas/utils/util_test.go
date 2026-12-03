@@ -2,182 +2,26 @@ package utils
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
-	"os"
 	"reflect"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
-	"github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api/wait"
-
-	"github.com/hashicorp/terraform-plugin-framework/diag"
-	sdkClients "github.com/stackitcloud/stackit-sdk-go/core/clients"
 	"github.com/stackitcloud/stackit-sdk-go/core/config"
-	iaasLegacy "github.com/stackitcloud/stackit-sdk-go/services/iaas" //nolint:staticcheck // TODO: will be done within STACKITTPR-713
-	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
-
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
+	"github.com/stackitcloud/stackit-sdk-go/core/oapierror"
+	"github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api/wait"
 )
-
-const (
-	testVersion        = "1.2.3"
-	testCustomEndpoint = "https://iaas-custom-endpoint.api.stackit.cloud"
-)
-
-func TestConfigureClient(t *testing.T) {
-	/* mock authentication by setting service account token env variable */
-	os.Clearenv()
-	err := os.Setenv(sdkClients.ServiceAccountToken, "mock-val")
-	if err != nil {
-		t.Errorf("error setting env variable: %v", err)
-	}
-
-	type args struct {
-		providerData *core.ProviderData
-	}
-	tests := []struct {
-		name     string
-		args     args
-		wantErr  bool
-		expected *iaas.APIClient
-	}{
-		{
-			name: "default endpoint",
-			args: args{
-				providerData: &core.ProviderData{
-					Version: testVersion,
-				},
-			},
-			expected: func() *iaas.APIClient {
-				apiClient, err := iaas.NewAPIClient(
-					utils.UserAgentConfigOption(testVersion),
-				)
-				if err != nil {
-					t.Errorf("error configuring client: %v", err)
-				}
-				return apiClient
-			}(),
-			wantErr: false,
-		},
-		{
-			name: "custom endpoint",
-			args: args{
-				providerData: &core.ProviderData{
-					Version:            testVersion,
-					IaaSCustomEndpoint: testCustomEndpoint,
-				},
-			},
-			expected: func() *iaas.APIClient {
-				apiClient, err := iaas.NewAPIClient(
-					utils.UserAgentConfigOption(testVersion),
-					config.WithEndpoint(testCustomEndpoint),
-				)
-				if err != nil {
-					t.Errorf("error configuring client: %v", err)
-				}
-				return apiClient
-			}(),
-			wantErr: false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			diags := diag.Diagnostics{}
-
-			actual := ConfigureClient(ctx, tt.args.providerData, &diags)
-			if diags.HasError() != tt.wantErr {
-				t.Errorf("ConfigureClient() error = %v, want %v", diags.HasError(), tt.wantErr)
-			}
-
-			if !reflect.DeepEqual(actual, tt.expected) {
-				t.Errorf("ConfigureClient() = %v, want %v", actual, tt.expected)
-			}
-		})
-	}
-}
-
-func TestConfigureClientLegacy(t *testing.T) {
-	/* mock authentication by setting service account token env variable */
-	os.Clearenv()
-	err := os.Setenv(sdkClients.ServiceAccountToken, "mock-val")
-	if err != nil {
-		t.Errorf("error setting env variable: %v", err)
-	}
-
-	type args struct {
-		providerData *core.ProviderData
-	}
-	tests := []struct {
-		name     string
-		args     args
-		wantErr  bool
-		expected *iaasLegacy.APIClient
-	}{
-		{
-			name: "default endpoint",
-			args: args{
-				providerData: &core.ProviderData{
-					Version: testVersion,
-				},
-			},
-			expected: func() *iaasLegacy.APIClient {
-				apiClient, err := iaasLegacy.NewAPIClient(
-					utils.UserAgentConfigOption(testVersion),
-				)
-				if err != nil {
-					t.Errorf("error configuring client: %v", err)
-				}
-				return apiClient
-			}(),
-			wantErr: false,
-		},
-		{
-			name: "custom endpoint",
-			args: args{
-				providerData: &core.ProviderData{
-					Version:            testVersion,
-					IaaSCustomEndpoint: testCustomEndpoint,
-				},
-			},
-			expected: func() *iaasLegacy.APIClient {
-				apiClient, err := iaasLegacy.NewAPIClient(
-					utils.UserAgentConfigOption(testVersion),
-					config.WithEndpoint(testCustomEndpoint),
-				)
-				if err != nil {
-					t.Errorf("error configuring client: %v", err)
-				}
-				return apiClient
-			}(),
-			wantErr: false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			diags := diag.Diagnostics{}
-
-			actual := ConfigureClientLegacy(ctx, tt.args.providerData, &diags)
-			if diags.HasError() != tt.wantErr {
-				t.Errorf("ConfigureClient() error = %v, want %v", diags.HasError(), tt.wantErr)
-			}
-
-			if !reflect.DeepEqual(actual, tt.expected) {
-				t.Errorf("ConfigureClient() = %v, want %v", actual, tt.expected)
-			}
-		})
-	}
-}
 
 func TestMapLabels(t *testing.T) {
 	type args struct {
 		responseLabels map[string]any
 		currentLabels  types.Map
 	}
+
 	tests := []struct {
 		name    string
 		args    args
@@ -242,11 +86,13 @@ func TestMapLabels(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
+
 			got, err := MapLabels(ctx, tt.args.responseLabels, tt.args.currentLabels)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("MapLabels() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
+
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("MapLabels() got = %v, want %v", got, tt.want)
 			}
@@ -256,6 +102,7 @@ func TestMapLabels(t *testing.T) {
 
 func TestReadXRequestId(t *testing.T) {
 	ctx := context.Background()
+
 	tests := []struct {
 		name    string
 		ctx     context.Context
@@ -323,8 +170,65 @@ func TestReadXRequestId(t *testing.T) {
 				t.Errorf("ReadXRequestId() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
+
 			if got != tt.want {
 				t.Errorf("ReadXRequestId() got = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestIsNetworkAreaRegionNotFound(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "nil error",
+			err:  nil,
+			want: false,
+		},
+		{
+			name: "non-API error",
+			err:  errors.New("connection reset"),
+			want: false,
+		},
+		{
+			name: "404",
+			err:  oapierror.NewErrorWithBody(http.StatusNotFound, "Not Found", []byte(`{"code":404,"msg":"resource not found: area"}`), nil),
+			want: true,
+		},
+		{
+			name: "404 wrapped",
+			err:  fmt.Errorf("waiting: %w", oapierror.NewError(http.StatusNotFound, "Not Found")),
+			want: true,
+		},
+		{
+			name: "400 region not enabled",
+			err:  oapierror.NewErrorWithBody(http.StatusBadRequest, "Bad Request", []byte(`{"code":400,"msg":"region not enabled"}`), nil),
+			want: true,
+		},
+		{
+			name: "400 other reason",
+			err:  oapierror.NewErrorWithBody(http.StatusBadRequest, "Bad Request", []byte(`{"code":400,"msg":"invalid prefix"}`), nil),
+			want: false,
+		},
+		{
+			name: "403",
+			err:  oapierror.NewError(http.StatusForbidden, "Forbidden"),
+			want: false,
+		},
+		{
+			name: "500",
+			err:  oapierror.NewError(http.StatusInternalServerError, "Internal Server Error"),
+			want: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsNetworkAreaRegionNotFound(tt.err); got != tt.want {
+				t.Errorf("IsNetworkAreaRegionNotFound() = %v, want %v", got, tt.want)
 			}
 		})
 	}

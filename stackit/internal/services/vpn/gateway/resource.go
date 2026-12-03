@@ -29,9 +29,7 @@ import (
 
 	sdkUtils "github.com/stackitcloud/stackit-sdk-go/core/utils"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/vpn/utils"
 	tfutils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -106,7 +104,7 @@ var schemaDescriptions = map[string]string{
 }
 
 type gatewayResource struct {
-	client       *vpn.APIClient
+	client       vpn.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -116,16 +114,15 @@ func NewGatewayResource() resource.Resource {
 
 func (r *gatewayResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := utils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
+	r.providerData = providerData
+	r.client = clients.VpnV1Client
+
 	tflog.Info(ctx, "VPN client configured")
 }
 
@@ -304,9 +301,11 @@ func (r *gatewayResource) ValidateConfig(ctx context.Context, req resource.Valid
 
 func (r *gatewayResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) { // nolint:gocritic // function signature required by Terraform
 	var configModel Model
+
 	if req.Config.Raw.IsNull() {
 		return
 	}
+
 	resp.Diagnostics.Append(req.Config.Get(ctx, &configModel)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -337,6 +336,7 @@ func (r *gatewayResource) ImportState(ctx context.Context, req resource.ImportSt
 			"Error importing VPN gateway",
 			fmt.Sprintf("Expected import identifier with format: [project_id],[region],[gateway_id]  Got: %q", req.ID),
 		)
+
 		return
 	}
 
@@ -350,6 +350,7 @@ func (r *gatewayResource) ImportState(ctx context.Context, req resource.ImportSt
 
 func (r *gatewayResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -369,7 +370,7 @@ func (r *gatewayResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	createResp, err := r.client.DefaultAPI.CreateGateway(ctx, projectId, region).CreateGatewayPayload(*payload).Execute()
+	createResp, err := r.client.CreateGateway(ctx, projectId, region).CreateGatewayPayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating VPN gateway", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -381,6 +382,7 @@ func (r *gatewayResource) Create(ctx context.Context, req resource.CreateRequest
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating VPN gateway", "Got empty gateway id")
 		return
 	}
+
 	gatewayId := *createResp.Id
 
 	ctx = tfutils.SetAndLogStateFields(ctx, &resp.Diagnostics, &resp.State, map[string]any{
@@ -392,7 +394,7 @@ func (r *gatewayResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	waitResp, err := wait.CreateGatewayWaitHandler(ctx, r.client.DefaultAPI, projectId, region, gatewayId).WaitWithContext(ctx)
+	waitResp, err := wait.CreateGatewayWaitHandler(ctx, r.client, projectId, region, gatewayId).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating VPN gateway", fmt.Sprintf("Gateway creation waiting: %v", err))
 		return
@@ -409,11 +411,13 @@ func (r *gatewayResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPN gateway created")
 }
 
 func (r *gatewayResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -429,14 +433,16 @@ func (r *gatewayResource) Read(ctx context.Context, req resource.ReadRequest, re
 	ctx = tflog.SetField(ctx, "gateway_id", gatewayId)
 	ctx = tflog.SetField(ctx, "region", region)
 
-	gatewayResp, err := r.client.DefaultAPI.GetGateway(ctx, projectId, region, gatewayId).Execute()
+	gatewayResp, err := r.client.GetGateway(ctx, projectId, region, gatewayId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading VPN gateway", err.Error())
+
 		return
 	}
 
@@ -453,11 +459,13 @@ func (r *gatewayResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPN gateway read")
 }
 
 func (r *gatewayResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -486,7 +494,7 @@ func (r *gatewayResource) Update(ctx context.Context, req resource.UpdateRequest
 		RetryStatusCodes: []int{http.StatusConflict},
 	}
 
-	_, err = tfutils.RetryRequest(ctx, r.client.DefaultAPI.UpdateGateway(ctx, projectId, region, gatewayId).UpdateGatewayPayload(*payload).Execute, retryConfig)
+	_, err = tfutils.RetryRequest(ctx, r.client.UpdateGateway(ctx, projectId, region, gatewayId).UpdateGatewayPayload(*payload).Execute, retryConfig)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating VPN gateway", err.Error())
 		return
@@ -494,7 +502,7 @@ func (r *gatewayResource) Update(ctx context.Context, req resource.UpdateRequest
 
 	ctx = core.LogResponse(ctx)
 
-	waitResp, err := wait.UpdateGatewayWaitHandler(ctx, r.client.DefaultAPI, projectId, region, gatewayId).WaitWithContext(ctx)
+	waitResp, err := wait.UpdateGatewayWaitHandler(ctx, r.client, projectId, region, gatewayId).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating VPN gateway", fmt.Sprintf("Gateway update waiting: %v", err))
 		return
@@ -511,11 +519,13 @@ func (r *gatewayResource) Update(ctx context.Context, req resource.UpdateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPN gateway updated")
 }
 
 func (r *gatewayResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -531,7 +541,7 @@ func (r *gatewayResource) Delete(ctx context.Context, req resource.DeleteRequest
 	ctx = tflog.SetField(ctx, "gateway_id", gatewayId)
 	ctx = tflog.SetField(ctx, "region", region)
 
-	err := r.client.DefaultAPI.DeleteGateway(ctx, projectId, region, gatewayId).Execute()
+	err := r.client.DeleteGateway(ctx, projectId, region, gatewayId).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting VPN gateway", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -539,7 +549,7 @@ func (r *gatewayResource) Delete(ctx context.Context, req resource.DeleteRequest
 
 	ctx = core.LogResponse(ctx)
 
-	_, err = wait.DeleteGatewayWaitHandler(ctx, r.client.DefaultAPI, projectId, region, gatewayId).WaitWithContext(ctx)
+	_, err = wait.DeleteGatewayWaitHandler(ctx, r.client, projectId, region, gatewayId).WaitWithContext(ctx)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting VPN gateway", fmt.Sprintf("Gateway deletion waiting: %v", err))
 		return
@@ -568,15 +578,18 @@ func toCreatePayload(ctx context.Context, model *Model) (*vpn.CreateGatewayPaylo
 		if !tfutils.IsUndefined(model.Bgp.LocalAsn) {
 			bgpConfig.LocalAsn = model.Bgp.LocalAsn.ValueInt64()
 		}
+
 		if !tfutils.IsUndefined(model.Bgp.OverrideAdvertisedRoutes) {
 			routes, err := tfutils.ListValueToStringSlice(model.Bgp.OverrideAdvertisedRoutes)
 			if err != nil {
 				return nil, err
 			}
+
 			if len(routes) > 0 {
 				bgpConfig.OverrideAdvertisedRoutes = routes
 			}
 		}
+
 		payload.Bgp = bgpConfig
 	}
 
@@ -585,6 +598,7 @@ func toCreatePayload(ctx context.Context, model *Model) (*vpn.CreateGatewayPaylo
 		if err != nil {
 			return nil, err
 		}
+
 		payload.NetworkConfig = &networkConfig
 	}
 
@@ -592,6 +606,7 @@ func toCreatePayload(ctx context.Context, model *Model) (*vpn.CreateGatewayPaylo
 	if err != nil {
 		return nil, err
 	}
+
 	payload.Labels = &labels
 
 	return payload, nil
@@ -617,15 +632,18 @@ func toUpdatePayload(ctx context.Context, model *Model) (*vpn.UpdateGatewayPaylo
 		if !tfutils.IsUndefined(model.Bgp.LocalAsn) {
 			bgpConfig.LocalAsn = model.Bgp.LocalAsn.ValueInt64()
 		}
+
 		if !tfutils.IsUndefined(model.Bgp.OverrideAdvertisedRoutes) {
 			routes, err := tfutils.ListValueToStringSlice(model.Bgp.OverrideAdvertisedRoutes)
 			if err != nil {
 				return nil, err
 			}
+
 			if len(routes) > 0 {
 				bgpConfig.OverrideAdvertisedRoutes = routes
 			}
 		}
+
 		payload.Bgp = bgpConfig
 	}
 
@@ -634,6 +652,7 @@ func toUpdatePayload(ctx context.Context, model *Model) (*vpn.UpdateGatewayPaylo
 		if err != nil {
 			return nil, err
 		}
+
 		payload.NetworkConfig = &networkConfig
 	}
 
@@ -641,6 +660,7 @@ func toUpdatePayload(ctx context.Context, model *Model) (*vpn.UpdateGatewayPaylo
 	if err != nil {
 		return nil, err
 	}
+
 	payload.Labels = &labels
 
 	return payload, nil
@@ -648,10 +668,12 @@ func toUpdatePayload(ctx context.Context, model *Model) (*vpn.UpdateGatewayPaylo
 
 func getNetworkConfigPayload(ctx context.Context, model *Model) (vpn.NetworkConfig, error) {
 	var networkConfigModel NetworkConfigModel
+
 	diags := model.NetworkConfig.As(ctx, &networkConfigModel, basetypes.ObjectAsOptions{})
 	if diags.HasError() {
 		return vpn.NetworkConfig{}, core.DiagsToError(diags)
 	}
+
 	networkConfig := vpn.NetworkConfig{}
 
 	if !tfutils.IsUndefined(networkConfigModel.PredefinedNetworkPrefix) {
@@ -669,6 +691,7 @@ func mapFields(ctx context.Context, gateway *vpn.GatewayResponse, model *Model, 
 	if gateway == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -702,12 +725,16 @@ func mapFields(ctx context.Context, gateway *vpn.GatewayResponse, model *Model, 
 		if diags.HasError() {
 			return fmt.Errorf("mapping BGP routes: %w", core.DiagsToError(diags))
 		}
+
 		bgpModel.OverrideAdvertisedRoutes = listVal
 
 		model.Bgp = bgpModel
 	}
 
 	if gateway.NetworkConfig == nil {
+		model.NetworkConfig = types.ObjectNull(networkConfigTypes)
+	} else if tfutils.IsUndefined(model.NetworkConfig) && gateway.NetworkConfig.PredefinedNetworkPrefix == nil && gateway.NetworkConfig.RoutingTableId == nil {
+		// If the current model is Null and the API returns an empty Object, it should not be replaced to prevent a state drift
 		model.NetworkConfig = types.ObjectNull(networkConfigTypes)
 	} else {
 		predefinedNetworkPrefix := types.StringPointerValue(gateway.NetworkConfig.PredefinedNetworkPrefix)
@@ -721,6 +748,7 @@ func mapFields(ctx context.Context, gateway *vpn.GatewayResponse, model *Model, 
 		if diags.HasError() {
 			return fmt.Errorf("mapping network config: %w", core.DiagsToError(diags))
 		}
+
 		model.NetworkConfig = networkConfigObject
 	}
 
@@ -728,6 +756,7 @@ func mapFields(ctx context.Context, gateway *vpn.GatewayResponse, model *Model, 
 	if err != nil {
 		return fmt.Errorf("mapping labels: %w", err)
 	}
+
 	model.Labels = labels
 
 	return nil

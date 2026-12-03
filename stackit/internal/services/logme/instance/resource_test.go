@@ -26,7 +26,7 @@ var fixtureModelParameters = types.ObjectValueMust(parametersTypes, map[string]a
 	"fluentd_udp":             types.Int32Value(10),
 	"graphite":                types.StringValue("graphite"),
 	"ism_deletion_after":      types.StringValue("deletion_after"),
-	"ism_jitter":              types.Float32Value(10.1),
+	"ism_jitter":              types.Float64Value(10.1),
 	"ism_job_interval":        types.Int32Value(10),
 	"java_heapspace":          types.Int32Value(10),
 	"java_maxmetaspace":       types.Int32Value(10),
@@ -60,7 +60,7 @@ var fixtureNullModelParameters = types.ObjectValueMust(parametersTypes, map[stri
 	"fluentd_udp":              types.Int32Null(),
 	"graphite":                 types.StringNull(),
 	"ism_deletion_after":       types.StringNull(),
-	"ism_jitter":               types.Float32Null(),
+	"ism_jitter":               types.Float64Null(),
 	"ism_job_interval":         types.Int32Null(),
 	"java_heapspace":           types.Int32Null(),
 	"java_maxmetaspace":        types.Int32Null(),
@@ -85,7 +85,7 @@ var fixtureInstanceParameters = logmeSdk.InstanceParameters{
 	FluentdUdp:             new(int32(10)),
 	Graphite:               new("graphite"),
 	IsmDeletionAfter:       new("deletion_after"),
-	IsmJitter:              new(float32(10.1)),
+	IsmJitter:              new(float64(10.1)),
 	IsmJobInterval:         new(int32(10)),
 	JavaHeapspace:          new(int32(10)),
 	JavaMaxmetaspace:       new(int32(10)),
@@ -217,13 +217,16 @@ func TestMapFields(t *testing.T) {
 				ProjectId:  tt.expected.ProjectId,
 				InstanceId: tt.expected.InstanceId,
 			}
+
 			err := mapFields(tt.input, state, testRegion)
 			if !tt.isValid && err == nil {
 				t.Fatalf("Should have failed")
 			}
+
 			if tt.isValid && err != nil {
 				t.Fatalf("Should not have failed: %v", err)
 			}
+
 			if tt.isValid {
 				diff := cmp.Diff(state, &tt.expected)
 				if diff != "" {
@@ -300,19 +303,23 @@ func TestToCreatePayload(t *testing.T) {
 			if tt.input != nil {
 				if !(tt.input.Parameters.IsNull() || tt.input.Parameters.IsUnknown()) {
 					parameters = &parametersModel{}
+
 					diags := tt.input.Parameters.As(context.Background(), parameters, basetypes.ObjectAsOptions{})
 					if diags.HasError() {
 						t.Fatalf("Error converting parameters: %v", diags.Errors())
 					}
 				}
 			}
+
 			output, err := toCreatePayload(tt.input, parameters)
 			if !tt.isValid && err == nil {
 				t.Fatalf("Should have failed")
 			}
+
 			if tt.isValid && err != nil {
 				t.Fatalf("Should not have failed: %v", err)
 			}
+
 			if tt.isValid {
 				diff := cmp.Diff(output, tt.expected)
 				if diff != "" {
@@ -383,19 +390,23 @@ func TestToUpdatePayload(t *testing.T) {
 			if tt.input != nil {
 				if !(tt.input.Parameters.IsNull() || tt.input.Parameters.IsUnknown()) {
 					parameters = &parametersModel{}
+
 					diags := tt.input.Parameters.As(context.Background(), parameters, basetypes.ObjectAsOptions{})
 					if diags.HasError() {
 						t.Fatalf("Error converting parameters: %v", diags.Errors())
 					}
 				}
 			}
+
 			output, err := toUpdatePayload(tt.input, parameters)
 			if !tt.isValid && err == nil {
 				t.Fatalf("Should have failed")
 			}
+
 			if tt.isValid && err != nil {
 				t.Fatalf("Should not have failed: %v", err)
 			}
+
 			if tt.isValid {
 				diff := cmp.Diff(output, tt.expected)
 				if diff != "" {

@@ -25,7 +25,6 @@ import (
 	"github.com/stackitcloud/stackit-sdk-go/core/oapierror"
 	serviceaccount "github.com/stackitcloud/stackit-sdk-go/services/serviceaccount/v2api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -53,21 +52,18 @@ func NewServiceAccountResource() resource.Resource {
 
 // serviceAccountResource implements the resource interface for service accounts.
 type serviceAccountResource struct {
-	client *serviceaccount.APIClient
+	client serviceaccount.DefaultAPI
 }
 
 // Configure sets up the API client for the service account resource.
 func (r *serviceAccountResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	providerData, ok := conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	_, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := serviceaccountUtils.ConfigureClient(ctx, &providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
+	r.client = clients.ServiceAccountV2Client
+
 	tflog.Info(ctx, "Service Account client configured")
 }
 
@@ -135,6 +131,7 @@ func (r *serviceAccountResource) Schema(_ context.Context, _ resource.SchemaRequ
 func (r *serviceAccountResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve the planned values for the resource.
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -157,7 +154,7 @@ func (r *serviceAccountResource) Create(ctx context.Context, req resource.Create
 	}
 
 	// Create the new service account via the API client.
-	serviceAccountResp, err := r.client.DefaultAPI.CreateServiceAccount(ctx, projectId).CreateServiceAccountPayload(*payload).Execute()
+	serviceAccountResp, err := r.client.CreateServiceAccount(ctx, projectId).CreateServiceAccountPayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating service account", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -167,6 +164,7 @@ func (r *serviceAccountResource) Create(ctx context.Context, req resource.Create
 
 	// Set the service account name and map the response to the resource schema.
 	model.Name = types.StringValue(serviceAccountName)
+
 	err = mapFields(serviceAccountResp, &model)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating service account", fmt.Sprintf("Processing API response: %v", err))
@@ -182,6 +180,7 @@ func (r *serviceAccountResource) Create(ctx context.Context, req resource.Create
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Service account created")
 }
 
@@ -189,6 +188,7 @@ func (r *serviceAccountResource) Create(ctx context.Context, req resource.Create
 func (r *serviceAccountResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve the current state of the resource.
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -201,14 +201,16 @@ func (r *serviceAccountResource) Read(ctx context.Context, req resource.ReadRequ
 	projectId := model.ProjectId.ValueString()
 
 	// Fetch the list of service accounts from the API.
-	listSaResp, err := r.client.DefaultAPI.ListServiceAccounts(ctx, projectId).Execute()
+	listSaResp, err := r.client.ListServiceAccounts(ctx, projectId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading service account", fmt.Sprintf("Error calling API: %v", err))
+
 		return
 	}
 
@@ -231,6 +233,7 @@ func (r *serviceAccountResource) Read(ctx context.Context, req resource.ReadRequ
 		// Set the updated state.
 		diags = resp.State.Set(ctx, &model)
 		resp.Diagnostics.Append(diags...)
+
 		return
 	}
 
@@ -248,6 +251,7 @@ func (r *serviceAccountResource) Update(ctx context.Context, _ resource.UpdateRe
 func (r *serviceAccountResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve current state of the resource.
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -263,14 +267,16 @@ func (r *serviceAccountResource) Delete(ctx context.Context, req resource.Delete
 	ctx = tflog.SetField(ctx, "service_account_name", serviceAccountName)
 
 	// Call API to delete the existing service account.
-	err := r.client.DefaultAPI.DeleteServiceAccount(ctx, projectId, serviceAccountEmail).Execute()
+	err := r.client.DeleteServiceAccount(ctx, projectId, serviceAccountEmail).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting service account", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -291,6 +297,7 @@ func (r *serviceAccountResource) ImportState(ctx context.Context, req resource.I
 			"Error importing service account",
 			fmt.Sprintf("Expected import identifier with format: [project_id],[email]  Got: %q", req.ID),
 		)
+
 		return
 	}
 
@@ -325,6 +332,7 @@ func mapFields(resp *serviceaccount.ServiceAccount, model *Model) error {
 	if resp == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}

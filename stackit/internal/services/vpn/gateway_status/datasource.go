@@ -19,9 +19,7 @@ import (
 	vpn "github.com/stackitcloud/stackit-sdk-go/services/vpn/v1api"
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/vpn/utils"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	tfutils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -32,7 +30,7 @@ var (
 )
 
 type vpnGatewayStatusDataSource struct {
-	client       *vpn.APIClient
+	client       vpn.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -75,16 +73,14 @@ func NewVPNGatewayStatusDataSource() datasource.DataSource {
 }
 
 func (d *vpnGatewayStatusDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	var ok bool
-	d.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	d.client = utils.ConfigureClient(ctx, &d.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+	d.providerData = providerData
+	d.client = clients.VpnV1Client
+
 	tflog.Info(ctx, "VPN client configured")
 }
 
@@ -186,6 +182,7 @@ func (d *vpnGatewayStatusDataSource) Schema(_ context.Context, _ datasource.Sche
 
 func (d *vpnGatewayStatusDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -202,17 +199,21 @@ func (d *vpnGatewayStatusDataSource) Read(ctx context.Context, req datasource.Re
 	ctx = tflog.SetField(ctx, "region", region)
 	ctx = tflog.SetField(ctx, "gateway_id", gatewayId)
 
-	gatewayResponse, err := d.client.DefaultAPI.GetGatewayStatus(ctx, projectId, region, gatewayId).Execute()
+	gatewayResponse, err := d.client.GetGatewayStatus(ctx, projectId, region, gatewayId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
+
 		ok := errors.As(err, &oapiErr)
 		if ok && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading VPN gateway", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
+
 	ctx = core.LogResponse(ctx)
 
 	err = mapFields(ctx, gatewayResponse, &model, region)
@@ -226,6 +227,7 @@ func (d *vpnGatewayStatusDataSource) Read(ctx context.Context, req datasource.Re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPN gateway read", map[string]any{
 		"gateway_id": gatewayId,
 	})
@@ -235,6 +237,7 @@ func mapFields(ctx context.Context, gatewayStatus *vpn.GatewayStatusResponse, mo
 	if gatewayStatus == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -282,9 +285,11 @@ func mapConnections(ctx context.Context, vpnConnections []vpn.ConnectionStatusRe
 		if connectionItem.DisplayName != nil {
 			connection.DisplayName = types.StringValue(string(*connectionItem.DisplayName))
 		}
+
 		if connectionItem.Enabled != nil {
 			connection.Enabled = types.BoolValue(*connectionItem.Enabled)
 		}
+
 		if connectionItem.Id != nil {
 			connection.Id = types.StringValue(string(*connectionItem.Id))
 		}
@@ -314,9 +319,11 @@ func mapTunnels(ctx context.Context, vpnTunnels []vpn.VPNTunnels) (*basetypes.Li
 		if tunnelItem.InternalNextHopIP != nil {
 			tunnel.InternalNextHopIP = types.StringValue(string(*tunnelItem.InternalNextHopIP))
 		}
+
 		if tunnelItem.Name != nil {
 			tunnel.Name = types.StringValue(string(*tunnelItem.Name))
 		}
+
 		if tunnelItem.PublicIP != nil {
 			tunnel.PublicIP = types.StringValue(string(*tunnelItem.PublicIP))
 		}

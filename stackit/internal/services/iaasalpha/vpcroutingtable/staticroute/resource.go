@@ -25,7 +25,6 @@ import (
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/features"
-	iaasAlphaUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/iaasalpha/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -79,7 +78,7 @@ func NewStaticRouteResource() resource.Resource {
 }
 
 type staticRouteResource struct {
-	client       *iaas.APIClient
+	client       iaas.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -88,22 +87,19 @@ func (r *staticRouteResource) Metadata(_ context.Context, req resource.MetadataR
 }
 
 func (r *staticRouteResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
+
+	r.providerData = providerData
+	r.client = clients.IaaSv2AlphaClient
 
 	features.CheckExperimentEnabled(ctx, &r.providerData, features.VpcExperiment, "stackit_vpc_routing_table_static_route", core.Resource, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	apiClient := iaasAlphaUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
 	tflog.Info(ctx, "IaaS v2alpha client configured")
 }
 
@@ -225,10 +221,13 @@ func (r *staticRouteResource) Schema(ctx context.Context, _ resource.SchemaReque
 
 func (r *staticRouteResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) { // nolint:gocritic // signature required by TF
 	timeouts.Attributes(ctx, timeouts.Opts{Read: true})
+
 	var configModel Model
+
 	if req.Config.Raw.IsNull() {
 		return
 	}
+
 	resp.Diagnostics.Append(req.Config.Get(ctx, &configModel)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -253,6 +252,7 @@ func (r *staticRouteResource) ModifyPlan(ctx context.Context, req resource.Modif
 
 func (r *staticRouteResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -264,6 +264,7 @@ func (r *staticRouteResource) Create(ctx context.Context, req resource.CreateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, createTimeout)
 	defer cancel()
 
@@ -280,7 +281,7 @@ func (r *staticRouteResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	route, err := r.client.DefaultAPI.AddVPCStaticRoute(ctx, projectId, vpcId, region, routingTableId).AddVPCStaticRoutePayload(*payload).Execute()
+	route, err := r.client.AddVPCStaticRoute(ctx, projectId, vpcId, region, routingTableId).AddVPCStaticRoutePayload(*payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating static route", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -300,11 +301,13 @@ func (r *staticRouteResource) Create(ctx context.Context, req resource.CreateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPC routing table static route created")
 }
 
 func (r *staticRouteResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -316,6 +319,7 @@ func (r *staticRouteResource) Read(ctx context.Context, req resource.ReadRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 
@@ -339,13 +343,15 @@ func (r *staticRouteResource) Read(ctx context.Context, req resource.ReadRequest
 	ctx = tflog.SetField(ctx, "routing_table_id", routingTableId)
 	ctx = tflog.SetField(ctx, "route_id", routeId)
 
-	route, err := r.client.DefaultAPI.GetVPCStaticRoute(ctx, projectId, vpcId, region, routingTableId, routeId).Execute()
+	route, err := r.client.GetVPCStaticRoute(ctx, projectId, vpcId, region, routingTableId, routeId).Execute()
 	if err != nil {
 		if oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading vpc static route", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -363,11 +369,13 @@ func (r *staticRouteResource) Read(ctx context.Context, req resource.ReadRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPC static route read")
 }
 
 func (r *staticRouteResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -379,6 +387,7 @@ func (r *staticRouteResource) Update(ctx context.Context, req resource.UpdateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
 
@@ -397,6 +406,7 @@ func (r *staticRouteResource) Update(ctx context.Context, req resource.UpdateReq
 	ctx = tflog.SetField(ctx, "route_id", routeId)
 
 	var stateModel Model
+
 	diags = req.State.Get(ctx, &stateModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -409,7 +419,7 @@ func (r *staticRouteResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	route, err := r.client.DefaultAPI.UpdateVPCStaticRoute(ctx, projectId, vpcId, region, routingTableId, routeId).UpdateVPCStaticRoutePayload(payload).Execute()
+	route, err := r.client.UpdateVPCStaticRoute(ctx, projectId, vpcId, region, routingTableId, routeId).UpdateVPCStaticRoutePayload(payload).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating vpc static route", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -423,17 +433,20 @@ func (r *staticRouteResource) Update(ctx context.Context, req resource.UpdateReq
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating static route", fmt.Sprintf("Processing API payload: %v", err))
 		return
 	}
+
 	diags = resp.State.Set(ctx, model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "VPC static route updated")
 }
 
 // Delete deletes the resource and removes the Terraform state on success.
 func (r *staticRouteResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -445,6 +458,7 @@ func (r *staticRouteResource) Delete(ctx context.Context, req resource.DeleteReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, deleteTimeout)
 	defer cancel()
 
@@ -462,13 +476,15 @@ func (r *staticRouteResource) Delete(ctx context.Context, req resource.DeleteReq
 	ctx = tflog.SetField(ctx, "routing_table_id", routingTableId)
 	ctx = tflog.SetField(ctx, "route_id", routeId)
 
-	err := r.client.DefaultAPI.DeleteVPCStaticRoute(ctx, projectId, vpcId, region, routingTableId, routeId).Execute()
+	err := r.client.DeleteVPCStaticRoute(ctx, projectId, vpcId, region, routingTableId, routeId).Execute()
 	if err != nil {
 		if oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting vpc static route", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -486,6 +502,7 @@ func (r *staticRouteResource) ImportState(ctx context.Context, req resource.Impo
 			"Error importing vpc static route",
 			fmt.Sprintf("Expected import identifier with format: [project_id],[vpc_id],[region],[routing_table_id],[route_id]  Got: %q", req.ID),
 		)
+
 		return
 	}
 
@@ -504,6 +521,7 @@ func mapFields(ctx context.Context, route *iaas.Route, model *SharedModel, regio
 	if route == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -544,6 +562,7 @@ func mapFields(ctx context.Context, route *iaas.Route, model *SharedModel, regio
 	model.Region = types.StringValue(region)
 	model.RouteId = types.StringValue(routeId)
 	model.Labels = labels
+
 	return nil
 }
 
@@ -634,6 +653,7 @@ func toUpdatePayload(ctx context.Context, model *SharedModel, currentLabels type
 	}
 
 	result.Labels = labels
+
 	return result, nil
 }
 
@@ -644,6 +664,7 @@ func toRouteDestination(ctx context.Context, destinationTF types.Object) (iaas.A
 	}
 
 	model := Destination{}
+
 	diags := destinationTF.As(ctx, &model, basetypes.ObjectAsOptions{})
 	if diags.HasError() {
 		return result, core.DiagsToError(diags)
@@ -657,6 +678,7 @@ func toRouteDestination(ctx context.Context, destinationTF types.Object) (iaas.A
 	default:
 		return result, fmt.Errorf("unsupported destination type: %s", model.Type.ValueString())
 	}
+
 	return result, nil
 }
 
@@ -667,6 +689,7 @@ func toRouteNextHop(ctx context.Context, nextHopTF types.Object) (iaas.AddVPCSta
 	}
 
 	model := Nexthop{}
+
 	diags := nextHopTF.As(ctx, &model, basetypes.ObjectAsOptions{})
 	if diags.HasError() {
 		return result, core.DiagsToError(diags)
@@ -684,5 +707,6 @@ func toRouteNextHop(ctx context.Context, nextHopTF types.Object) (iaas.AddVPCSta
 	default:
 		return result, fmt.Errorf("unsupported nexthop type: %s", model.Type.ValueString())
 	}
+
 	return result, nil
 }

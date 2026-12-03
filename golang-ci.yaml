@@ -15,6 +15,7 @@ linters:
     - tfwriteid # custom local linter
     - tfmodifyplan # custom local linter
     - tfstateremove # custom local linter
+    - tfclientcollection # custom local linter
     - bodyclose
     - depguard
     - errorlint
@@ -27,6 +28,7 @@ linters:
     - revive
     - sqlclosecheck
     - wastedassign
+    - wsl_v5
   disable:
     - noctx # false positive: finds errors with http.NewRequest that dont make sense
     - unparam # false positives
@@ -50,6 +52,9 @@ linters:
       tfstateremove:
         type: module
         description: "A custom local linter, checking that response.State.RemoveResource(ctx) is called in every Read method"
+      tfclientcollection:
+        type: module
+        description: "A custom local linter"
     depguard:
       rules:
         main:
@@ -110,12 +115,28 @@ linters:
         # customizations
         - "-QF1001" # disable 'could apply De Morgan's law': readability of boolean expressions is subjective and should be decided on a case-by-case basis
         - "-QF1012" # disable 'use fmt.Fprintf instead' Fprintf returns bytes written and an error, which we'd have to handle/ignore to appease some other linter
+    wsl_v5:
+      allow-whole-block: true
+      branch-max-lines: 4
   exclusions:
     generated: lax
     paths:
       - third_party$
       - builtin$
       - examples$
+    rules:
+      - path: stackit/internal/core/
+        linters:
+          - tfclientcollection
+      - path: stackit/internal/services/iam/rolebindings/v1/generic/
+        linters:
+          - tfclientcollection
+      - path: stackit/internal/services/iam/rolebindings/v1/services/
+        linters:
+          - tfclientcollection
+      - linters:
+          - wsl_v5
+        source: 'if resp\.Diagnostics\.HasError\(\)'
 formatters:
   settings:
     goimports:

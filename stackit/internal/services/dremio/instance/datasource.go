@@ -10,14 +10,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
+	dremioSdk "github.com/stackitcloud/stackit-sdk-go/services/dremio/v1betaapi"
+
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/features"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
-
-	dremioSdk "github.com/stackitcloud/stackit-sdk-go/services/dremio/v1betaapi"
-
-	dremioUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/dremio/utils"
 )
 
 var (
@@ -64,7 +61,7 @@ type OAuthDatasourceModel struct {
 }
 
 type instanceDataSource struct {
-	client       *dremioSdk.APIClient
+	client       dremioSdk.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -81,7 +78,7 @@ func (d *instanceDataSource) Metadata(_ context.Context, req datasource.Metadata
 // provider-defined DataSource type. It is separately executed for each
 // ReadDataSource RPC.
 func (d *instanceDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	providerData, ok := conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
@@ -91,11 +88,8 @@ func (d *instanceDataSource) Configure(ctx context.Context, req datasource.Confi
 		return
 	}
 
-	apiClient := dremioUtils.ConfigureClient(ctx, &providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	d.client = apiClient
+	d.client = clients.DremioV1BetaClient
+
 	tflog.Info(ctx, "Dremio instance client configured for data source")
 }
 
@@ -103,6 +97,7 @@ func mapDatasourceFields(ctx context.Context, instanceResp *dremioSdk.DremioResp
 	if instanceResp == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -115,6 +110,7 @@ func mapDatasourceFields(ctx context.Context, instanceResp *dremioSdk.DremioResp
 	if model.Authentication == nil {
 		model.Authentication = new(AuthenticationDatasourceModel)
 	}
+
 	err = mapDatasourceAuthentication(instanceResp, model.Authentication)
 	if err != nil {
 		return fmt.Errorf("failed to map Authentication fields")
@@ -127,6 +123,7 @@ func mapDatasourceAuthentication(instanceResp *dremioSdk.DremioResponse, auth *A
 	if instanceResp == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if auth == nil {
 		return fmt.Errorf("auth input is nil")
 	}
@@ -150,6 +147,7 @@ func mapDatasourceAuthentication(instanceResp *dremioSdk.DremioResponse, auth *A
 		if auth.OAuth == nil {
 			auth.OAuth = new(OAuthDatasourceModel)
 		}
+
 		oauthResp := instanceResp.Authentication.Oauth
 		oauthModel := auth.OAuth
 
@@ -167,6 +165,7 @@ func mapDatasourceAuthentication(instanceResp *dremioSdk.DremioResponse, auth *A
 					Value: types.StringValue(p.Value),
 				})
 			}
+
 			oauthModel.Parameters = params
 		}
 	}
@@ -221,6 +220,11 @@ func (d *instanceDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 						Computed:    true,
 					},
 				},
+			},
+			"acl": schema.ListAttribute{
+				ElementType: types.StringType,
+				Computed:    true,
+				Description: descriptions["acl"],
 			},
 			"authentication": schema.SingleNestedAttribute{
 				Description: descriptions["authentication"],
@@ -326,7 +330,7 @@ func (d *instanceDataSource) Read(ctx context.Context, req datasource.ReadReques
 	ctx = tflog.SetField(ctx, "region", region)
 	ctx = tflog.SetField(ctx, "instance_id", instanceId)
 
-	instanceResp, err := d.client.DefaultAPI.GetDremioInstance(ctx, projectId, region, instanceId).Execute()
+	instanceResp, err := d.client.GetDremioInstance(ctx, projectId, region, instanceId).Execute()
 	if err != nil {
 		utils.LogError(
 			ctx,
@@ -339,6 +343,7 @@ func (d *instanceDataSource) Read(ctx context.Context, req datasource.ReadReques
 			},
 		)
 		resp.State.RemoveResource(ctx)
+
 		return
 	}
 
@@ -355,5 +360,6 @@ func (d *instanceDataSource) Read(ctx context.Context, req datasource.ReadReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Dremio instance read")
 }

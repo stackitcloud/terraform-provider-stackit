@@ -21,7 +21,6 @@ import (
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	certUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/albcertificates/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -57,7 +56,7 @@ func NewCertificatesResource() resource.Resource {
 
 // certificatesResource is the resource implementation.
 type certificatesResource struct {
-	client       *certSdk.APIClient
+	client       certSdk.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -74,6 +73,7 @@ func (r *certificatesResource) ModifyPlan(ctx context.Context, req resource.Modi
 	if req.Config.Raw.IsNull() {
 		return
 	}
+
 	resp.Diagnostics.Append(req.Config.Get(ctx, &configModel)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -99,16 +99,15 @@ func (r *certificatesResource) ModifyPlan(ctx context.Context, req resource.Modi
 // Configure adds the provider configured client to the resource.
 func (r *certificatesResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := certUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
+	r.providerData = providerData
+	r.client = clients.AlbCertificatesV2Client
+
 	tflog.Info(ctx, "Certificate client configured")
 }
 
@@ -228,12 +227,13 @@ func (r *certificatesResource) Create(ctx context.Context, req resource.CreateRe
 	}
 
 	// Create a new Certificate
-	createResp, err := r.client.DefaultAPI.CreateCertificate(ctx, projectId, region).CreateCertificatePayload(*payload).Execute()
+	createResp, err := r.client.CreateCertificate(ctx, projectId, region).CreateCertificatePayload(*payload).Execute()
 	if err != nil {
 		errStr := utils.PrettyApiErr(ctx, &resp.Diagnostics, err)
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating Certificate", fmt.Sprintf("Calling API for create: %v", errStr))
 		return
 	}
+
 	ctx = core.LogResponse(ctx)
 
 	ctx = utils.SetAndLogStateFields(ctx, &resp.Diagnostics, &resp.State, map[string]interface{}{
@@ -251,6 +251,7 @@ func (r *certificatesResource) Create(ctx context.Context, req resource.CreateRe
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating Certificate", fmt.Sprintf("Processing API payload: %v", err))
 		return
 	}
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, model)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -262,6 +263,7 @@ func (r *certificatesResource) Create(ctx context.Context, req resource.CreateRe
 // Read refreshes the Terraform state with the latest data.
 func (r *certificatesResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -278,7 +280,7 @@ func (r *certificatesResource) Read(ctx context.Context, req resource.ReadReques
 	ctx = tflog.SetField(ctx, "region", region)
 	ctx = tflog.SetField(ctx, "cert_id", certId)
 
-	readResp, err := r.client.DefaultAPI.GetCertificate(ctx, projectId, region, certId).Execute()
+	readResp, err := r.client.GetCertificate(ctx, projectId, region, certId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) {
@@ -287,8 +289,10 @@ func (r *certificatesResource) Read(ctx context.Context, req resource.ReadReques
 				return
 			}
 		}
+
 		errStr := utils.PrettyApiErr(ctx, &resp.Diagnostics, err)
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading Certificate", fmt.Sprintf("Calling API: %v", errStr))
+
 		return
 	}
 
@@ -307,6 +311,7 @@ func (r *certificatesResource) Read(ctx context.Context, req resource.ReadReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Certificate read")
 }
 
@@ -318,6 +323,7 @@ func (r *certificatesResource) Update(ctx context.Context, _ resource.UpdateRequ
 // Delete deletes the resource and removes the Terraform state on success.
 func (r *certificatesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -334,7 +340,7 @@ func (r *certificatesResource) Delete(ctx context.Context, req resource.DeleteRe
 	ctx = tflog.SetField(ctx, "region", region)
 
 	// Delete Certificate
-	_, err := r.client.DefaultAPI.DeleteCertificate(ctx, projectId, region, certId).Execute()
+	_, err := r.client.DeleteCertificate(ctx, projectId, region, certId).Execute()
 	if err != nil {
 		errStr := utils.PrettyApiErr(ctx, &resp.Diagnostics, err)
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error deleting Certificate", fmt.Sprintf("Calling API for delete: %v", errStr))
@@ -356,6 +362,7 @@ func (r *certificatesResource) ImportState(ctx context.Context, req resource.Imp
 			"Error importing Certificate",
 			fmt.Sprintf("Expected import identifier with format: [project_id],[region],[cert_id]  Got: %q", req.ID),
 		)
+
 		return
 	}
 
@@ -392,6 +399,7 @@ func mapDataFields(cert *certSdk.GetCertificateResponse, m *DataSourceModel, reg
 	if cert == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if m == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -404,6 +412,7 @@ func mapDataFields(cert *certSdk.GetCertificateResponse, m *DataSourceModel, reg
 	} else {
 		return fmt.Errorf("cert ID not present")
 	}
+
 	m.Region = types.StringValue(region)
 	m.CertID = types.StringValue(certID)
 	m.Id = utils.BuildInternalTerraformId(m.ProjectId.ValueString(), m.Region.ValueString(), certID)

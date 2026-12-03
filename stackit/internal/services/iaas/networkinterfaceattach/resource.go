@@ -9,9 +9,6 @@ import (
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
-	iaasUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/iaas/utils"
-
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -49,7 +46,7 @@ func NewNetworkInterfaceAttachResource() resource.Resource {
 
 // networkInterfaceAttachResource is the resource implementation.
 type networkInterfaceAttachResource struct {
-	client       *iaas.APIClient
+	client       iaas.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -66,6 +63,7 @@ func (r *networkInterfaceAttachResource) ModifyPlan(ctx context.Context, req res
 	if req.Config.Raw.IsNull() {
 		return
 	}
+
 	resp.Diagnostics.Append(req.Config.Get(ctx, &configModel)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -90,17 +88,14 @@ func (r *networkInterfaceAttachResource) ModifyPlan(ctx context.Context, req res
 
 // Configure adds the provider configured client to the resource.
 func (r *networkInterfaceAttachResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	apiClient := iaasUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
+	r.providerData = providerData
+	r.client = clients.IaaSv2Client
+
 	tflog.Info(ctx, "iaas client configured")
 }
 
@@ -168,6 +163,7 @@ func (r *networkInterfaceAttachResource) Schema(_ context.Context, _ resource.Sc
 func (r *networkInterfaceAttachResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from plan
 	var model Model
+
 	diags := req.Plan.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -186,7 +182,7 @@ func (r *networkInterfaceAttachResource) Create(ctx context.Context, req resourc
 	ctx = tflog.SetField(ctx, "network_interface_id", networkInterfaceId)
 
 	// Create new network interface attachment
-	err := r.client.DefaultAPI.AddNicToServer(ctx, projectId, region, serverId, networkInterfaceId).Execute()
+	err := r.client.AddNicToServer(ctx, projectId, region, serverId, networkInterfaceId).Execute()
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error attaching network interface to server", fmt.Sprintf("Calling API: %v", err))
 		return
@@ -203,12 +199,14 @@ func (r *networkInterfaceAttachResource) Create(ctx context.Context, req resourc
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "Network interface attachment created")
 }
 
 // Read refreshes the Terraform state with the latest data.
 func (r *networkInterfaceAttachResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -225,14 +223,16 @@ func (r *networkInterfaceAttachResource) Read(ctx context.Context, req resource.
 	ctx = tflog.SetField(ctx, "server_id", serverId)
 	ctx = tflog.SetField(ctx, "network_interface_id", networkInterfaceId)
 
-	nics, err := r.client.DefaultAPI.ListServerNICs(ctx, projectId, region, serverId).Execute()
+	nics, err := r.client.ListServerNICs(ctx, projectId, region, serverId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading network interface attachment", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -259,6 +259,7 @@ func (r *networkInterfaceAttachResource) Read(ctx context.Context, req resource.
 		}
 
 		tflog.Info(ctx, "Network interface attachment read")
+
 		return
 	}
 
@@ -275,6 +276,7 @@ func (r *networkInterfaceAttachResource) Update(_ context.Context, _ resource.Up
 func (r *networkInterfaceAttachResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	// Retrieve values from state
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -293,13 +295,15 @@ func (r *networkInterfaceAttachResource) Delete(ctx context.Context, req resourc
 	ctx = tflog.SetField(ctx, "network_interface_id", network_interfaceId)
 
 	// Remove network_interface from server
-	err := r.client.DefaultAPI.RemoveNicFromServer(ctx, projectId, region, serverId, network_interfaceId).Execute()
+	err := r.client.RemoveNicFromServer(ctx, projectId, region, serverId, network_interfaceId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
 		if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error removing network interface from server", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -318,6 +322,7 @@ func (r *networkInterfaceAttachResource) ImportState(ctx context.Context, req re
 			"Error importing network_interface attachment",
 			fmt.Sprintf("Expected import identifier with format: [project_id],[region],[server_id],[network_interface_id]  Got: %q", req.ID),
 		)
+
 		return
 	}
 

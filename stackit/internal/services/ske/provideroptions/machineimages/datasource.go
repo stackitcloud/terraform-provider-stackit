@@ -16,9 +16,7 @@ import (
 	sdkUtils "github.com/stackitcloud/stackit-sdk-go/core/utils"
 	ske "github.com/stackitcloud/stackit-sdk-go/services/ske/v2api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	skeUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/ske/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 )
 
@@ -52,7 +50,7 @@ func NewKubernetesMachineImageVersionDataSource() datasource.DataSource {
 }
 
 type machineImagesDataSource struct {
-	client       *ske.APIClient
+	client       ske.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -62,20 +60,13 @@ func (d *machineImagesDataSource) Metadata(_ context.Context, req datasource.Met
 }
 
 func (d *machineImagesDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	if req.ProviderData == nil {
-		return
-	}
-
-	var ok bool
-	d.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	d.client = skeUtils.ConfigureClient(ctx, &d.providerData, &resp.Diagnostics)
-	if d.client == nil {
-		return
-	}
+	d.providerData = providerData
+	d.client = clients.SkeV2Client
 
 	tflog.Info(ctx, "SKE machine image versions client configured")
 }
@@ -141,6 +132,7 @@ func (d *machineImagesDataSource) Schema(_ context.Context, _ datasource.SchemaR
 // Read refreshes the Terraform state with the latest data.
 func (d *machineImagesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -151,7 +143,7 @@ func (d *machineImagesDataSource) Read(ctx context.Context, req datasource.ReadR
 	ctx = core.InitProviderContext(ctx)
 	ctx = tflog.SetField(ctx, "region", region)
 
-	listProviderOptionsReq := d.client.DefaultAPI.ListProviderOptions(ctx, region)
+	listProviderOptionsReq := d.client.ListProviderOptions(ctx, region)
 
 	if !utils.IsUndefined(model.VersionState) {
 		listProviderOptionsReq = listProviderOptionsReq.VersionState(
@@ -172,6 +164,7 @@ func (d *machineImagesDataSource) Read(ctx context.Context, req datasource.ReadR
 			},
 		)
 		resp.State.RemoveResource(ctx)
+
 		return
 	}
 
@@ -195,6 +188,7 @@ func mapFields(ctx context.Context, optionsResp *ske.ProviderOptions, model *Mod
 	if optionsResp == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -213,6 +207,7 @@ func mapFields(ctx context.Context, optionsResp *ske.ProviderOptions, model *Mod
 							criList = append(criList, types.StringValue(string(*cri.Name)))
 						}
 					}
+
 					criVal, diags := types.ListValueFrom(ctx, types.StringType, criList)
 					if diags.HasError() {
 						return core.DiagsToError(diags)
@@ -233,6 +228,7 @@ func mapFields(ctx context.Context, optionsResp *ske.ProviderOptions, model *Mod
 					if diags.HasError() {
 						return core.DiagsToError(diags)
 					}
+
 					versionsList = append(versionsList, versionObj)
 				}
 			}
@@ -249,6 +245,7 @@ func mapFields(ctx context.Context, optionsResp *ske.ProviderOptions, model *Mod
 			if diags.HasError() {
 				return core.DiagsToError(diags)
 			}
+
 			miList = append(miList, imgObj)
 		}
 	}
@@ -257,6 +254,7 @@ func mapFields(ctx context.Context, optionsResp *ske.ProviderOptions, model *Mod
 	if diags.HasError() {
 		return core.DiagsToError(diags)
 	}
+
 	model.MachineImages = mis
 
 	return nil

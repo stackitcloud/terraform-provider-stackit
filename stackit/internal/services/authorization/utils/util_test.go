@@ -1,100 +1,14 @@
 package utils
 
 import (
-	"context"
-	"os"
 	"reflect"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/hashicorp/terraform-plugin-framework/diag"
-	sdkClients "github.com/stackitcloud/stackit-sdk-go/core/clients"
-	"github.com/stackitcloud/stackit-sdk-go/core/config"
 	authorization "github.com/stackitcloud/stackit-sdk-go/services/authorization/v2api"
-
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 )
-
-const (
-	testVersion        = "1.2.3"
-	testCustomEndpoint = "https://authorization-custom-endpoint.api.stackit.cloud"
-)
-
-func TestConfigureClient(t *testing.T) {
-	/* mock authentication by setting service account token env variable */
-	os.Clearenv()
-	err := os.Setenv(sdkClients.ServiceAccountToken, "mock-val")
-	if err != nil {
-		t.Errorf("error setting env variable: %v", err)
-	}
-
-	type args struct {
-		providerData *core.ProviderData
-	}
-	tests := []struct {
-		name     string
-		args     args
-		wantErr  bool
-		expected *authorization.APIClient
-	}{
-		{
-			name: "default endpoint",
-			args: args{
-				providerData: &core.ProviderData{
-					Version: testVersion,
-				},
-			},
-			expected: func() *authorization.APIClient {
-				apiClient, err := authorization.NewAPIClient(
-					utils.UserAgentConfigOption(testVersion),
-				)
-				if err != nil {
-					t.Errorf("error configuring client: %v", err)
-				}
-				return apiClient
-			}(),
-			wantErr: false,
-		},
-		{
-			name: "custom endpoint",
-			args: args{
-				providerData: &core.ProviderData{
-					Version:                     testVersion,
-					AuthorizationCustomEndpoint: testCustomEndpoint,
-				},
-			},
-			expected: func() *authorization.APIClient {
-				apiClient, err := authorization.NewAPIClient(
-					utils.UserAgentConfigOption(testVersion),
-					config.WithEndpoint(testCustomEndpoint),
-				)
-				if err != nil {
-					t.Errorf("error configuring client: %v", err)
-				}
-				return apiClient
-			}(),
-			wantErr: false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			diags := diag.Diagnostics{}
-
-			actual := ConfigureClient(ctx, tt.args.providerData, &diags)
-			if diags.HasError() != tt.wantErr {
-				t.Errorf("ConfigureClient() error = %v, want %v", diags.HasError(), tt.wantErr)
-			}
-
-			if !reflect.DeepEqual(actual, tt.expected) {
-				t.Errorf("ConfigureClient() = %v, want %v", actual, tt.expected)
-			}
-		})
-	}
-}
 
 func TestTypeConverter(t *testing.T) {
 	tests := []struct {
@@ -164,8 +78,11 @@ func TestLockAssignment(t *testing.T) {
 	// Ensures that two processes cannot hold the lock for the same ID simultaneously.
 	t.Run("same key serialization", func(t *testing.T) {
 		key := "uuid,reader,project"
-		var criticalSectionActive bool
-		var wg sync.WaitGroup
+
+		var (
+			criticalSectionActive bool
+			wg                    sync.WaitGroup
+		)
 
 		// Goroutine 1
 		wg.Go(func() {
@@ -176,6 +93,7 @@ func TestLockAssignment(t *testing.T) {
 			criticalSectionActive = true
 			// Sleep to simulate API work and give G2 a chance to interrupt if the lock is broken
 			time.Sleep(100 * time.Millisecond)
+
 			criticalSectionActive = false
 		})
 
@@ -202,6 +120,7 @@ func TestLockAssignment(t *testing.T) {
 		key2 := "uuid_b"
 
 		start := time.Now()
+
 		var wg sync.WaitGroup
 
 		wg.Add(2)
@@ -209,20 +128,25 @@ func TestLockAssignment(t *testing.T) {
 		// Worker for Key 1
 		go func() {
 			defer wg.Done()
+
 			unlock := LockAssignment(key1)
 			defer unlock()
+
 			time.Sleep(100 * time.Millisecond)
 		}()
 
 		// Worker for Key 2
 		go func() {
 			defer wg.Done()
+
 			unlock := LockAssignment(key2)
 			defer unlock()
+
 			time.Sleep(100 * time.Millisecond)
 		}()
 
 		wg.Wait()
+
 		duration := time.Since(start)
 
 		// If they ran sequentially, it would take >200ms.

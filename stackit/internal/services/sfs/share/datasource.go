@@ -14,10 +14,7 @@ import (
 	"github.com/stackitcloud/stackit-sdk-go/core/oapierror"
 	sfs "github.com/stackitcloud/stackit-sdk-go/services/sfs/v1api"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/features"
-	sfsUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/sfs/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -40,7 +37,7 @@ type dataSourceModel struct {
 	Labels                  types.Map    `tfsdk:"labels"`
 }
 type shareDataSource struct {
-	client       *sfs.APIClient
+	client       sfs.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -50,22 +47,14 @@ func NewShareDataSource() datasource.DataSource {
 
 // Configure implements datasource.DataSourceWithConfigure.
 func (r *shareDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	var ok bool
-	r.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
 
-	features.CheckBetaResourcesEnabled(ctx, &r.providerData, &resp.Diagnostics, "stackit_sfs_share", core.Datasource)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+	r.providerData = providerData
+	r.client = clients.SfsV1Client
 
-	apiClient := sfsUtils.ConfigureClient(ctx, &r.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.client = apiClient
 	tflog.Info(ctx, "SFS client configured")
 }
 
@@ -77,11 +66,13 @@ func (r *shareDataSource) Metadata(_ context.Context, req datasource.MetadataReq
 // Read implements datasource.DataSource.
 func (r *shareDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model dataSourceModel
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	projectId := model.ProjectId.ValueString()
 	resourcePoolId := model.ResourcePoolId.ValueString()
 	shareId := model.ShareId.ValueString()
@@ -93,7 +84,7 @@ func (r *shareDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 
 	ctx = core.InitProviderContext(ctx)
 
-	response, err := r.client.DefaultAPI.GetShare(ctx, projectId, region, resourcePoolId, shareId).Execute()
+	response, err := r.client.GetShare(ctx, projectId, region, resourcePoolId, shareId).Execute()
 	if err != nil {
 		var openapiError *oapierror.GenericOpenAPIError
 		if errors.As(err, &openapiError) {
@@ -102,7 +93,9 @@ func (r *shareDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 				return
 			}
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading share", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
 
@@ -120,6 +113,7 @@ func (r *shareDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "SFS share read")
 }
 
@@ -127,7 +121,7 @@ func (r *shareDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 func (r *shareDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	description := "SFS Share schema. Must have a `region` specified in the provider configuration."
 	resp.Schema = schema.Schema{
-		MarkdownDescription: features.AddBetaDescription(description, core.Datasource),
+		MarkdownDescription: description,
 		Description:         description,
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -197,6 +191,7 @@ func mapDataSourceFields(ctx context.Context, region string, share *sfs.Share, m
 	if share == nil {
 		return fmt.Errorf("share empty in response")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -204,6 +199,7 @@ func mapDataSourceFields(ctx context.Context, region string, share *sfs.Share, m
 	if share.Id == nil {
 		return fmt.Errorf("share id not present")
 	}
+
 	model.ShareId = types.StringPointerValue(share.Id)
 	model.Region = types.StringValue(region)
 
@@ -213,6 +209,7 @@ func mapDataSourceFields(ctx context.Context, region string, share *sfs.Share, m
 		model.ResourcePoolId.ValueString(),
 		utils.Coalesce(model.ShareId, types.StringPointerValue(share.Id)).ValueString(),
 	)
+
 	model.Name = types.StringPointerValue(share.Name)
 	if share.ExportPolicy.IsSet() {
 		if policy := share.ExportPolicy.Get(); policy != nil {
@@ -231,6 +228,7 @@ func mapDataSourceFields(ctx context.Context, region string, share *sfs.Share, m
 	if err != nil {
 		return err
 	}
+
 	model.Labels = labels
 
 	return nil
