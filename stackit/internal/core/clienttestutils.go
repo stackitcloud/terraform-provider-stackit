@@ -29,6 +29,7 @@ import (
 	rabbitmq "github.com/stackitcloud/stackit-sdk-go/services/rabbitmq/v2api"
 	redis "github.com/stackitcloud/stackit-sdk-go/services/redis/v2api"
 	resourcemanager "github.com/stackitcloud/stackit-sdk-go/services/resourcemanager/v0api"
+	runcommand "github.com/stackitcloud/stackit-sdk-go/services/runcommand/v2api"
 	scf "github.com/stackitcloud/stackit-sdk-go/services/scf/v1api"
 	secretsmanagerV1Alpha "github.com/stackitcloud/stackit-sdk-go/services/secretsmanager/v1alphaapi"
 	secretsmanager "github.com/stackitcloud/stackit-sdk-go/services/secretsmanager/v1api"
@@ -76,6 +77,7 @@ type MockClientFactory struct {
 	RabbitMqV2ClientMock            rabbitmq.DefaultAPI
 	RedisV2ClientMock               redis.DefaultAPI
 	ResourceManagerClientMock       resourcemanager.DefaultAPI
+	RunCommandV2ClientMock          runcommand.DefaultAPI
 	ScfV1ClientMock                 scf.DefaultAPI
 	SecretsManagerV1AlphaClientMock secretsmanagerV1Alpha.DefaultAPI
 	SecretsManagerV1ClientMock      secretsmanager.DefaultAPI
@@ -90,6 +92,14 @@ type MockClientFactory struct {
 	TelemetryRouterV1ClientMock     telemetryrouter.DefaultAPI
 	ValkeyV2ClientMock              valkey.DefaultAPI
 	VpnV1ClientMock                 vpn.DefaultAPI
+}
+
+func (m *MockClientFactory) newRunCommandV2Client() (runcommand.DefaultAPI, error) {
+	if m.RunCommandV2ClientMock != nil {
+		return m.RunCommandV2ClientMock, nil
+	}
+
+	return runcommand.DefaultAPIServiceMock{}, nil
 }
 
 func (m *MockClientFactory) newValkeyV2Client() (valkey.DefaultAPI, error) {

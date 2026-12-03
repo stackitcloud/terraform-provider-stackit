@@ -78,15 +78,18 @@ func testAccCheckRunCommandExecuted(s *terraform.State) error {
 		if len(parts) < 3 {
 			return fmt.Errorf("unexpected server ID format: %s", rs.Primary.ID)
 		}
+
 		projectId, region, serverId := parts[0], parts[1], parts[2]
 
 		cmdsResp, err := client.DefaultAPI.ListCommands(ctx, projectId, serverId, region).Execute()
 		if err != nil {
 			return fmt.Errorf("listing commands for server %s: %w", serverId, err)
 		}
+
 		if cmdsResp == nil || len(cmdsResp.GetItems()) == 0 {
 			return fmt.Errorf("expected at least one command for server %s, got none", serverId)
 		}
+
 		return nil
 	}
 
@@ -107,10 +110,12 @@ func testAccCheckNicDestroy(s *terraform.State) error {
 		if rs.Type != "stackit_network_interface" {
 			continue
 		}
+
 		parts := strings.Split(rs.Primary.ID, core.Separator)
 		if len(parts) < 4 {
 			return fmt.Errorf("unexpected network interface ID format: %s", rs.Primary.ID)
 		}
+
 		projectId, region, networkId, nicId := parts[0], parts[1], parts[2], parts[3]
 
 		_, err := client.DefaultAPI.GetNic(ctx, projectId, region, networkId, nicId).Execute()
@@ -136,10 +141,12 @@ func testAccCheckNetworkDestroy(s *terraform.State) error {
 		if rs.Type != "stackit_network" {
 			continue
 		}
+
 		parts := strings.Split(rs.Primary.ID, core.Separator)
 		if len(parts) < 3 {
 			return fmt.Errorf("unexpected network ID format: %s", rs.Primary.ID)
 		}
+
 		projectId, region, networkId := parts[0], parts[1], parts[2]
 
 		_, err := client.DefaultAPI.GetNetwork(ctx, projectId, region, networkId).Execute()
@@ -165,10 +172,12 @@ func testAccCheckServerDestroy(s *terraform.State) error {
 		if rs.Type != "stackit_server" {
 			continue
 		}
+
 		parts := strings.Split(rs.Primary.ID, core.Separator)
 		if len(parts) < 3 {
 			continue
 		}
+
 		projectId, region, serverId := parts[0], parts[1], parts[2]
 
 		_, err := client.DefaultAPI.GetServer(ctx, projectId, region, serverId).Execute()

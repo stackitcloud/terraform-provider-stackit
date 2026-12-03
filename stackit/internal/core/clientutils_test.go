@@ -37,6 +37,7 @@ import (
 	rabbitmq "github.com/stackitcloud/stackit-sdk-go/services/rabbitmq/v2api"
 	redis "github.com/stackitcloud/stackit-sdk-go/services/redis/v2api"
 	resourcemanager "github.com/stackitcloud/stackit-sdk-go/services/resourcemanager/v0api"
+	runcommand "github.com/stackitcloud/stackit-sdk-go/services/runcommand/v2api"
 	scf "github.com/stackitcloud/stackit-sdk-go/services/scf/v1api"
 	secretsmanagerV1Alpha "github.com/stackitcloud/stackit-sdk-go/services/secretsmanager/v1alphaapi"
 	secretsmanager "github.com/stackitcloud/stackit-sdk-go/services/secretsmanager/v1api"
@@ -575,6 +576,25 @@ func TestDefaultClientFactory_newScfV1Client(t *testing.T) {
 		},
 		customEndpointSetter: func(cfg *CustomEndpointConfig) {
 			cfg.ScfCustomEndpoint = testCustomEndpoint
+		},
+	}
+
+	test.run(t)
+}
+
+func TestDefaultClientFactory_newRunCommandV2Client(t *testing.T) {
+	test := testHelper[runcommand.DefaultAPI]{
+		factoryMethod: (*DefaultClientFactory).newRunCommandV2Client,
+		clientInitFunc: func(opts ...config.ConfigurationOption) runcommand.DefaultAPI {
+			client, err := runcommand.NewAPIClient(opts...)
+			if err != nil {
+				t.Fatalf("error creating client: %v", err)
+			}
+
+			return client.DefaultAPI
+		},
+		customEndpointSetter: func(cfg *CustomEndpointConfig) {
+			cfg.RunCommandCustomEndpoint = testCustomEndpoint
 		},
 	}
 

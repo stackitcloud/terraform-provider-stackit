@@ -66,6 +66,7 @@ func TestToCreatePayload(t *testing.T) {
 					"script":  "Write-Output 'hello'",
 					"timeout": "30",
 				})
+
 				return p
 			}(),
 			isValid: true,
@@ -100,13 +101,16 @@ func TestToCreatePayload(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.description, func(t *testing.T) {
 			ctx := context.TODO()
+
 			output, err := toCreatePayload(ctx, tt.input)
 			if !tt.isValid && err == nil {
 				t.Fatalf("Should have failed")
 			}
+
 			if tt.isValid && err != nil {
 				t.Fatalf("Should not have failed: %v", err)
 			}
+
 			if tt.isValid {
 				diff := cmp.Diff(output, tt.expected,
 					cmpopts.IgnoreUnexported(v2api.CreateCommandPayload{}),

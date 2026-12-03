@@ -642,6 +642,7 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 	setStringField(providerConfig.RabbitMQCustomEndpoint, func(v string) { customEndpointConfig.RabbitMQCustomEndpoint = v })
 	setStringField(providerConfig.RedisCustomEndpoint, func(v string) { customEndpointConfig.RedisCustomEndpoint = v })
 	setStringField(providerConfig.ResourceManagerCustomEndpoint, func(v string) { customEndpointConfig.ResourceManagerCustomEndpoint = v })
+	setStringField(providerConfig.RunCommandCustomEndpoint, func(v string) { customEndpointConfig.RunCommandCustomEndpoint = v })
 	setStringField(providerConfig.ScfCustomEndpoint, func(v string) { customEndpointConfig.ScfCustomEndpoint = v })
 	setStringField(providerConfig.SecretsManagerCustomEndpoint, func(v string) { customEndpointConfig.SecretsManagerCustomEndpoint = v })
 	setStringField(providerConfig.ServerBackupCustomEndpoint, func(v string) { customEndpointConfig.ServerBackupCustomEndpoint = v })
@@ -677,6 +678,7 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 
 		resp.DataSourceData = providerDataInternal
 		resp.ResourceData = providerDataInternal
+		resp.ActionData = providerDataInternal
 
 		mockRoundTripper, err := sdkauth.NoAuth()
 		if err != nil {
@@ -758,6 +760,7 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 
 	resp.DataSourceData = providerDataInternal
 	resp.ResourceData = providerDataInternal
+	resp.ActionData = providerDataInternal
 
 	// Copy service account, private key credentials and custom-token endpoint to support ephemeral access token generation
 	ephemeralProviderDataInternal, err := core.NewEphemeralProviderDataInternal(providerData, &clientFactory, roundTripper)
