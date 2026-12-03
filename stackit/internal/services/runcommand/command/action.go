@@ -15,9 +15,7 @@ import (
 	"github.com/stackitcloud/stackit-sdk-go/services/runcommand/v2api"
 	"github.com/stackitcloud/stackit-sdk-go/services/runcommand/v2api/wait"
 
-	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
-	runCommandUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/runcommand/utils"
 	providerUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -43,7 +41,7 @@ func NewRunCommandAction() action.Action {
 
 // runCommandAction is the action implementation.
 type runCommandAction struct {
-	client       *v2api.APIClient
+	client       v2api.DefaultAPI
 	providerData core.ProviderData
 }
 
@@ -54,15 +52,14 @@ func (a *runCommandAction) Metadata(_ context.Context, req action.MetadataReques
 
 // Configure adds the provider configured client to the action.
 func (a *runCommandAction) Configure(ctx context.Context, req action.ConfigureRequest, resp *action.ConfigureResponse) {
-	var ok bool
-	a.providerData, ok = conversion.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
+	providerData, clients, ok := core.ParseProviderData(ctx, req.ProviderData, &resp.Diagnostics)
 	if !ok {
 		return
 	}
-	a.client = runCommandUtils.ConfigureClient(ctx, &a.providerData, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+
+	a.providerData = providerData
+	a.client = clients.RunCommandV2Client
+
 	tflog.Info(ctx, "Run command client configured")
 }
 
@@ -145,7 +142,7 @@ func (a *runCommandAction) Invoke(ctx context.Context, req action.InvokeRequest,
 	// Retry on 404: the Run Command agent returns 404 until it is installed and ready on the server.
 	// There is no dedicated readiness endpoint, so we poll CreateCommand until it succeeds.
 	createResp, err := providerUtils.RetryRequest(ctx,
-		a.client.DefaultAPI.CreateCommand(ctx, projectId, serverId, region).CreateCommandPayload(*payload).Execute,
+		a.client.CreateCommand(ctx, projectId, serverId, region).CreateCommandPayload(*payload).Execute,
 		providerUtils.RetryConfig{
 			Attempts:         60,
 			Delay:            10 * time.Second,
@@ -156,6 +153,7 @@ func (a *runCommandAction) Invoke(ctx context.Context, req action.InvokeRequest,
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error invoking run command", fmt.Sprintf("Waiting for agent / calling API: %v", err))
 		return
 	}
+
 	if createResp == nil || createResp.Id == nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error invoking run command", "API returned empty response or missing command ID")
 		return
@@ -169,14 +167,16 @@ func (a *runCommandAction) Invoke(ctx context.Context, req action.InvokeRequest,
 		Message: fmt.Sprintf("Command %q submitted (ID: %s). Waiting for completion...", model.CommandTemplateName.ValueString(), commandIdStr),
 	})
 
-	details, err := wait.RunCommandWaitHandler(ctx, a.client.DefaultAPI, projectId, serverId, region, commandIdStr).WaitWithContext(ctx)
+	details, err := wait.RunCommandWaitHandler(ctx, a.client, projectId, serverId, region, commandIdStr).WaitWithContext(ctx)
 	if err != nil {
 		errDetail := fmt.Sprintf("Polling API: %v", err)
 		if details != nil {
 			errDetail = fmt.Sprintf("Command %s finished with status %q (exit code: %d).\nOutput:\n%s",
 				commandIdStr, details.GetStatus(), details.GetExitCode(), details.GetOutput())
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error waiting for run command", errDetail)
+
 		return
 	}
 
@@ -192,10 +192,12 @@ func toCreatePayload(ctx context.Context, model *runCommandModel) (*v2api.Create
 
 	if !model.Parameters.IsNull() && !model.Parameters.IsUnknown() {
 		params := map[string]string{}
+
 		diags := model.Parameters.ElementsAs(ctx, &params, false)
 		if diags.HasError() {
 			return nil, fmt.Errorf("converting parameters: %v", diags.Errors())
 		}
+
 		payload.SetParameters(params)
 	}
 
