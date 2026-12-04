@@ -71,7 +71,9 @@ func TestAccServiceEnablementMin(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutil.TestAccProtoV6ProviderFactories,
-		CheckDestroy:             testdestroy.AccTestCheckDestroy,
+		// TODO: once we improve the service enablement resources to disable the service enablements they enabled again, consider
+		// implementing some check destroy function for this resources. As of now they aren't present since they'd be useless.
+		CheckDestroy: testdestroy.AccTestCheckDestroy,
 		Steps: []resource.TestStep{
 			// Creation
 			{
@@ -150,7 +152,9 @@ func TestAccServiceEnablementMax(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutil.TestAccProtoV6ProviderFactories,
-		CheckDestroy:             testdestroy.AccTestCheckDestroy,
+		// TODO: once we improve the service enablement resources to disable the service enablements they enabled again, consider
+		// implementing some check destroy function for this resources. As of now they aren't present since they'd be useless.
+		CheckDestroy: testdestroy.AccTestCheckDestroy,
 		Steps: []resource.TestStep{
 			// Creation
 			{
