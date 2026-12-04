@@ -27,8 +27,9 @@ import (
 
 // Ensure the implementation satisfies the expected interfaces.
 var (
-	_ datasource.DataSource              = &serviceEnablementDatasource{}
-	_ datasource.DataSourceWithConfigure = &serviceEnablementDatasource{}
+	_ datasource.DataSource                   = &serviceEnablementDatasource{}
+	_ datasource.DataSourceWithConfigure      = &serviceEnablementDatasource{}
+	_ datasource.DataSourceWithValidateConfig = &serviceEnablementDatasource{}
 )
 
 type DatasourceModel struct {
@@ -43,6 +44,26 @@ func NewServiceEnablementDataSource() datasource.DataSource {
 type serviceEnablementDatasource struct {
 	providerData core.ProviderData
 	client       serviceenablement.DefaultAPI
+}
+
+func (d *serviceEnablementDatasource) ValidateConfig(ctx context.Context, req datasource.ValidateConfigRequest, resp *datasource.ValidateConfigResponse) {
+	var model DatasourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// If region is not configured it must be read from the provider configuration. This is not
+	// possible here, so we fall back to the check implemented in the read method of the datasource.
+	if model.Region.IsNull() || model.Region.IsUnknown() {
+		return
+	}
+
+	errorDiag := serviceenablementUtils.ValidateServiceIdAndRegionCombination(allowedServiceIdsByRegion, model.ServiceId.ValueString(), model.Region.ValueString())
+	if errorDiag != nil {
+		resp.Diagnostics.Append(errorDiag)
+		return
+	}
 }
 
 func (d *serviceEnablementDatasource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
@@ -87,10 +108,10 @@ func (d *serviceEnablementDatasource) Schema(_ context.Context, _ datasource.Sch
 			},
 			// IMPORTANT: see note in resource implementation at the definition of 'allowedServiceIdsByRegion' variable
 			"service_id": schema.StringAttribute{
-				Description: fmt.Sprintf("The identifier of the STACKIT service. %s", utils.FormatPossibleValues(allowedServiceIds()...)),
+				Description: fmt.Sprintf("The identifier of the STACKIT service. %s", utils.FormatPossibleValues(serviceenablementUtils.AllowedServiceIds(allowedServiceIdsByRegion)...)),
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.OneOf(allowedServiceIds()...),
+					stringvalidator.OneOf(serviceenablementUtils.AllowedServiceIds(allowedServiceIdsByRegion)...),
 				},
 			},
 			"region": schema.StringAttribute{

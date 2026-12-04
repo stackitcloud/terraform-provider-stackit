@@ -12,7 +12,7 @@ description: |-
 
 Service enablement resource schema.
 
- ~> Services enabled via this resource will **not** be disabled by Terraform during a `terraform destroy`. They will just be thrown out of the Terraform state and not disabled on API side.
+~> Services enabled via this resource will **not** be disabled by Terraform during a `terraform destroy`. They will just be thrown out of the Terraform state and not disabled on API side.
 
 ~> This resource is in beta and may be subject to breaking changes in the future. Use with caution. See our [guide](https://registry.terraform.io/providers/stackitcloud/stackit/latest/docs/guides/opting_into_beta_resources) for how to opt-in to use beta resources.
 

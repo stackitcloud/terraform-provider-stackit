@@ -31,3 +31,17 @@ func CheckServiceEnabled(resp *serviceenablement.ServiceStatus) (bool, error) {
 
 	return *resp.State == serviceenablement.SERVICESTATUSSTATE_ENABLED, nil
 }
+
+// AllowedServiceIds returns all services which are part of the allowedServiceIdsByRegion map
+func AllowedServiceIds(allowedServiceIdsByRegion map[string][]string) []string {
+	var serviceIds []string
+
+	for _, v := range allowedServiceIdsByRegion {
+		serviceIds = append(serviceIds, v...)
+	}
+
+	// remove duplicates
+	slices.Sort(serviceIds)
+
+	return slices.Compact(serviceIds)
+}

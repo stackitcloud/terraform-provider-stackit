@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -57,18 +56,6 @@ var allowedServiceIdsByRegion = map[string][]string{
 	},
 }
 
-// allowedServiceIds returns all services which are part of the allowedServiceIdsByRegion map
-func allowedServiceIds() []string {
-	var serviceIds []string
-
-	for _, v := range allowedServiceIdsByRegion {
-		serviceIds = append(serviceIds, v...)
-	}
-
-	// remove duplicates
-	return slices.Compact(serviceIds)
-}
-
 type ResourceModel struct {
 	Id        types.String `tfsdk:"id"` // needed by TF
 	ProjectId types.String `tfsdk:"project_id"`
@@ -115,7 +102,7 @@ func (r *serviceEnablementResource) Schema(_ context.Context, _ resource.SchemaR
 	description := "Service enablement resource schema."
 	resp.Schema = schema.Schema{
 		Description:         features.AddBetaDescription(description, core.Resource),
-		MarkdownDescription: features.AddBetaDescription(fmt.Sprintf("%s\n\n ~> %s", description, deletionWarning), core.Resource),
+		MarkdownDescription: features.AddBetaDescription(fmt.Sprintf("%s\n\n~> %s", description, deletionWarning), core.Resource),
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "Terraform's internal resource identifier. It is structured as \"`project_id`,`region`,`service_id`\".",
@@ -137,13 +124,13 @@ func (r *serviceEnablementResource) Schema(_ context.Context, _ resource.SchemaR
 			},
 			// IMPORTANT: see note above at definition of 'allowedServiceIdsByRegion' variable
 			"service_id": schema.StringAttribute{
-				Description: fmt.Sprintf("The identifier of the STACKIT service. %s", utils.FormatPossibleValues(allowedServiceIds()...)),
+				Description: fmt.Sprintf("The identifier of the STACKIT service. %s", utils.FormatPossibleValues(serviceenablementUtils.AllowedServiceIds(allowedServiceIdsByRegion)...)),
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.OneOf(allowedServiceIds()...),
+					stringvalidator.OneOf(serviceenablementUtils.AllowedServiceIds(allowedServiceIdsByRegion)...),
 				},
 			},
 			"region": schema.StringAttribute{

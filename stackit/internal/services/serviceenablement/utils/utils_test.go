@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	serviceenablement "github.com/stackitcloud/stackit-sdk-go/services/serviceenablement/v2api"
 )
@@ -156,6 +157,56 @@ func TestValidateServiceIdAndRegionCombination(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := ValidateServiceIdAndRegionCombination(tt.args.availableServicesByRegion, tt.args.serviceId, tt.args.region); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("ValidateServiceIdAndRegionCombination() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAllowedServiceIds(t *testing.T) {
+	tests := []struct {
+		name                      string
+		allowedServiceIdsByRegion map[string][]string
+		want                      []string
+	}{
+		{
+			name: "default",
+			allowedServiceIdsByRegion: map[string][]string{
+				"eu01": {
+					"cloud.stackit.ske",
+				},
+				"eu02": {
+					"cloud.stackit.ske",
+				},
+			},
+			want: []string{
+				"cloud.stackit.ske",
+			},
+		},
+		{
+			name: "with more services",
+			allowedServiceIdsByRegion: map[string][]string{
+				"eu01": {
+					"cloud.stackit.ske",
+					"cloud.stackit.model-serving",
+				},
+				"eu02": {
+					"cloud.stackit.edge-cloud",
+					"cloud.stackit.ske",
+				},
+			},
+			want: []string{
+				"cloud.stackit.edge-cloud",
+				"cloud.stackit.model-serving",
+				"cloud.stackit.ske",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := AllowedServiceIds(tt.allowedServiceIdsByRegion)
+
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("AllowedServiceIds()() mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
