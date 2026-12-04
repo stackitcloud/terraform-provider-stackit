@@ -2889,7 +2889,7 @@ func TestAccServerMax(t *testing.T) {
 						"stackit_network_interface.network_interface_init", "network_interface_id",
 					),
 					resource.TestCheckResourceAttr("stackit_server.server", "user_data", testutil.ConvertConfigVariable(testConfigServerVarsMax["user_data"])),
-					resource.TestCheckResourceAttr("stackit_server.server", "config_drive", "false"),
+					resource.TestCheckResourceAttr("stackit_server.server", "config_drive", testutil.ConvertConfigVariable(testConfigServerVarsMax["config_drive"])),
 					resource.TestCheckResourceAttrSet("stackit_server.server", "boot_volume.id"),
 					resource.TestCheckResourceAttr("stackit_server.server", "boot_volume.source_type", "volume"),
 					resource.TestCheckResourceAttrPair(
@@ -2949,7 +2949,7 @@ func TestAccServerMax(t *testing.T) {
 						"stackit_network_interface.network_interface_second", "network_interface_id",
 					),
 					resource.TestCheckResourceAttr("data.stackit_server.server", "user_data", testutil.ConvertConfigVariable(testConfigServerVarsMax["user_data"])),
-					resource.TestCheckResourceAttr("data.stackit_server.server", "config_drive", "false"),
+					resource.TestCheckResourceAttr("data.stackit_server.server", "config_drive", testutil.ConvertConfigVariable(testConfigServerVarsMax["config_drive"])),
 					resource.TestCheckResourceAttrSet("data.stackit_server.server", "boot_volume.id"),
 					resource.TestCheckNoResourceAttr("data.stackit_server.server", "boot_volume.source_type"),
 					resource.TestCheckNoResourceAttr("data.stackit_server.server", "boot_volume.source_id"),
@@ -3366,7 +3366,7 @@ func TestAccServerMax(t *testing.T) {
 						"stackit_network_interface.network_interface_init", "network_interface_id",
 					),
 					resource.TestCheckResourceAttr("stackit_server.server", "user_data", testutil.ConvertConfigVariable(testConfigServerVarsMaxUpdated["user_data"])),
-					resource.TestCheckResourceAttr("stackit_server.server", "config_drive", "true"),
+					resource.TestCheckResourceAttr("stackit_server.server", "config_drive", testutil.ConvertConfigVariable(testConfigServerVarsMaxUpdated["config_drive"])),
 					resource.TestCheckResourceAttrSet("stackit_server.server", "boot_volume.id"),
 					resource.TestCheckResourceAttr("stackit_server.server", "boot_volume.source_type", "volume"),
 					resource.TestCheckResourceAttrPair(
