@@ -14,46 +14,46 @@ require (
 	github.com/hashicorp/terraform-plugin-go v0.31.0
 	github.com/hashicorp/terraform-plugin-log v0.11.0
 	github.com/hashicorp/terraform-plugin-testing v1.16.0
-	github.com/stackitcloud/stackit-sdk-go/core v0.27.1
-	github.com/stackitcloud/stackit-sdk-go/services/alb v0.20.0
-	github.com/stackitcloud/stackit-sdk-go/services/albwaf v0.13.5
-	github.com/stackitcloud/stackit-sdk-go/services/automation v0.2.1
-	github.com/stackitcloud/stackit-sdk-go/services/cdn v1.22.0
-	github.com/stackitcloud/stackit-sdk-go/services/certificates v1.10.0
-	github.com/stackitcloud/stackit-sdk-go/services/dns v0.26.0
-	github.com/stackitcloud/stackit-sdk-go/services/dremio v0.8.0
-	github.com/stackitcloud/stackit-sdk-go/services/edge v0.14.0
-	github.com/stackitcloud/stackit-sdk-go/services/git v0.16.0
-	github.com/stackitcloud/stackit-sdk-go/services/iaas v1.15.1
-	github.com/stackitcloud/stackit-sdk-go/services/intake v0.12.0
-	github.com/stackitcloud/stackit-sdk-go/services/kms v1.14.0
-	github.com/stackitcloud/stackit-sdk-go/services/loadbalancer v1.17.0
-	github.com/stackitcloud/stackit-sdk-go/services/logme v1.6.0
-	github.com/stackitcloud/stackit-sdk-go/services/logs v0.12.0
-	github.com/stackitcloud/stackit-sdk-go/services/mariadb v1.4.0
-	github.com/stackitcloud/stackit-sdk-go/services/modelexperiments v0.3.2
-	github.com/stackitcloud/stackit-sdk-go/services/modelserving v0.14.0
-	github.com/stackitcloud/stackit-sdk-go/services/mongodbflex v1.13.0
-	github.com/stackitcloud/stackit-sdk-go/services/objectstorage v1.13.0
-	github.com/stackitcloud/stackit-sdk-go/services/observability v0.26.0
-	github.com/stackitcloud/stackit-sdk-go/services/opensearch v1.5.0
-	github.com/stackitcloud/stackit-sdk-go/services/postgresflex v1.16.0
-	github.com/stackitcloud/stackit-sdk-go/services/rabbitmq v1.5.0
-	github.com/stackitcloud/stackit-sdk-go/services/redis v1.6.0
-	github.com/stackitcloud/stackit-sdk-go/services/resourcemanager v0.28.0
-	github.com/stackitcloud/stackit-sdk-go/services/scf v0.11.0
-	github.com/stackitcloud/stackit-sdk-go/services/secretsmanager v0.20.0
-	github.com/stackitcloud/stackit-sdk-go/services/serverbackup v1.8.0
-	github.com/stackitcloud/stackit-sdk-go/services/serverupdate v1.6.0
-	github.com/stackitcloud/stackit-sdk-go/services/serviceaccount v0.22.0
-	github.com/stackitcloud/stackit-sdk-go/services/serviceenablement v1.8.0
-	github.com/stackitcloud/stackit-sdk-go/services/sfs v0.13.1
-	github.com/stackitcloud/stackit-sdk-go/services/ske v1.22.0
-	github.com/stackitcloud/stackit-sdk-go/services/sqlserverflex v1.20.0
-	github.com/stackitcloud/stackit-sdk-go/services/telemetrylink v0.7.0
-	github.com/stackitcloud/stackit-sdk-go/services/telemetryrouter v0.6.1
-	github.com/stackitcloud/stackit-sdk-go/services/valkey v0.4.0
-	github.com/stackitcloud/stackit-sdk-go/services/vpn v0.15.3
+	github.com/stackitcloud/stackit-sdk-go/core v0.27.2
+	github.com/stackitcloud/stackit-sdk-go/services/alb v0.20.1
+	github.com/stackitcloud/stackit-sdk-go/services/albwaf v0.13.6
+	github.com/stackitcloud/stackit-sdk-go/services/automation v0.3.0
+	github.com/stackitcloud/stackit-sdk-go/services/cdn v1.23.0
+	github.com/stackitcloud/stackit-sdk-go/services/certificates v1.10.1
+	github.com/stackitcloud/stackit-sdk-go/services/dns v0.26.1
+	github.com/stackitcloud/stackit-sdk-go/services/dremio v0.8.1
+	github.com/stackitcloud/stackit-sdk-go/services/edge v0.14.1
+	github.com/stackitcloud/stackit-sdk-go/services/git v0.16.1
+	github.com/stackitcloud/stackit-sdk-go/services/iaas v1.16.1
+	github.com/stackitcloud/stackit-sdk-go/services/intake v0.12.1
+	github.com/stackitcloud/stackit-sdk-go/services/kms v1.14.1
+	github.com/stackitcloud/stackit-sdk-go/services/loadbalancer v1.17.1
+	github.com/stackitcloud/stackit-sdk-go/services/logme v1.6.1
+	github.com/stackitcloud/stackit-sdk-go/services/logs v0.13.1
+	github.com/stackitcloud/stackit-sdk-go/services/mariadb v1.4.1
+	github.com/stackitcloud/stackit-sdk-go/services/modelexperiments v0.3.3
+	github.com/stackitcloud/stackit-sdk-go/services/modelserving v0.14.1
+	github.com/stackitcloud/stackit-sdk-go/services/mongodbflex v1.14.1
+	github.com/stackitcloud/stackit-sdk-go/services/objectstorage v1.14.0
+	github.com/stackitcloud/stackit-sdk-go/services/observability v0.26.1
+	github.com/stackitcloud/stackit-sdk-go/services/opensearch v1.5.1
+	github.com/stackitcloud/stackit-sdk-go/services/postgresflex v1.16.1
+	github.com/stackitcloud/stackit-sdk-go/services/rabbitmq v1.5.1
+	github.com/stackitcloud/stackit-sdk-go/services/redis v1.6.1
+	github.com/stackitcloud/stackit-sdk-go/services/resourcemanager v0.28.1
+	github.com/stackitcloud/stackit-sdk-go/services/scf v0.11.1
+	github.com/stackitcloud/stackit-sdk-go/services/secretsmanager v0.21.1
+	github.com/stackitcloud/stackit-sdk-go/services/serverbackup v1.9.0
+	github.com/stackitcloud/stackit-sdk-go/services/serverupdate v1.7.0
+	github.com/stackitcloud/stackit-sdk-go/services/serviceaccount v0.22.1
+	github.com/stackitcloud/stackit-sdk-go/services/serviceenablement v1.8.1
+	github.com/stackitcloud/stackit-sdk-go/services/sfs v0.13.2
+	github.com/stackitcloud/stackit-sdk-go/services/ske v1.23.1
+	github.com/stackitcloud/stackit-sdk-go/services/sqlserverflex v1.20.1
+	github.com/stackitcloud/stackit-sdk-go/services/telemetrylink v0.7.1
+	github.com/stackitcloud/stackit-sdk-go/services/telemetryrouter v0.7.1
+	github.com/stackitcloud/stackit-sdk-go/services/valkey v0.4.1
+	github.com/stackitcloud/stackit-sdk-go/services/vpn v0.16.1
 	github.com/teambition/rrule-go v1.8.2
 	go.uber.org/mock v0.6.0
 )
@@ -71,7 +71,7 @@ require (
 	github.com/apparentlymart/go-textseg/v15 v15.0.0 // indirect
 	github.com/cloudflare/circl v1.6.3 // indirect
 	github.com/fatih/color v1.19.0 // indirect
-	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
+	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/golang/protobuf v1.5.4 // indirect
 	github.com/hashicorp/errwrap v1.1.0 // indirect
 	github.com/hashicorp/go-checkpoint v0.5.0 // indirect
@@ -99,7 +99,7 @@ require (
 	github.com/mitchellh/mapstructure v1.5.0 // indirect
 	github.com/mitchellh/reflectwalk v1.0.2 // indirect
 	github.com/oklog/run v1.2.0 // indirect
-	github.com/stackitcloud/stackit-sdk-go/services/authorization v0.16.0
+	github.com/stackitcloud/stackit-sdk-go/services/authorization v0.16.1
 	github.com/vmihailenco/msgpack v4.0.4+incompatible // indirect
 	github.com/vmihailenco/msgpack/v5 v5.4.1 // indirect
 	github.com/vmihailenco/tagparser/v2 v2.0.0 // indirect
