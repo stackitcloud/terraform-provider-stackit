@@ -130,6 +130,9 @@ var schemaDescriptions = map[string]string{
 	"config_log_sink_credentials_token":               "The bearer token used to authenticate. Required for OTLP when `credentials.type` is `bearer`. Write-only argument `token_wo` should be preferred.",
 	"config_log_sink_credentials_token_wo":            "Write-only bearer token for OTLP log sink authentication. Never stored in state and never returned by the API. To rotate the token, update this value AND increment `token_wo_version`. Changing this field alone will NOT trigger an update.",
 	"config_log_sink_credentials_token_wo_version":    "User-managed rotation counter for `token_wo`. Must be incremented every time `token_wo` is changed. Note: the token is also automatically re-sent when `log_sink.type` or `credentials.type` changes, even without a version bump.",
+
+	"config_default_root_object":       "Configures the default root object served when a request targets the root path '/' of the distribution (e.g. index.html). Must not contain a URL scheme.",
+	"config_custom_404_error_response": "Configures a custom origin path to serve when the origin returns a 404 Not Found status (e.g. index.html or 404.html). Must not contain a URL scheme.",
 }
 
 type Model struct {
@@ -163,20 +166,22 @@ type redirectConfig struct {
 }
 
 type distributionConfig struct {
-	Backend              backend         `tfsdk:"backend"`                // The backend associated with the distribution
-	Redirects            *redirectConfig `tfsdk:"redirects"`              // A wrapper for a list of redirect rules that allows for redirect settings on a distribution
-	Regions              *[]string       `tfsdk:"regions"`                // The regions in which data will be cached
-	BlockedCountries     *[]string       `tfsdk:"blocked_countries"`      // The countries for which content will be blocked
-	BlockedIps           types.List      `tfsdk:"blocked_ips"`            // Restricts access to your content by specifying a list of blocked IPv4 addresses.
-	DefaultCacheDuration types.String    `tfsdk:"default_cache_duration"` // Sets the default cache duration for the distribution.
-	MonthlyLimitBytes    types.Int64     `tfsdk:"monthly_limit_bytes"`    // Sets the monthly limit of bandwidth in bytes.
-	Optimizer            types.Object    `tfsdk:"optimizer"`              // The optimizer configuration
-	Waf                  types.Object    `tfsdk:"waf"`                    // The WAF configuration
-	Tls                  types.Object    `tfsdk:"tls"`                    // The TLS configuration
-	CacheConfig          types.Object    `tfsdk:"cache_config"`           // The cache configuration
-	StripResponseCookies types.Bool      `tfsdk:"strip_response_cookies"` // Enable this to prevent origin-level cookies from being forwarded to the end user
-	ForwardHostHeader    types.Bool      `tfsdk:"forward_host_header"`    // Enable this allows the 'Host' header to be passed through to the origin.
-	LogSink              types.Object    `tfsdk:"log_sink"`               // The LogSink configuration
+	Backend                backend         `tfsdk:"backend"`                   // The backend associated with the distribution
+	Redirects              *redirectConfig `tfsdk:"redirects"`                 // A wrapper for a list of redirect rules that allows for redirect settings on a distribution
+	Regions                *[]string       `tfsdk:"regions"`                   // The regions in which data will be cached
+	BlockedCountries       *[]string       `tfsdk:"blocked_countries"`         // The countries for which content will be blocked
+	BlockedIps             types.List      `tfsdk:"blocked_ips"`               // Restricts access to your content by specifying a list of blocked IPv4 addresses.
+	DefaultCacheDuration   types.String    `tfsdk:"default_cache_duration"`    // Sets the default cache duration for the distribution.
+	MonthlyLimitBytes      types.Int64     `tfsdk:"monthly_limit_bytes"`       // Sets the monthly limit of bandwidth in bytes.
+	Optimizer              types.Object    `tfsdk:"optimizer"`                 // The optimizer configuration
+	Waf                    types.Object    `tfsdk:"waf"`                       // The WAF configuration
+	Tls                    types.Object    `tfsdk:"tls"`                       // The TLS configuration
+	CacheConfig            types.Object    `tfsdk:"cache_config"`              // The cache configuration
+	StripResponseCookies   types.Bool      `tfsdk:"strip_response_cookies"`    // Enable this to prevent origin-level cookies from being forwarded to the end user
+	ForwardHostHeader      types.Bool      `tfsdk:"forward_host_header"`       // Enable this allows the 'Host' header to be passed through to the origin.
+	LogSink                types.Object    `tfsdk:"log_sink"`                  // The LogSink configuration
+	DefaultRootObject      types.String    `tfsdk:"default_root_object"`       // Configures the default root object served when a request targets the root path '/' of the distribution
+	Custom404ErrorResponse types.String    `tfsdk:"custom_404_error_response"` // Configures a custom origin path to serve when the origin returns a 404 Not Found status
 }
 
 type cacheConfigModel struct {
@@ -269,8 +274,10 @@ var configTypes = map[string]attr.Type{
 	"log_sink": types.ObjectType{
 		AttrTypes: logSinkTypes,
 	},
-	"strip_response_cookies": types.BoolType,
-	"forward_host_header":    types.BoolType,
+	"strip_response_cookies":    types.BoolType,
+	"forward_host_header":       types.BoolType,
+	"default_root_object":       types.StringType,
+	"custom_404_error_response": types.StringType,
 }
 
 var cacheConfigTypes = map[string]attr.Type{
@@ -946,6 +953,20 @@ func (r *distributionResource) Schema(_ context.Context, _ resource.SchemaReques
 						Optional:    true,
 						Computed:    true,
 						Description: schemaDescriptions["config_monthly_limit_bytes"],
+					},
+					"default_root_object": schema.StringAttribute{
+						Optional:    true,
+						Description: schemaDescriptions["config_default_root_object"],
+						Validators: []validator.String{
+							originPathValidator{},
+						},
+					},
+					"custom_404_error_response": schema.StringAttribute{
+						Optional:    true,
+						Description: schemaDescriptions["config_custom_404_error_response"],
+						Validators: []validator.String{
+							originPathValidator{},
+						},
 					},
 				},
 			},
@@ -1769,6 +1790,8 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 
 	defaultCacheDuration := types.StringPointerValue(distribution.Config.DefaultCacheDuration.Get())
 	monthlyLimitBytes := types.Int64PointerValue(distribution.Config.MonthlyLimitBytes.Get())
+	defaultRootObject := types.StringPointerValue(distribution.Config.DefaultRootObject.Get())
+	custom404ErrorResponse := types.StringPointerValue(distribution.Config.Custom404ErrorResponse.Get())
 
 	// LogSink: the API never returns raw credentials. Preserve any secrets
 	// (username/password/token) from the existing state while refreshing the
@@ -1779,20 +1802,22 @@ func mapFields(ctx context.Context, distribution *cdnSdk.Distribution, model *Mo
 	}
 
 	cfg, diags := types.ObjectValue(configTypes, map[string]attr.Value{
-		"backend":                backend,
-		"regions":                modelRegions,
-		"blocked_countries":      modelBlockedCountries,
-		"blocked_ips":            modelBlockedIps,
-		"default_cache_duration": defaultCacheDuration,
-		"monthly_limit_bytes":    monthlyLimitBytes,
-		"optimizer":              optimizerVal,
-		"redirects":              redirectsVal,
-		"waf":                    wafVal,
-		"tls":                    tlsVal,
-		"cache_config":           cacheConfigVal,
-		"log_sink":               logSinkVal,
-		"strip_response_cookies": types.BoolValue(distribution.Config.StripResponseCookies),
-		"forward_host_header":    types.BoolValue(distribution.Config.ForwardHostHeader),
+		"backend":                   backend,
+		"regions":                   modelRegions,
+		"blocked_countries":         modelBlockedCountries,
+		"blocked_ips":               modelBlockedIps,
+		"default_cache_duration":    defaultCacheDuration,
+		"monthly_limit_bytes":       monthlyLimitBytes,
+		"optimizer":                 optimizerVal,
+		"redirects":                 redirectsVal,
+		"waf":                       wafVal,
+		"tls":                       tlsVal,
+		"cache_config":              cacheConfigVal,
+		"log_sink":                  logSinkVal,
+		"strip_response_cookies":    types.BoolValue(distribution.Config.StripResponseCookies),
+		"forward_host_header":       types.BoolValue(distribution.Config.ForwardHostHeader),
+		"default_root_object":       defaultRootObject,
+		"custom_404_error_response": custom404ErrorResponse,
 	})
 	if diags.HasError() {
 		return core.DiagsToError(diags)
@@ -1983,6 +2008,14 @@ func toCreatePayload(ctx context.Context, model, configModel *Model) (*cdnSdk.Cr
 		payload.MonthlyLimitBytes = conversion.Int64ValueToPointer(rawConfig.MonthlyLimitBytes)
 	}
 
+	if !utils.IsUndefined(rawConfig.DefaultRootObject) {
+		payload.DefaultRootObject = conversion.StringValueToPointer(rawConfig.DefaultRootObject)
+	}
+
+	if !utils.IsUndefined(rawConfig.Custom404ErrorResponse) {
+		payload.Custom404ErrorResponse = conversion.StringValueToPointer(rawConfig.Custom404ErrorResponse)
+	}
+
 	if !utils.IsUndefined(rawConfig.LogSink) {
 		logSinkPayload, err := toCreateLogSinkPayload(ctx, rawConfig.LogSink, userConfig.LogSink)
 		if err != nil {
@@ -2146,6 +2179,22 @@ func toPatchPayload(ctx context.Context, model *Model, extraModels ...*Model) (*
 
 	if !utils.IsUndefined(configModel.MonthlyLimitBytes) {
 		configPatch.MonthlyLimitBytes = *cdnSdk.NewNullableInt64(conversion.Int64ValueToPointer(configModel.MonthlyLimitBytes))
+	}
+
+	// DefaultRootObject: set the value when provided, or explicitly set it to
+	// null so the API removes any existing default_root_object configuration.
+	if utils.IsUndefined(configModel.DefaultRootObject) {
+		configPatch.SetDefaultRootObjectNil()
+	} else {
+		configPatch.SetDefaultRootObject(configModel.DefaultRootObject.ValueString())
+	}
+
+	// Custom404ErrorResponse: set the value when provided, or explicitly set it
+	// to null so the API removes any existing custom_404_error_response configuration.
+	if utils.IsUndefined(configModel.Custom404ErrorResponse) {
+		configPatch.SetCustom404ErrorResponseNil()
+	} else {
+		configPatch.SetCustom404ErrorResponse(configModel.Custom404ErrorResponse.ValueString())
 	}
 
 	configPatch.Waf = &cdnSdk.WafConfigPatch{
@@ -2895,6 +2944,14 @@ func convertConfig(ctx context.Context, model *Model) (*cdnSdk.Config, error) {
 		cdnConfig.MonthlyLimitBytes = *cdnSdk.NewNullableInt64(conversion.Int64ValueToPointer(configModel.MonthlyLimitBytes))
 	}
 
+	if !utils.IsUndefined(configModel.DefaultRootObject) {
+		cdnConfig.DefaultRootObject = *cdnSdk.NewNullableString(conversion.StringValueToPointer(configModel.DefaultRootObject))
+	}
+
+	if !utils.IsUndefined(configModel.Custom404ErrorResponse) {
+		cdnConfig.Custom404ErrorResponse = *cdnSdk.NewNullableString(conversion.StringValueToPointer(configModel.Custom404ErrorResponse))
+	}
+
 	if !utils.IsUndefined(configModel.Waf) {
 		var wafModel wafConfig
 
@@ -3108,4 +3165,53 @@ func validateCountryCode(country string) (string, error) {
 	}
 
 	return upperCountry, nil
+}
+
+// originPathValidator validates origin path attributes such as
+// default_root_object and custom_404_error_response, matching the CDN API
+// validation rules (must not be empty/whitespace-only, must not be '/' only,
+// and must not contain a URL scheme).
+type originPathValidator struct{}
+
+func (v originPathValidator) Description(_ context.Context) string {
+	return "value must be a non-empty origin path, must not be '/' only, and must not contain a URL scheme"
+}
+
+func (v originPathValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v originPathValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) { // nolint:gocritic // function signature required by Terraform
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	val := req.ConfigValue.ValueString()
+	trimmed := strings.TrimSpace(val)
+
+	if trimmed == "" {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid origin path",
+			fmt.Sprintf("%s must not be empty or whitespace only.", req.Path.String()),
+		)
+
+		return
+	}
+
+	if strings.TrimLeft(trimmed, "/") == "" {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid origin path",
+			fmt.Sprintf("%s must not be '/' only.", req.Path.String()),
+		)
+	}
+
+	if strings.Contains(val, "://") {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid origin path",
+			fmt.Sprintf("%s must not contain a URL scheme.", req.Path.String()),
+		)
+	}
 }
