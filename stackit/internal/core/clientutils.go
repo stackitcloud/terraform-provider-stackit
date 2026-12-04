@@ -40,6 +40,7 @@ import (
 	rabbitmq "github.com/stackitcloud/stackit-sdk-go/services/rabbitmq/v2api"
 	redis "github.com/stackitcloud/stackit-sdk-go/services/redis/v2api"
 	resourcemanager "github.com/stackitcloud/stackit-sdk-go/services/resourcemanager/v0api"
+	runcommand "github.com/stackitcloud/stackit-sdk-go/services/runcommand/v2api"
 	scf "github.com/stackitcloud/stackit-sdk-go/services/scf/v1api"
 	secretsmanagerV1Alpha "github.com/stackitcloud/stackit-sdk-go/services/secretsmanager/v1alphaapi"
 	secretsmanager "github.com/stackitcloud/stackit-sdk-go/services/secretsmanager/v1api"
@@ -88,6 +89,7 @@ type ClientFactory interface {
 	newRabbitMqV2Client() (rabbitmq.DefaultAPI, error)
 	newRedisV2Client() (redis.DefaultAPI, error)
 	newResourceManagerClient() (resourcemanager.DefaultAPI, error)
+	newRunCommandV2Client() (runcommand.DefaultAPI, error)
 	newScfV1Client() (scf.DefaultAPI, error)
 	newSecretsManagerV1AlphaClient() (secretsmanagerV1Alpha.DefaultAPI, error)
 	newSecretsManagerV1Client() (secretsmanager.DefaultAPI, error)
@@ -110,6 +112,7 @@ func initClientCollection(clientFactory ClientFactory) (*ClientCollection, error
 	cc := &ClientCollection{}
 
 	// initialize clients in parallel
+	g.Go(func() (err error) { cc.RunCommandV2Client, err = clientFactory.newRunCommandV2Client(); return err })
 	g.Go(func() (err error) { cc.IaaSv2Client, err = clientFactory.newIaaSV2Client(); return err })
 	g.Go(func() (err error) { cc.AutomationV1Client, err = clientFactory.newAutomationV1Client(); return err })
 	g.Go(func() (err error) { cc.EdgeV1Client, err = clientFactory.newEdgeV1Client(); return err })
@@ -238,6 +241,17 @@ func (f *DefaultClientFactory) defaultConfigOptions(customEndpoint string, addit
 	}
 
 	return apiClientConfigOptions
+}
+
+func (f *DefaultClientFactory) newRunCommandV2Client() (runcommand.DefaultAPI, error) {
+	apiClientConfigOptions := f.defaultConfigOptions(f.CustomEndpoints.RunCommandCustomEndpoint)
+
+	apiClient, err := runcommand.NewAPIClient(apiClientConfigOptions...)
+	if err != nil {
+		return nil, fmt.Errorf("configuring RunCommandV2 client: %w. This is an error related to the provider configuration, not to the action configuration", err)
+	}
+
+	return apiClient.DefaultAPI, nil
 }
 
 func (f *DefaultClientFactory) newAutomationV1Client() (automation.DefaultAPI, error) {
