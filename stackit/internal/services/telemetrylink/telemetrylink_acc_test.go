@@ -30,6 +30,12 @@ var (
 	resourceMax string
 )
 
+const (
+	labelValueMax     = "tf-acc-label"
+	labelValueUpdated = "tf-acc-label-updated"
+	labelValueMax2    = "tf-acc-label-2"
+)
+
 var testConfigVarsMin = config.Variables{
 	"project_id":    config.StringVariable(testutil.ProjectId),
 	"resource_type": config.StringVariable("project"),
@@ -54,6 +60,10 @@ var testConfigVarsMax = config.Variables{
 	"description":             config.StringVariable("tf-acc-test-link-description"),
 	"access_token_wo_version": config.IntegerVariable(1),
 	"enabled":                 config.BoolVariable(false),
+	"labels": config.MapVariable(map[string]config.Variable{
+		"acc-test":   config.StringVariable(labelValueMax),
+		"acc-test-2": config.StringVariable(labelValueMax2),
+	}),
 }
 
 func testConfigVarsMaxUpdated() config.Variables {
@@ -62,7 +72,9 @@ func testConfigVarsMaxUpdated() config.Variables {
 	newVars["display_name"] = config.StringVariable("tf-acc-test-link-updated")
 	newVars["description"] = config.StringVariable("Terraform Acceptance Test TelemetryLink Updated")
 	newVars["enabled"] = config.BoolVariable(true)
+	newVars["labels"] = config.MapVariable(map[string]config.Variable{"acc-test": config.StringVariable(labelValueUpdated)})
 	newVars["access_token_wo_version"] = config.IntegerVariable(1)
+
 	return newVars
 }
 
@@ -73,6 +85,15 @@ func testConfigVarsMaxRotated() config.Variables {
 	newVars := make(config.Variables, len(testConfigVarsMin))
 	maps.Copy(newVars, testConfigVarsMaxUpdated())
 	newVars["access_token_wo_version"] = config.IntegerVariable(2)
+	return newVars
+}
+
+// testConfigVarsMaxLabelsRemoved sets an empty labels map so that the previously set label gets removed.
+func testConfigVarsMaxLabelsRemoved() config.Variables {
+	newVars := make(config.Variables, len(testConfigVarsMax))
+	maps.Copy(newVars, testConfigVarsMaxRotated())
+	newVars["labels"] = config.MapVariable(map[string]config.Variable{})
+
 	return newVars
 }
 
@@ -145,10 +166,12 @@ func TestAccTelemetryLinkMin(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("not found: %s", "stackit_telemetrylink.link")
 					}
+
 					resourceType, ok := rs.Primary.Attributes["resource_type"]
 					if !ok {
 						return "", fmt.Errorf("resource_type not set")
 					}
+
 					return fmt.Sprintf("%s,%s,%s", resourceType, testutil.ProjectId, testutil.Region), nil
 				},
 				ImportState:             true,
@@ -192,6 +215,9 @@ func TestAccTelemetryLinkMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "display_name", testutil.ConvertConfigVariable(testConfigVarsMax["display_name"])),
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "description", testutil.ConvertConfigVariable(testConfigVarsMax["description"])),
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "enabled", testutil.ConvertConfigVariable(testConfigVarsMax["enabled"])),
+					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "labels.%", "2"),
+					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "labels.acc-test", labelValueMax),
+					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "labels.acc-test-2", labelValueMax2),
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "access_token_wo_version", testutil.ConvertConfigVariable(testConfigVarsMax["access_token_wo_version"])),
 					// access_token_wo is write-only and must never be persisted to state
 					resource.TestCheckNoResourceAttr("stackit_telemetrylink.link", "access_token_wo"),
@@ -234,6 +260,15 @@ func TestAccTelemetryLinkMax(t *testing.T) {
 						"stackit_telemetrylink.link", "enabled",
 						"data.stackit_telemetrylink.link", "enabled",
 					),
+					resource.TestCheckResourceAttr("data.stackit_telemetrylink.link", "labels.%", "2"),
+					resource.TestCheckResourceAttrPair(
+						"stackit_telemetrylink.link", "labels.acc-test",
+						"data.stackit_telemetrylink.link", "labels.acc-test",
+					),
+					resource.TestCheckResourceAttrPair(
+						"stackit_telemetrylink.link", "labels.acc-test-2",
+						"data.stackit_telemetrylink.link", "labels.acc-test-2",
+					),
 					resource.TestCheckResourceAttrPair(
 						"stackit_telemetrylink.link", "create_time",
 						"data.stackit_telemetrylink.link", "create_time",
@@ -257,10 +292,12 @@ func TestAccTelemetryLinkMax(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("not found: %s", "stackit_telemetrylink.link")
 					}
+
 					resourceType, ok := rs.Primary.Attributes["resource_type"]
 					if !ok {
 						return "", fmt.Errorf("resource_type not set")
 					}
+
 					return fmt.Sprintf("%s,%s,%s", resourceType, testutil.ProjectId, testutil.Region), nil
 				},
 				ImportState:             true,
@@ -279,6 +316,9 @@ func TestAccTelemetryLinkMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "display_name", testutil.ConvertConfigVariable(testConfigVarsMaxUpdated()["display_name"])),
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "description", testutil.ConvertConfigVariable(testConfigVarsMaxUpdated()["description"])),
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "enabled", testutil.ConvertConfigVariable(testConfigVarsMaxUpdated()["enabled"])),
+					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "labels.%", "1"),
+					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "labels.acc-test", labelValueUpdated),
+					resource.TestCheckNoResourceAttr("stackit_telemetrylink.link", "labels.acc-test-2"),
 					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "access_token_wo_version", testutil.ConvertConfigVariable(testConfigVarsMaxUpdated()["access_token_wo_version"])),
 					// access_token_wo is write-only and must never be persisted to state
 					resource.TestCheckNoResourceAttr("stackit_telemetrylink.link", "access_token_wo"),
@@ -305,6 +345,16 @@ func TestAccTelemetryLinkMax(t *testing.T) {
 					resource.TestCheckResourceAttrSet("stackit_telemetrylink.link", "status"),
 				),
 			},
+			// Remove labels - an empty labels map must delete the existing
+			// labels via null values in the partial update payload.
+			{
+				ConfigVariables: testConfigVarsMaxLabelsRemoved(),
+				Config:          testutil.NewConfigBuilder().EnableBetaResources(true).BuildProviderConfig() + resourceMax,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "labels.%", "0"),
+					resource.TestCheckResourceAttr("stackit_telemetrylink.link", "display_name", testutil.ConvertConfigVariable(testConfigVarsMaxLabelsRemoved()["display_name"])),
+				),
+			},
 			// Deletion handled by framework
 		},
 	})
@@ -326,15 +376,19 @@ func testAccCheckDestroy(s *terraform.State) error {
 			if err != nil {
 				errs = append(errs, err)
 			}
+
 			wg.Done()
 		}()
 	}
+
 	wg.Wait()
+
 	return errors.Join(errs...)
 }
 
 func testAccCheckTelemetryLinkDestroy(s *terraform.State) error {
 	ctx := context.Background()
+
 	client, err := telemetrylink.NewAPIClient(testutil.NewConfigBuilder().BuildClientOptions(testutil.TelemetryLinkCustomEndpoint, false)...)
 	if err != nil {
 		return fmt.Errorf("creating client: %w", err)
@@ -351,6 +405,7 @@ func testAccCheckTelemetryLinkDestroy(s *terraform.State) error {
 		if rs.Type != "stackit_telemetrylink" {
 			continue
 		}
+
 		parts := strings.Split(rs.Primary.ID, core.Separator)
 		linksToDestroy = append(linksToDestroy, link{
 			resourceType: parts[0],
@@ -372,9 +427,12 @@ func testAccCheckTelemetryLinkDestroy(s *terraform.State) error {
 						continue
 					}
 				}
+
 				errs = append(errs, fmt.Errorf("deleting link %s %s: %w", l.resourceType, l.resourceId, err))
+
 				continue
 			}
+
 			_, err = telemetrylinkWait.DeleteOrganizationTelemetryLinkWaitHandler(ctx, client.DefaultAPI, l.resourceId, l.region).WaitWithContext(ctx)
 		case "folder":
 			err = client.DefaultAPI.DeleteFolderTelemetryLink(ctx, l.resourceId, l.region).Execute()
@@ -385,9 +443,12 @@ func testAccCheckTelemetryLinkDestroy(s *terraform.State) error {
 						continue
 					}
 				}
+
 				errs = append(errs, fmt.Errorf("deleting link %s %s: %w", l.resourceType, l.resourceId, err))
+
 				continue
 			}
+
 			_, err = telemetrylinkWait.DeleteFolderTelemetryLinkWaitHandler(ctx, client.DefaultAPI, l.resourceId, l.region).WaitWithContext(ctx)
 		case "project":
 			err = client.DefaultAPI.DeleteProjectTelemetryLink(ctx, l.resourceId, l.region).Execute()
@@ -398,14 +459,19 @@ func testAccCheckTelemetryLinkDestroy(s *terraform.State) error {
 						continue
 					}
 				}
+
 				errs = append(errs, fmt.Errorf("deleting link %s %s: %w", l.resourceType, l.resourceId, err))
+
 				continue
 			}
+
 			_, err = telemetrylinkWait.DeleteProjectTelemetryLinkWaitHandler(ctx, client.DefaultAPI, l.resourceId, l.region).WaitWithContext(ctx)
 		}
+
 		if err != nil {
 			errs = append(errs, fmt.Errorf("deleting link %s %s: %w", l.resourceType, l.resourceId, err))
 		}
 	}
+
 	return errors.Join(errs...)
 }

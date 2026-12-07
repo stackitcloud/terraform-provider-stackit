@@ -8,6 +8,7 @@ resource "stackit_server" "example" {
   }
   availability_zone = "xxxx-x"
   machine_type      = "g2i.1"
+  config_drive      = true
   network_interfaces = [
     stackit_network_interface.example.network_interface_id
   ]
