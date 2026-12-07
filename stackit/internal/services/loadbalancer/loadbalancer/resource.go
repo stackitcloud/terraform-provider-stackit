@@ -322,6 +322,8 @@ func (r *loadBalancerResource) ValidateConfig(ctx context.Context, req resource.
 }
 
 func validateConfig(ctx context.Context, diags *diag.Diagnostics, model *Model) {
+	validateHealthCheckTLS(ctx, diags, model)
+
 	externalAddressIsSet := !model.ExternalAddress.IsNull()
 
 	lbOptions, err := toOptionsPayload(ctx, model)
@@ -339,15 +341,67 @@ func validateConfig(ctx context.Context, diags *diag.Diagnostics, model *Model) 
 	if externalAddressIsSet {
 		count++
 	}
+
 	if privateNetworkOnly {
 		count++
 	}
+
 	if ephemeralAddress {
 		count++
 	}
 
 	if count != 1 {
 		core.LogAndAddError(ctx, diags, "Error configuring load balancer", "You need to provide exactly one of `external_address`, `options.private_network_only = true`, or `options.ephemeral_address = true`.")
+	}
+}
+
+// validateHealthCheckTLS verifies prints an error to the user when custom_ca is used when the config does not allow it.
+// Logic is based on the description of the customCa attribute in the API docs.
+func validateHealthCheckTLS(ctx context.Context, diags *diag.Diagnostics, model *Model) {
+	if utils.IsUndefined(model.TargetPools) {
+		return
+	}
+
+	targetPools := []targetPool{}
+	diagnostics := model.TargetPools.ElementsAs(ctx, &targetPools, false)
+	diags.Append(diagnostics...)
+
+	if diagnostics.HasError() {
+		return
+	}
+
+	for i := range targetPools {
+		if utils.IsUndefined(targetPools[i].ActiveHealthCheck) {
+			continue
+		}
+
+		activeHealthCheckModel := activeHealthCheck{}
+		diagnostics = targetPools[i].ActiveHealthCheck.As(ctx, &activeHealthCheckModel, basetypes.ObjectAsOptions{})
+		diags.Append(diagnostics...)
+
+		if diagnostics.HasError() || utils.IsUndefined(activeHealthCheckModel.HttpHealthChecks) {
+			continue
+		}
+
+		httpHealthChecksModel := httpHealthChecks{}
+		diagnostics = activeHealthCheckModel.HttpHealthChecks.As(ctx, &httpHealthChecksModel, basetypes.ObjectAsOptions{})
+		diags.Append(diagnostics...)
+
+		if diagnostics.HasError() || utils.IsUndefined(httpHealthChecksModel.Tls) {
+			continue
+		}
+
+		tlsModel := tlsConfig{}
+		diagnostics = httpHealthChecksModel.Tls.As(ctx, &tlsModel, basetypes.ObjectAsOptions{})
+		diags.Append(diagnostics...)
+
+		if diagnostics.HasError() || utils.IsUndefined(tlsModel.CustomCA) {
+			continue
+		}
+
+		if utils.IsUndefined(tlsModel.Enabled) || !tlsModel.Enabled.ValueBool() || (!utils.IsUndefined(tlsModel.SkipCertValidation) && tlsModel.SkipCertValidation.ValueBool()) {
+			core.LogAndAddError(ctx, diags, "Invalid HTTP health check TLS configuration", fmt.Sprintf("target_pools[%d].active_health_check.http_health_checks.tls.custom_ca requires `enabled = true` and `skip_certificate_validation = false`", i))
+		}
 	}
 }
 
@@ -796,7 +850,7 @@ The example below creates the supporting infrastructure using the STACKIT Terraf
 												setvalidator.SizeBetween(1, 100),
 												setvalidator.ValueStringsAre(
 													stringvalidator.RegexMatches(
-														regexp.MustCompile(`^[1-5][0-9]{2}$`),
+														regexp.MustCompile(`^2\d{2}$`),
 														"must be a valid HTTP status code between 100 and 599",
 													),
 												),
@@ -1281,6 +1335,7 @@ func toLabelPayload(ctx context.Context, model *Model) (*map[string]string, erro
 	}
 
 	var payload map[string]string
+
 	diags := model.Labels.ElementsAs(ctx, &payload, false)
 	if diags.HasError() {
 		return nil, fmt.Errorf("converting labels: %w", core.DiagsToError(diags))
@@ -1297,6 +1352,7 @@ func toExternalAddress(ctx context.Context, m *Model) (*string, error) {
 	}
 
 	o := &options{}
+
 	diags := m.Options.As(ctx, o, basetypes.ObjectAsOptions{})
 	if diags.HasError() {
 		return nil, fmt.Errorf("converting options: %w", core.DiagsToError(diags))
@@ -2029,9 +2085,11 @@ func mapOptions(ctx context.Context, loadBalancerResp *loadbalancer.LoadBalancer
 		if loadBalancerResp.Options.AccessLogs == nil && !utils.IsUndefined(optionsModel.AccessLogs) && !optionsModel.AccessLogs.ValueBool() {
 			accessLogsTF = types.BoolValue(false)
 		}
+
 		if loadBalancerResp.Options.EphemeralAddress == nil && !utils.IsUndefined(optionsModel.EphemeralAddress) && !optionsModel.EphemeralAddress.ValueBool() {
 			ephemeralAddressTF = types.BoolValue(false)
 		}
+
 		if loadBalancerResp.Options.PrivateNetworkOnly == nil && !utils.IsUndefined(optionsModel.PrivateNetworkOnly) && !optionsModel.PrivateNetworkOnly.ValueBool() {
 			privateNetworkOnlyTF = types.BoolValue(false)
 		}
@@ -2261,6 +2319,7 @@ func mapTlsConfig(tlsResp *loadbalancer.TlsConfig, hhc map[string]attr.Value) er
 		if err != nil {
 			return fmt.Errorf("base64 decoding custom_ca: %w", err)
 		}
+
 		tlsConfigMap["custom_ca"] = types.StringValue(string(pemBytes))
 	}
 

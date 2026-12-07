@@ -496,12 +496,6 @@ func TestMapFields(t *testing.T) {
 		{
 			"simple_values_ok",
 			&loadbalancer.LoadBalancer{
-				Errors: []loadbalancer.LoadBalancerError{
-					{
-						Description: new("floating ip missing"),
-						Type:        new(loadbalancer.LOADBALANCERERRORTYPE_TYPE_FIP_NOT_FOUND),
-					},
-				},
 				ExternalAddress: new("external_address"),
 				Labels:          new(map[string]string{"env": "prod"}),
 				Listeners: []loadbalancer.Listener{
@@ -594,14 +588,9 @@ func TestMapFields(t *testing.T) {
 			nil,
 			testRegion,
 			&Model{
-				Id:        types.StringValue(id),
-				ProjectId: types.StringValue("pid"),
-				Errors: types.SetValueMust(types.ObjectType{AttrTypes: errorsTypes}, []attr.Value{
-					types.ObjectValueMust(errorsTypes, map[string]attr.Value{
-						"description": types.StringValue("floating ip missing"),
-						"type":        types.StringValue(string(loadbalancer.LOADBALANCERERRORTYPE_TYPE_FIP_NOT_FOUND)),
-					}),
-				}),
+				Id:              types.StringValue(id),
+				ProjectId:       types.StringValue("pid"),
+				Errors:          types.SetNull(types.ObjectType{AttrTypes: errorsTypes}),
 				ExternalAddress: types.StringValue("external_address"),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
 					"env": types.StringValue("prod"),
@@ -695,6 +684,62 @@ func TestMapFields(t *testing.T) {
 					}),
 				}),
 				Region: types.StringValue(testRegion),
+			},
+			true,
+		},
+		{
+			"errors_mapped_ok",
+			&loadbalancer.LoadBalancer{
+				Errors: []loadbalancer.LoadBalancerError{
+					{
+						Description: new("floating ip missing"),
+						Type:        new(loadbalancer.LOADBALANCERERRORTYPE_TYPE_FIP_NOT_FOUND),
+					},
+				},
+				Name: new("name"),
+				Options: &loadbalancer.LoadBalancerOptions{
+					AccessControl: &loadbalancer.LoadbalancerOptionAccessControl{},
+					Observability: &loadbalancer.LoadbalancerOptionObservability{},
+				},
+			},
+			nil,
+			testRegion,
+			&Model{
+				Id:        types.StringValue(id),
+				ProjectId: types.StringValue("pid"),
+				Errors: types.SetValueMust(types.ObjectType{AttrTypes: errorsTypes}, []attr.Value{
+					types.ObjectValueMust(errorsTypes, map[string]attr.Value{
+						"description": types.StringValue("floating ip missing"),
+						"type":        types.StringValue(string(loadbalancer.LOADBALANCERERRORTYPE_TYPE_FIP_NOT_FOUND)),
+					}),
+				}),
+				ExternalAddress:             types.StringNull(),
+				Labels:                      types.MapNull(types.StringType),
+				Listeners:                   types.ListNull(types.ObjectType{AttrTypes: listenerTypes}),
+				Name:                        types.StringValue("name"),
+				Networks:                    types.ListNull(types.ObjectType{AttrTypes: networkTypes}),
+				PrivateAddress:              types.StringNull(),
+				SecurityGroupId:             types.StringNull(),
+				LoadBalancerSecurityGroupId: types.StringNull(),
+				Status:                      types.StringNull(),
+				TargetPools:                 types.ListNull(types.ObjectType{AttrTypes: targetPoolTypes}),
+				Region:                      types.StringValue(testRegion),
+				Options: types.ObjectValueMust(optionsTypes, map[string]attr.Value{
+					"acl":                  types.SetNull(types.StringType),
+					"access_logs":          types.BoolNull(),
+					"ephemeral_address":    types.BoolNull(),
+					"private_network_only": types.BoolNull(),
+					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
+						"logs": types.ObjectValueMust(observabilityOptionTypes, map[string]attr.Value{
+							"credentials_ref": types.StringNull(),
+							"push_url":        types.StringNull(),
+						}),
+						"metrics": types.ObjectValueMust(observabilityOptionTypes, map[string]attr.Value{
+							"credentials_ref": types.StringNull(),
+							"push_url":        types.StringNull(),
+						}),
+					}),
+				}),
 			},
 			true,
 		},
@@ -1018,6 +1063,64 @@ func Test_validateConfig(t *testing.T) {
 
 			if diags.HasError() != tt.wantErr {
 				t.Errorf("validateConfig() = %v, want %v", diags.HasError(), tt.wantErr)
+			}
+		})
+	}
+}
+
+func Test_validateConfigHealthCheckTLS(t *testing.T) {
+	tests := []struct {
+		name     string
+		customCA *string
+		enabled  bool
+		skip     bool
+		wantErr  bool
+	}{
+		{name: "custom CA requires TLS", customCA: new("pem"), wantErr: true},
+		{name: "custom CA cannot skip validation", customCA: new("pem"), enabled: true, skip: true, wantErr: true},
+		{name: "custom CA with verified TLS", customCA: new("pem"), enabled: true},
+		{name: "no custom CA", enabled: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			customCA := types.StringPointerValue(tt.customCA)
+			tls := types.ObjectValueMust(tlsConfigTypes, map[string]attr.Value{
+				"custom_ca":                   customCA,
+				"enabled":                     types.BoolValue(tt.enabled),
+				"skip_certificate_validation": types.BoolValue(tt.skip),
+			})
+			httpHealthChecks := types.ObjectValueMust(httpHealthChecksTypes, map[string]attr.Value{
+				"ok_status": types.SetValueMust(types.StringType, []attr.Value{types.StringValue("200")}),
+				"path":      types.StringValue("/health"),
+				"tls":       tls,
+			})
+			activeHealthCheck := types.ObjectValueMust(activeHealthCheckTypes, map[string]attr.Value{
+				"alt_port":            types.Int32Null(),
+				"healthy_threshold":   types.Int32Null(),
+				"http_health_checks":  httpHealthChecks,
+				"interval":            types.StringNull(),
+				"interval_jitter":     types.StringNull(),
+				"timeout":             types.StringNull(),
+				"unhealthy_threshold": types.Int32Null(),
+			})
+			targetPool := types.ObjectValueMust(targetPoolTypes, map[string]attr.Value{
+				"active_health_check": activeHealthCheck,
+				"name":                types.StringValue("pool"),
+				"target_port":         types.Int32Value(8080),
+				"targets":             types.ListNull(types.ObjectType{AttrTypes: targetTypes}),
+				"session_persistence": types.ObjectNull(sessionPersistenceTypes),
+			})
+			model := &Model{
+				ExternalAddress: types.StringValue(testExternalAddress),
+				TargetPools:     types.ListValueMust(types.ObjectType{AttrTypes: targetPoolTypes}, []attr.Value{targetPool}),
+			}
+			diags := diag.Diagnostics{}
+
+			validateConfig(context.Background(), &diags, model)
+
+			if diags.HasError() != tt.wantErr {
+				t.Errorf("validateConfig() error = %v, wantErr %v", diags.HasError(), tt.wantErr)
 			}
 		})
 	}
