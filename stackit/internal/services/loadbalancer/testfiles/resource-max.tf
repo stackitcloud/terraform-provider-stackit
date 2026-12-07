@@ -18,6 +18,11 @@ variable "sni_idle_timeout" {}
 variable "sni_listener_display_name" {}
 variable "sni_listener_server_name_indicators" {}
 variable "sni_healthy_threshold" {}
+variable "sni_health_alt_port" {}
+variable "sni_health_http_path" {}
+variable "sni_health_http_ok_status" {}
+variable "sni_health_http_tls_enabled" {}
+variable "sni_health_http_tls_skip_cert_validation" {}
 variable "sni_health_interval" {}
 variable "sni_health_interval_jitter" {}
 variable "sni_health_timeout" {}
@@ -32,7 +37,9 @@ variable "udp_idle_timeout" {}
 variable "udp_listener_display_name" {}
 
 variable "private_network_only" {}
+variable "access_logs" {}
 variable "acl" {}
+variable "label_value" {}
 
 variable "observability_logs_push_url" {}
 variable "observability_metrics_push_url" {}
@@ -92,6 +99,9 @@ resource "stackit_loadbalancer" "loadbalancer" {
   name                              = var.loadbalancer_name
   plan_id                           = var.plan_id
   disable_security_group_assignment = var.disable_security_group_assignment
+  labels = {
+    env = var.label_value
+  }
   target_pools = [
     {
       name        = var.sni_target_pool_name
@@ -103,11 +113,20 @@ resource "stackit_loadbalancer" "loadbalancer" {
         }
       ]
       active_health_check = {
+        alt_port            = var.sni_health_alt_port
         healthy_threshold   = var.sni_healthy_threshold
         interval            = var.sni_health_interval
         interval_jitter     = var.sni_health_interval_jitter
         timeout             = var.sni_health_timeout
         unhealthy_threshold = var.sni_unhealthy_threshold
+        http_health_checks = {
+          path      = var.sni_health_http_path
+          ok_status = [var.sni_health_http_ok_status]
+          tls = {
+            enabled                     = var.sni_health_http_tls_enabled
+            skip_certificate_validation = var.sni_health_http_tls_skip_cert_validation
+          }
+        }
       }
       session_persistence = {
         use_source_ip_address = var.sni_use_source_ip_address
@@ -156,6 +175,7 @@ resource "stackit_loadbalancer" "loadbalancer" {
     }
   ]
   options = {
+    access_logs          = var.access_logs
     private_network_only = var.private_network_only
     acl                  = [var.acl]
     observability = {
