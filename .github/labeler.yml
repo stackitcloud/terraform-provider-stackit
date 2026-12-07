@@ -26,6 +26,7 @@
 - changed-files:
   - any-glob-to-any-file:
     - "stackit/internal/services/dns/**"
+    - "stackit/internal/services/containerregistry/**"
     - "stackit/internal/services/git/**"
     - "stackit/internal/services/intake/**"
     - "stackit/internal/services/kms/**"
