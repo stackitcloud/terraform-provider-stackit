@@ -23,6 +23,7 @@ variable "sni_health_http_path" {}
 variable "sni_health_http_ok_status" {}
 variable "sni_health_http_tls_enabled" {}
 variable "sni_health_http_tls_skip_cert_validation" {}
+variable "sni_health_http_tls_custom_ca" {}
 variable "sni_health_interval" {}
 variable "sni_health_interval_jitter" {}
 variable "sni_health_timeout" {}
@@ -125,6 +126,7 @@ resource "stackit_loadbalancer" "loadbalancer" {
           tls = {
             enabled                     = var.sni_health_http_tls_enabled
             skip_certificate_validation = var.sni_health_http_tls_skip_cert_validation
+            custom_ca                   = var.sni_health_http_tls_custom_ca != "" ? var.sni_health_http_tls_custom_ca : null
           }
         }
       }

@@ -71,7 +71,8 @@ var testConfigVarsMax = config.Variables{
 	"sni_health_http_path":                     config.StringVariable("/health"),
 	"sni_health_http_ok_status":                config.StringVariable("200"),
 	"sni_health_http_tls_enabled":              config.StringVariable("true"),
-	"sni_health_http_tls_skip_cert_validation": config.StringVariable("true"),
+	"sni_health_http_tls_skip_cert_validation": config.StringVariable("false"),
+	"sni_health_http_tls_custom_ca":            config.StringVariable("-----BEGIN CERTIFICATE-----\nMIIDCzCCAfOgAwIBAgIUTyPsTWC9ly7o+wNFYm0uu1+P8IEwDQYJKoZIhvcNAQEL\nBQAwFTETMBEGA1UEAwwKTXlDdXN0b21DQTAeFw0yNTAyMTkxOTI0MjBaFw0yNjAy\nMTkxOTI0MjBaMBUxEzARBgNVBAMMCk15Q3VzdG9tQ0EwggEiMA0GCSqGSIb3DQEB\nAQUAA4IBDwAwggEKAoIBAQCQMEYKbiNxU37fEwBOxkvCshBR+0MwxwLW8Mi3/pvo\nn3huxjcm7EaKW9r7kIaoHXbTS1tnO6rHAHKBDxzuoYD7C2SMSiLxddquNRvpkLaP\n8qAXneQY2VP7LzsAgsC04PKG0YC1NgF5sJGsiWIRGIm+csYLnPMnwaAGx4IvY6mH\nAmM64b6QRCg36LK+P6N9KTvSQLvvmFdkA2sDToCmN/Amp6xNDFq+aQGLwdQQqHDP\nTaUqPmEyiFHKvFUaFMNQVk8B1Om8ASo69m8U3Eat4ZOVW1titE393QkOdA6ZypMC\nrJJpeNNLLJq3mIOWOd7GEyAvjUfmJwGhqEFS7lMG67hnAgMBAAGjUzBRMB0GA1Ud\nDgQWBBSk/IM5jaOAJL3/Knyq3cVva04YZDAfBgNVHSMEGDAWgBSk/IM5jaOAJL3/\nKnyq3cVva04YZDAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQBe\nZ/mE8rNIbNbHQep/VppshaZUzgdy4nsmh0wvxMuHIQP0KHrxLCkhOn7A9fu4mY/P\nQ+8QqlnjTsM4cqiuFcd5V1Nk9VF/e5X3HXCDHh/jBFw+O5TGVAR/7DBw31lYv/Lt\nHakkjQCdawuvH3osO/UkElM/i2KC+iYBavTenm97AR7WGgW15/MIqxNaYE+nJth/\ndcVD0b5qSuYQaEmZ3CzMUi188R+go5ozCf2cOaa+3/LEYAaI3vKiSE8KTsshyoKm\nO6YZqrVxQCWCDTOsd28k7lHt8wJ+jzYcjCu60DUpg1ZpY+ZnmrE8vPPDb/zXhBn6\n/llXTWOUjmuTKnGsIDP5\n-----END CERTIFICATE-----"),
 	"sni_health_interval":                      config.StringVariable("10s"),
 	"sni_health_interval_jitter":               config.StringVariable("5s"),
 	"sni_health_timeout":                       config.StringVariable("10s"),
@@ -155,6 +156,7 @@ func configVarsMaxTlsDefaults() config.Variables {
 	tempConfig := configVarsMaxUpdated()
 	tempConfig["sni_health_http_tls_enabled"] = config.StringVariable("false")
 	tempConfig["sni_health_http_tls_skip_cert_validation"] = config.StringVariable("false")
+	tempConfig["sni_health_http_tls_custom_ca"] = config.StringVariable("")
 
 	return tempConfig
 }
@@ -365,6 +367,7 @@ func TestAccLoadBalancerResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.ok_status.0", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_ok_status"])),
 					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_tls_enabled"])),
 					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.skip_certificate_validation", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_tls_skip_cert_validation"])),
+					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.custom_ca", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_tls_custom_ca"])),
 
 					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "listeners.0.display_name", testutil.ConvertConfigVariable(testConfigVarsMax["sni_listener_display_name"])),
 					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "listeners.0.port", testutil.ConvertConfigVariable(testConfigVarsMax["sni_listener_port"])),
@@ -458,6 +461,7 @@ func TestAccLoadBalancerResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.ok_status.0", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_ok_status"])),
 					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_tls_enabled"])),
 					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.skip_certificate_validation", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_tls_skip_cert_validation"])),
+					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.custom_ca", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_tls_custom_ca"])),
 
 					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.name", testutil.ConvertConfigVariable(testConfigVarsMax["sni_target_pool_name"])),
 					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.target_port", testutil.ConvertConfigVariable(testConfigVarsMax["sni_target_port"])),
