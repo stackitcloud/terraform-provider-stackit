@@ -44,6 +44,7 @@ func fixtureModel(mods ...func(model *Model)) *Model {
 		QueryURL:      types.String{},
 		RetentionDays: types.Int32{},
 		Status:        types.StringValue("active"),
+		Labels:        types.MapNull(types.StringType),
 	}
 	for _, mod := range mods {
 		mod(model)
@@ -82,6 +83,7 @@ func TestMapFields(t *testing.T) {
 				instance.QueryRangeUrl = new("query-range-url")
 				instance.QueryUrl = new("query-url")
 				instance.RetentionDays = int32(7)
+				instance.Labels = &map[string]string{"key": "value"}
 			}),
 			expected: fixtureModel(func(model *Model) {
 				model.ACL = types.ListValueMust(types.StringType, []attr.Value{
@@ -96,6 +98,19 @@ func TestMapFields(t *testing.T) {
 				model.QueryRangeURL = types.StringValue("query-range-url")
 				model.QueryURL = types.StringValue("query-url")
 				model.RetentionDays = types.Int32Value(7)
+				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{"key": types.StringValue("value")})
+			}),
+		},
+		{
+			description: "empty labels in state stay empty",
+			input: fixtureInstance(func(instance *logs.LogsInstance) {
+				instance.DisplayName = "display-name"
+				instance.RetentionDays = 30
+			}),
+			expected: fixtureModel(func(model *Model) {
+				model.DisplayName = types.StringValue("display-name")
+				model.RetentionDays = types.Int32Value(30)
+				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{})
 			}),
 		},
 		{
@@ -109,6 +124,7 @@ func TestMapFields(t *testing.T) {
 			state := &Model{
 				ProjectID: tt.expected.ProjectID,
 				Region:    tt.expected.Region,
+				Labels:    tt.expected.Labels,
 			}
 
 			err := mapFields(context.Background(), tt.input, state)
@@ -140,7 +156,9 @@ func TestToCreatePayload(t *testing.T) {
 		{
 			description: "min values",
 			model:       fixtureModel(),
-			expected:    &logs.CreateLogsInstancePayload{},
+			expected: &logs.CreateLogsInstancePayload{
+				Labels: &map[string]string{},
+			},
 		},
 		{
 			description: "max values",
@@ -152,12 +170,14 @@ func TestToCreatePayload(t *testing.T) {
 				model.Description = types.StringValue("description")
 				model.DisplayName = types.StringValue("display-name")
 				model.RetentionDays = types.Int32Value(7)
+				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{"key": types.StringValue("value")})
 			}),
 			expected: &logs.CreateLogsInstancePayload{
 				Acl:           []string{"acl-entry-1", "acl-entry-2"},
 				Description:   new("description"),
 				DisplayName:   "display-name",
 				RetentionDays: int32(7),
+				Labels:        &map[string]string{"key": "value"},
 			},
 		},
 		{
@@ -194,7 +214,9 @@ func TestToUpdatePayload(t *testing.T) {
 		{
 			description: "min values",
 			model:       fixtureModel(),
-			expected:    &logs.UpdateLogsInstancePayload{},
+			expected: &logs.UpdateLogsInstancePayload{
+				Labels: &map[string]string{},
+			},
 		},
 		{
 			description: "max values",
@@ -206,12 +228,23 @@ func TestToUpdatePayload(t *testing.T) {
 				model.Description = types.StringValue("description")
 				model.DisplayName = types.StringValue("display-name")
 				model.RetentionDays = types.Int32Value(7)
+				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{"key": types.StringValue("value")})
 			}),
 			expected: &logs.UpdateLogsInstancePayload{
 				Acl:           []string{"acl-entry-1", "acl-entry-2"},
 				Description:   new("description"),
 				DisplayName:   new("display-name"),
 				RetentionDays: new(int32(7)),
+				Labels:        &map[string]string{"key": "value"},
+			},
+		},
+		{
+			description: "labels removed (empty map) are sent as empty map",
+			model: fixtureModel(func(model *Model) {
+				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{})
+			}),
+			expected: &logs.UpdateLogsInstancePayload{
+				Labels: &map[string]string{},
 			},
 		},
 		{

@@ -25,6 +25,7 @@ func fixtureDataSourceModel(mods ...func(model *DataSourceModel)) *DataSourceMod
 		ValidUntil:    types.String{},
 		Permissions:   types.ListNull(types.StringType),
 		Status:        types.StringValue("active"),
+		Labels:        types.MapNull(types.StringType),
 	}
 	for _, mod := range mods {
 		mod(model)
@@ -61,6 +62,7 @@ func TestMapDataSourceFields(t *testing.T) {
 				accessToken.Creator = "testUser"
 				accessToken.Expires = false
 				accessToken.ValidUntil = new(testTime)
+				accessToken.Labels = &map[string]string{"key": "value"}
 			}),
 			expected: fixtureDataSourceModel(func(model *DataSourceModel) {
 				model.Permissions = types.ListValueMust(types.StringType, []attr.Value{
@@ -71,6 +73,7 @@ func TestMapDataSourceFields(t *testing.T) {
 				model.Creator = types.StringValue("testUser")
 				model.Expires = types.BoolValue(false)
 				model.ValidUntil = types.StringValue(testTime.Format(time.RFC3339))
+				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{"key": types.StringValue("value")})
 			}),
 		},
 		{
