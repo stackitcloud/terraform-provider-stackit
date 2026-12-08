@@ -3,7 +3,9 @@ package runcommand_test
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/stackitcloud/stackit-sdk-go/core/oapierror"
 	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
 	runcommand "github.com/stackitcloud/stackit-sdk-go/services/runcommand/v2api"
 
@@ -119,8 +122,8 @@ func testAccCheckNicDestroy(s *terraform.State) error {
 		projectId, region, networkId, nicId := parts[0], parts[1], parts[2], parts[3]
 
 		_, err := client.DefaultAPI.GetNic(ctx, projectId, region, networkId, nicId).Execute()
-		if err == nil {
-			return fmt.Errorf("network interface %s still exists after destroy", nicId)
+		if checkErr := checkNotFound(err, "network interface", nicId); checkErr != nil {
+			return checkErr
 		}
 	}
 
@@ -150,8 +153,8 @@ func testAccCheckNetworkDestroy(s *terraform.State) error {
 		projectId, region, networkId := parts[0], parts[1], parts[2]
 
 		_, err := client.DefaultAPI.GetNetwork(ctx, projectId, region, networkId).Execute()
-		if err == nil {
-			return fmt.Errorf("network %s still exists after destroy", networkId)
+		if checkErr := checkNotFound(err, "network", networkId); checkErr != nil {
+			return checkErr
 		}
 	}
 
@@ -175,16 +178,31 @@ func testAccCheckServerDestroy(s *terraform.State) error {
 
 		parts := strings.Split(rs.Primary.ID, core.Separator)
 		if len(parts) < 3 {
-			continue
+			return fmt.Errorf("unexpected server ID format: %s", rs.Primary.ID)
 		}
 
 		projectId, region, serverId := parts[0], parts[1], parts[2]
 
 		_, err := client.DefaultAPI.GetServer(ctx, projectId, region, serverId).Execute()
-		if err == nil {
-			return fmt.Errorf("server %s still exists after destroy", serverId)
+		if checkErr := checkNotFound(err, "server", serverId); checkErr != nil {
+			return checkErr
 		}
 	}
 
 	return nil
+}
+
+// checkNotFound returns nil only if err is an API error with status 404, which is the evidence that the
+// resource was actually deleted. Any other outcome (no error, other status codes, transport errors) fails the check.
+func checkNotFound(err error, resourceKind, id string) error {
+	if err == nil {
+		return fmt.Errorf("%s %s still exists after destroy", resourceKind, id)
+	}
+
+	oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err)
+	if ok && oapiErr.StatusCode == http.StatusNotFound {
+		return nil
+	}
+
+	return fmt.Errorf("checking deletion of %s %s: %w", resourceKind, id, err)
 }

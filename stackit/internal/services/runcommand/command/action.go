@@ -16,6 +16,7 @@ import (
 	"github.com/stackitcloud/stackit-sdk-go/services/runcommand/v2api/wait"
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
+	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/features"
 	providerUtils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -57,6 +58,11 @@ func (a *runCommandAction) Configure(ctx context.Context, req action.ConfigureRe
 		return
 	}
 
+	features.CheckBetaResourcesEnabled(ctx, &providerData, &resp.Diagnostics, "stackit_run_command", core.Action)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	a.providerData = providerData
 	a.client = clients.RunCommandV2Client
 
@@ -75,7 +81,7 @@ func (a *runCommandAction) Schema(_ context.Context, _ action.SchemaRequest, res
 	}
 
 	resp.Schema = schema.Schema{
-		Description: descriptions["main"],
+		Description: features.AddBetaDescription(descriptions["main"], core.Action),
 		Attributes: map[string]schema.Attribute{
 			"project_id": schema.StringAttribute{
 				Description: descriptions["project_id"],
@@ -141,12 +147,15 @@ func (a *runCommandAction) Invoke(ctx context.Context, req action.InvokeRequest,
 
 	// Retry on 404: the Run Command agent returns 404 until it is installed and ready on the server.
 	// There is no dedicated readiness endpoint, so we poll CreateCommand until it succeeds.
+	// Other errors (e.g. transport errors) are not retried: CreateCommand is not idempotent and the
+	// command may already have been submitted, so a retry could execute it twice on the server.
 	createResp, err := providerUtils.RetryRequest(ctx,
 		a.client.CreateCommand(ctx, projectId, serverId, region).CreateCommandPayload(*payload).Execute,
 		providerUtils.RetryConfig{
-			Attempts:         60,
-			Delay:            10 * time.Second,
-			RetryStatusCodes: []int{http.StatusNotFound},
+			Attempts:               60,
+			Delay:                  10 * time.Second,
+			RetryStatusCodes:       []int{http.StatusNotFound},
+			RetryOnlyOnStatusCodes: true,
 		},
 	)
 	if err != nil {
