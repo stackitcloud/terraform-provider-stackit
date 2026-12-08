@@ -63,6 +63,7 @@ const (
 	Resource          ResourceType = "resource"
 	Datasource        ResourceType = "datasource"
 	EphemeralResource ResourceType = "ephemeral-resource"
+	Action            ResourceType = "action"
 
 	// Separator used for concatenation of TF-internal resource ID
 	Separator = ","
