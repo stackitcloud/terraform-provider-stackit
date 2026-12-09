@@ -573,9 +573,21 @@ type AccTestMetadata struct {
 	ProductId string
 }
 
+func (m *AccTestMetadata) Validate() *string {
+	if m.ProductId == "" {
+		return new("AccTestMetadata validation failed: product id is empty")
+	}
+
+	return nil
+}
+
 // PrintMetadata prints test metadata which is parsed for the RRWG dashboard
 func PrintMetadata(t *testing.T, metadata AccTestMetadata) {
 	t.Helper()
+
+	if valRes := metadata.Validate(); valRes != nil {
+		t.Fatal(*valRes)
+	}
 
 	// Note: Do not change the prefix below without talking to the RRWG first!
 	// They are using our tests as part of their test suite and their reports.

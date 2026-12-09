@@ -107,7 +107,7 @@ var testConfigVarsFederatedIdentityProviderUpdate = config.Variables{
 	"name":          config.StringVariable("satest03"),
 }
 
-func TestServiceAccount(t *testing.T) {
+func TestAccServiceAccount(t *testing.T) {
 	testutil.PrintMetadata(t, testutil.AccTestMetadata{
 		ProductId: productId,
 	})
