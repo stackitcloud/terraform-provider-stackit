@@ -851,7 +851,7 @@ The example below creates the supporting infrastructure using the STACKIT Terraf
 												setvalidator.ValueStringsAre(
 													stringvalidator.RegexMatches(
 														regexp.MustCompile(`^2\d{2}$`),
-														"must be a valid HTTP status code between 100 and 599",
+														"must be a valid HTTP status code between 200 and 299",
 													),
 												),
 											},
