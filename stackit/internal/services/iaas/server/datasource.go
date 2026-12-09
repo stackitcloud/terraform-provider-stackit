@@ -43,6 +43,7 @@ type DataSourceModel struct {
 	KeypairName       types.String `tfsdk:"keypair_name"`
 	Labels            types.Map    `tfsdk:"labels"`
 	AffinityGroup     types.String `tfsdk:"affinity_group"`
+	ConfigDrive       types.Bool   `tfsdk:"config_drive"`
 	UserData          types.String `tfsdk:"user_data"`
 	CreatedAt         types.String `tfsdk:"created_at"`
 	LaunchedAt        types.String `tfsdk:"launched_at"`
@@ -176,6 +177,10 @@ func (d *serverDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 				Description: "The affinity group the server is assigned to.",
 				Computed:    true,
 			},
+			"config_drive": schema.BoolAttribute{
+				Description: "Whether the server has a config drive mounted for metadata and user data.",
+				Computed:    true,
+			},
 			"user_data": schema.StringAttribute{
 				Description: "User data that is passed via cloud-init to the server.",
 				Computed:    true,
@@ -199,11 +204,13 @@ func (d *serverDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 // Read refreshes the Terraform state with the latest data.
 func (d *serverDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model DataSourceModel
+
 	diags := req.Config.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	projectId := model.ProjectId.ValueString()
 	region := d.providerData.GetRegionWithOverride(model.Region)
 	serverId := model.ServerId.ValueString()
@@ -216,6 +223,7 @@ func (d *serverDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 
 	serverReq := d.client.GetServer(ctx, projectId, region, serverId)
 	serverReq = serverReq.Details(true)
+
 	serverResp, err := serverReq.Execute()
 	if err != nil {
 		utils.LogError(
@@ -229,6 +237,7 @@ func (d *serverDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 			},
 		)
 		resp.State.RemoveResource(ctx)
+
 		return
 	}
 
@@ -246,6 +255,7 @@ func (d *serverDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "server read")
 }
 
@@ -253,6 +263,7 @@ func mapDataSourceFields(ctx context.Context, serverResp *iaas.Server, model *Da
 	if serverResp == nil {
 		return fmt.Errorf("response input is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
@@ -279,21 +290,25 @@ func mapDataSourceFields(ctx context.Context, serverResp *iaas.Server, model *Da
 		createdAtValue := *serverResp.CreatedAt
 		createdAt = types.StringValue(createdAtValue.Format(time.RFC3339))
 	}
+
 	var updatedAt basetypes.StringValue
 	if serverResp.UpdatedAt != nil {
 		updatedAtValue := *serverResp.UpdatedAt
 		updatedAt = types.StringValue(updatedAtValue.Format(time.RFC3339))
 	}
+
 	var launchedAt basetypes.StringValue
 	if serverResp.LaunchedAt != nil {
 		launchedAtValue := *serverResp.LaunchedAt
 		launchedAt = types.StringValue(launchedAtValue.Format(time.RFC3339))
 	}
+
 	if serverResp.Nics != nil {
 		var respNics []string
 		for _, nic := range serverResp.Nics {
 			respNics = append(respNics, nic.NicId)
 		}
+
 		nicTF, diags := types.ListValueFrom(ctx, types.StringType, respNics)
 		if diags.HasError() {
 			return fmt.Errorf("failed to map networkInterfaces: %w", core.DiagsToError(diags))
@@ -312,6 +327,7 @@ func mapDataSourceFields(ctx context.Context, serverResp *iaas.Server, model *Da
 		if diags.HasError() {
 			return fmt.Errorf("failed to map bootVolume: %w", core.DiagsToError(diags))
 		}
+
 		model.BootVolume = bootVolume
 	} else {
 		model.BootVolume = types.ObjectNull(bootVolumeDataTypes)
@@ -321,12 +337,14 @@ func mapDataSourceFields(ctx context.Context, serverResp *iaas.Server, model *Da
 	if serverResp.Agent != nil && serverResp.Agent.Provisioned != nil {
 		agentProvisioned = types.BoolPointerValue(serverResp.Agent.Provisioned)
 	}
+
 	agent, diags := types.ObjectValue(agentDataTypes, map[string]attr.Value{
 		"provisioned": agentProvisioned,
 	})
 	if diags.HasError() {
 		return fmt.Errorf("failed to map agent: %w", core.DiagsToError(diags))
 	}
+
 	model.Agent = agent
 
 	model.AvailabilityZone = types.StringPointerValue(serverResp.AvailabilityZone)
@@ -338,6 +356,7 @@ func mapDataSourceFields(ctx context.Context, serverResp *iaas.Server, model *Da
 	model.ImageId = types.StringPointerValue(serverResp.ImageId)
 	model.KeypairName = types.StringPointerValue(serverResp.KeypairName)
 	model.AffinityGroup = types.StringPointerValue(serverResp.AffinityGroup)
+	model.ConfigDrive = types.BoolValue(serverResp.ConfigDrive != nil && *serverResp.ConfigDrive)
 	model.CreatedAt = createdAt
 	model.UpdatedAt = updatedAt
 	model.LaunchedAt = launchedAt

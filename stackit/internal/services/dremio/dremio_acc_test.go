@@ -52,7 +52,7 @@ var testDremioConfigVarsMin = config.Variables{
 
 var testDremioConfigVarsMax = config.Variables{
 	"project_id": config.StringVariable(testutil.ProjectId),
-	"region":     config.StringVariable("eu01"),
+	"region":     config.StringVariable(testutil.Region),
 	// Instance
 	"display_name":                       config.StringVariable("tfAccDremioMaxInstance"),
 	"description":                        config.StringVariable("description"),
@@ -218,6 +218,7 @@ func TestAccDremioInstanceMin(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("couldn't find resource %s", dremioInstanceResource)
 					}
+
 					instanceId, ok := r.Primary.Attributes["instance_id"]
 					if !ok {
 						return "", fmt.Errorf("couldn't find attribute instanceId")
@@ -236,10 +237,12 @@ func TestAccDremioInstanceMin(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("couldn't find resource %s", dremioUserResource)
 					}
+
 					instanceId, ok := r.Primary.Attributes["instance_id"]
 					if !ok {
 						return "", fmt.Errorf("couldn't find attribute instanceId")
 					}
+
 					userId, ok := r.Primary.Attributes["user_id"]
 					if !ok {
 						return "", fmt.Errorf("couldn't find attribute userId")
@@ -435,6 +438,7 @@ func TestAccDremioInstanceMax(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("couldn't find resource %s", dremioInstanceResource)
 					}
+
 					instanceId, ok := r.Primary.Attributes["instance_id"]
 					if !ok {
 						return "", fmt.Errorf("couldn't find attribute instanceId")
@@ -454,10 +458,12 @@ func TestAccDremioInstanceMax(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("couldn't find resource %s", dremioUserResource)
 					}
+
 					instanceId, ok := r.Primary.Attributes["instance_id"]
 					if !ok {
 						return "", fmt.Errorf("couldn't find attribute instanceId")
 					}
+
 					userId, ok := r.Primary.Attributes["user_id"]
 					if !ok {
 						return "", fmt.Errorf("couldn't find attribute userId")
@@ -497,8 +503,9 @@ func TestAccDremioInstanceMax(t *testing.T) {
 
 func testAccDremioInstanceDestroy(s *terraform.State) error {
 	ctx := context.Background()
+
 	client, err := dremioSdk.NewAPIClient(
-		testutil.NewConfigBuilder().BuildClientOptions(testutil.DremioCustomEndpoint, true)...)
+		testutil.NewConfigBuilder().BuildClientOptions(testutil.DremioCustomEndpoint, false)...)
 	if err != nil {
 		return fmt.Errorf("creating client: %w", err)
 	}
@@ -537,5 +544,6 @@ func testAccDremioInstanceDestroy(s *terraform.State) error {
 			}
 		}
 	}
+
 	return nil
 }

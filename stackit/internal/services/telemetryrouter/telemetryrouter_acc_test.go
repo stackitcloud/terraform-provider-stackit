@@ -59,6 +59,11 @@ func testConfigVarsMinUpdated() config.Variables {
 	return newVars
 }
 
+const (
+	labelValueMax     = "tf-acc-label"
+	labelValueUpdated = "tf-acc-label-updated"
+)
+
 var testConfigVarsMax = config.Variables{
 	"project_id":     config.StringVariable(testutil.ProjectId),
 	"region":         config.StringVariable(testutil.Region),
@@ -69,6 +74,7 @@ var testConfigVarsMax = config.Variables{
 	"filter_matcher": config.StringVariable("="),
 	"filter_value0":  config.StringVariable("value1"),
 	"filter_value1":  config.StringVariable("value2"),
+	"labels":         config.MapVariable(map[string]config.Variable{"acc-test": config.StringVariable(labelValueMax)}),
 }
 
 func testConfigVarsMaxUpdated() config.Variables {
@@ -81,6 +87,15 @@ func testConfigVarsMaxUpdated() config.Variables {
 	newVars["filter_matcher"] = config.StringVariable("!=")
 	newVars["filter_value0"] = config.StringVariable("value3")
 	newVars["filter_value1"] = config.StringVariable("value4")
+	newVars["labels"] = config.MapVariable(map[string]config.Variable{"acc-test": config.StringVariable(labelValueUpdated)})
+
+	return newVars
+}
+
+// testConfigVarsMaxLabelsRemoved sets an empty labels map so that the previously set label gets removed.
+func testConfigVarsMaxLabelsRemoved() config.Variables {
+	newVars := testConfigVarsMaxUpdated()
+	newVars["labels"] = config.MapVariable(map[string]config.Variable{})
 
 	return newVars
 }
@@ -113,6 +128,7 @@ func testConfigAccessTokenVarsMaxUpdated() config.Variables {
 	maps.Copy(newVars, testConfigAccessTokenVarsMax)
 	newVars["display_name"] = config.StringVariable("tf-acc-test-token-updated")
 	newVars["description"] = config.StringVariable("tf-acc-test-token-decription-updated")
+
 	return newVars
 }
 
@@ -270,10 +286,12 @@ func TestAccTelemetryRouterInstanceMin(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("not found: %s", "stackit_telemetryrouter_instance.router")
 					}
+
 					instanceId, ok := rs.Primary.Attributes["instance_id"]
 					if !ok {
 						return "", fmt.Errorf("instance_id not set")
 					}
+
 					return fmt.Sprintf("%s,%s,%s", testutil.ProjectId, testutil.Region, instanceId), nil
 				},
 				ImportState:       true,
@@ -318,6 +336,8 @@ func TestAccTelemetryRouterInstanceMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_telemetryrouter_instance.router", "filter.attributes.0.matcher", testutil.ConvertConfigVariable(testConfigVarsMax["filter_matcher"])),
 					resource.TestCheckResourceAttr("stackit_telemetryrouter_instance.router", "filter.attributes.0.values.0", testutil.ConvertConfigVariable(testConfigVarsMax["filter_value0"])),
 					resource.TestCheckResourceAttr("stackit_telemetryrouter_instance.router", "filter.attributes.0.values.1", testutil.ConvertConfigVariable(testConfigVarsMax["filter_value1"])),
+					resource.TestCheckResourceAttr("stackit_telemetryrouter_instance.router", "labels.%", "1"),
+					resource.TestCheckResourceAttr("stackit_telemetryrouter_instance.router", "labels.acc-test", labelValueMax),
 					resource.TestCheckResourceAttrSet("stackit_telemetryrouter_instance.router", "id"),
 					resource.TestCheckResourceAttrSet("stackit_telemetryrouter_instance.router", "instance_id"),
 					resource.TestCheckResourceAttrSet("stackit_telemetryrouter_instance.router", "creation_time"),
@@ -389,6 +409,11 @@ func TestAccTelemetryRouterInstanceMax(t *testing.T) {
 						"stackit_telemetryrouter_instance.router", "filter.attributes.0.value.1",
 						"data.stackit_telemetryrouter_instance.router", "filter.attributes.0.value.1",
 					),
+					resource.TestCheckResourceAttr("data.stackit_telemetryrouter_instance.router", "labels.%", "1"),
+					resource.TestCheckResourceAttrPair(
+						"stackit_telemetryrouter_instance.router", "labels.acc-test",
+						"data.stackit_telemetryrouter_instance.router", "labels.acc-test",
+					),
 				),
 			},
 			// Import
@@ -400,10 +425,12 @@ func TestAccTelemetryRouterInstanceMax(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("not found: %s", "stackit_telemetryrouter_instance.router")
 					}
+
 					instanceId, ok := rs.Primary.Attributes["instance_id"]
 					if !ok {
 						return "", fmt.Errorf("instance_id not set")
 					}
+
 					return fmt.Sprintf("%s,%s,%s", testutil.ProjectId, testutil.Region, instanceId), nil
 				},
 				ImportState:       true,
@@ -423,11 +450,22 @@ func TestAccTelemetryRouterInstanceMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_telemetryrouter_instance.router", "filter.attributes.0.matcher", testutil.ConvertConfigVariable(testConfigVarsMaxUpdated()["filter_matcher"])),
 					resource.TestCheckResourceAttr("stackit_telemetryrouter_instance.router", "filter.attributes.0.values.0", testutil.ConvertConfigVariable(testConfigVarsMaxUpdated()["filter_value0"])),
 					resource.TestCheckResourceAttr("stackit_telemetryrouter_instance.router", "filter.attributes.0.values.1", testutil.ConvertConfigVariable(testConfigVarsMaxUpdated()["filter_value1"])),
+					resource.TestCheckResourceAttr("stackit_telemetryrouter_instance.router", "labels.%", "1"),
+					resource.TestCheckResourceAttr("stackit_telemetryrouter_instance.router", "labels.acc-test", labelValueUpdated),
 					resource.TestCheckResourceAttrSet("stackit_telemetryrouter_instance.router", "id"),
 					resource.TestCheckResourceAttrSet("stackit_telemetryrouter_instance.router", "instance_id"),
 					resource.TestCheckResourceAttrSet("stackit_telemetryrouter_instance.router", "creation_time"),
 					resource.TestCheckResourceAttrSet("stackit_telemetryrouter_instance.router", "uri"),
 					resource.TestCheckResourceAttrSet("stackit_telemetryrouter_instance.router", "status"),
+				),
+			},
+			// Remove labels - an empty labels map must clear the existing label
+			{
+				ConfigVariables: testConfigVarsMaxLabelsRemoved(),
+				Config:          testutil.NewConfigBuilder().EnableBetaResources(true).BuildProviderConfig() + instanceMax,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("stackit_telemetryrouter_instance.router", "labels.%", "0"),
+					resource.TestCheckResourceAttr("stackit_telemetryrouter_instance.router", "display_name", testutil.ConvertConfigVariable(testConfigVarsMaxLabelsRemoved()["display_name"])),
 				),
 			},
 			// Deletion handled by framework
@@ -500,14 +538,17 @@ func TestAccTelemetryRouterAccessTokenMin(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("not found: %s", "stackit_telemetryrouter_access_token.accessToken")
 					}
+
 					instanceId, ok := rs.Primary.Attributes["instance_id"]
 					if !ok {
 						return "", fmt.Errorf("instance_id not set")
 					}
+
 					tokenId, ok := rs.Primary.Attributes["access_token_id"]
 					if !ok {
 						return "", fmt.Errorf("access_token_id not set")
 					}
+
 					return fmt.Sprintf("%s,%s,%s,%s", testutil.ProjectId, testutil.Region, instanceId, tokenId), nil
 				},
 				ImportState:             true,
@@ -610,14 +651,17 @@ func TestAccTelemetryRouterAccessTokenMax(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("not found: %s", "stackit_telemetryrouter_access_token.accessToken")
 					}
+
 					instanceId, ok := rs.Primary.Attributes["instance_id"]
 					if !ok {
 						return "", fmt.Errorf("instance_id not set")
 					}
+
 					tokenId, ok := rs.Primary.Attributes["access_token_id"]
 					if !ok {
 						return "", fmt.Errorf("access_token_id not set")
 					}
+
 					return fmt.Sprintf("%s,%s,%s,%s", testutil.ProjectId, testutil.Region, instanceId, tokenId), nil
 				},
 				ImportState:             true,
@@ -729,14 +773,17 @@ func TestAccTelemetryRouterDestinationOTLPBasicAuth(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("not found: %s", "stackit_telemetryrouter_destination.destination")
 					}
+
 					instanceId, ok := rs.Primary.Attributes["instance_id"]
 					if !ok {
 						return "", fmt.Errorf("instance_id not set")
 					}
+
 					destinationId, ok := rs.Primary.Attributes["destination_id"]
 					if !ok {
 						return "", fmt.Errorf("destination_id not set")
 					}
+
 					return fmt.Sprintf("%s,%s,%s,%s", testutil.ProjectId, testutil.Region, instanceId, destinationId), nil
 				},
 				ImportState:             true,
@@ -855,14 +902,17 @@ func TestAccTelemetryRouterDestinationOTLPBearerToken(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("not found: %s", "stackit_telemetryrouter_destination.destination")
 					}
+
 					instanceId, ok := rs.Primary.Attributes["instance_id"]
 					if !ok {
 						return "", fmt.Errorf("instance_id not set")
 					}
+
 					destinationId, ok := rs.Primary.Attributes["destination_id"]
 					if !ok {
 						return "", fmt.Errorf("destination_id not set")
 					}
+
 					return fmt.Sprintf("%s,%s,%s,%s", testutil.ProjectId, testutil.Region, instanceId, destinationId), nil
 				},
 				ImportState:             true,
@@ -983,14 +1033,17 @@ func TestAccTelemetryRouterDestinationS3(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("not found: %s", "stackit_telemetryrouter_destination.destination")
 					}
+
 					instanceId, ok := rs.Primary.Attributes["instance_id"]
 					if !ok {
 						return "", fmt.Errorf("instance_id not set")
 					}
+
 					destinationId, ok := rs.Primary.Attributes["destination_id"]
 					if !ok {
 						return "", fmt.Errorf("destination_id not set")
 					}
+
 					return fmt.Sprintf("%s,%s,%s,%s", testutil.ProjectId, testutil.Region, instanceId, destinationId), nil
 				},
 				ImportState:             true,
@@ -1048,15 +1101,19 @@ func testAccCheckDestroy(s *terraform.State) error {
 			if err != nil {
 				errs = append(errs, err)
 			}
+
 			wg.Done()
 		}()
 	}
+
 	wg.Wait()
+
 	return errors.Join(errs...)
 }
 
 func testAccCheckTelemetryRouterInstanceDestroy(s *terraform.State) error {
 	ctx := context.Background()
+
 	client, err := telemetryrouter.NewAPIClient(testutil.NewConfigBuilder().BuildClientOptions(testutil.TelemetryRouterCustomEndpoint, false)...)
 	if err != nil {
 		return fmt.Errorf("creating client: %w", err)
@@ -1068,6 +1125,7 @@ func testAccCheckTelemetryRouterInstanceDestroy(s *terraform.State) error {
 		if rs.Type != "stackit_telemetryrouter_instance" {
 			continue
 		}
+
 		instanceId := strings.Split(rs.Primary.ID, core.Separator)[2]
 		instancesToDestroy = append(instancesToDestroy, instanceId)
 	}
@@ -1076,6 +1134,7 @@ func testAccCheckTelemetryRouterInstanceDestroy(s *terraform.State) error {
 	if err != nil {
 		return fmt.Errorf("getting instances: %w", err)
 	}
+
 	for i := range response.TelemetryRouters {
 		if !slices.Contains(instancesToDestroy, response.TelemetryRouters[i].Id) {
 			continue
@@ -1091,11 +1150,13 @@ func testAccCheckTelemetryRouterInstanceDestroy(s *terraform.State) error {
 			return fmt.Errorf("destroying instance %s during CheckDestroy: waiting for deletion %w", response.TelemetryRouters[i].Id, err)
 		}
 	}
+
 	return nil
 }
 
 func testAccCheckTelemetryRouterAccessTokenDestroy(s *terraform.State) error {
 	ctx := context.Background()
+
 	client, err := telemetryrouter.NewAPIClient(testutil.NewConfigBuilder().BuildClientOptions(testutil.TelemetryRouterCustomEndpoint, false)...)
 	if err != nil {
 		return fmt.Errorf("creating client: %w", err)
@@ -1107,6 +1168,7 @@ func testAccCheckTelemetryRouterAccessTokenDestroy(s *terraform.State) error {
 		if rs.Type != "stackit_telemetryrouter_access_token" {
 			continue
 		}
+
 		accessTokenId := strings.Split(rs.Primary.ID, core.Separator)[3]
 		instanceId := strings.Split(rs.Primary.ID, core.Separator)[2]
 		region := strings.Split(rs.Primary.ID, core.Separator)[1]
@@ -1119,6 +1181,7 @@ func testAccCheckTelemetryRouterAccessTokenDestroy(s *terraform.State) error {
 					continue
 				}
 			}
+
 			errs = append(errs, fmt.Errorf("cannot trigger access token deletion %q: %w", accessTokenId, err))
 		}
 
@@ -1133,6 +1196,7 @@ func testAccCheckTelemetryRouterAccessTokenDestroy(s *terraform.State) error {
 
 func testAccCheckTelemetryRouterDestinationDestroy(s *terraform.State) error {
 	ctx := context.Background()
+
 	client, err := telemetryrouter.NewAPIClient(testutil.NewConfigBuilder().BuildClientOptions(testutil.TelemetryRouterCustomEndpoint, false)...)
 	if err != nil {
 		return fmt.Errorf("creating client: %w", err)
@@ -1144,6 +1208,7 @@ func testAccCheckTelemetryRouterDestinationDestroy(s *terraform.State) error {
 		if rs.Type != "stackit_telemetryrouter_destination" {
 			continue
 		}
+
 		destinationId := strings.Split(rs.Primary.ID, core.Separator)[3]
 		instanceId := strings.Split(rs.Primary.ID, core.Separator)[2]
 		region := strings.Split(rs.Primary.ID, core.Separator)[1]
@@ -1156,6 +1221,7 @@ func testAccCheckTelemetryRouterDestinationDestroy(s *terraform.State) error {
 					continue
 				}
 			}
+
 			errs = append(errs, fmt.Errorf("cannot trigger destination deletion %q: %w", destinationId, err))
 		}
 

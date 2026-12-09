@@ -20,6 +20,7 @@ func TestMapDataSourceFields(t *testing.T) {
 		input  *iaas.Server
 		region string
 	}
+
 	tests := []struct {
 		description string
 		args        args
@@ -50,6 +51,7 @@ func TestMapDataSourceFields(t *testing.T) {
 				NetworkInterfaces: types.ListNull(types.StringType),
 				KeypairName:       types.StringNull(),
 				AffinityGroup:     types.StringNull(),
+				ConfigDrive:       types.BoolValue(false),
 				UserData:          types.StringNull(),
 				CreatedAt:         types.StringNull(),
 				UpdatedAt:         types.StringNull(),
@@ -88,6 +90,7 @@ func TestMapDataSourceFields(t *testing.T) {
 						Provisioned: new(true),
 					},
 					AffinityGroup: new("group_id"),
+					ConfigDrive:   new(true),
 					CreatedAt:     new(testTimestamp()),
 					UpdatedAt:     new(testTimestamp()),
 					LaunchedAt:    new(testTimestamp()),
@@ -115,6 +118,7 @@ func TestMapDataSourceFields(t *testing.T) {
 					"provisioned": types.BoolValue(true),
 				}),
 				AffinityGroup: types.StringValue("group_id"),
+				ConfigDrive:   types.BoolValue(true),
 				CreatedAt:     types.StringValue(testTimestampValue),
 				UpdatedAt:     types.StringValue(testTimestampValue),
 				LaunchedAt:    types.StringValue(testTimestampValue),
@@ -149,6 +153,7 @@ func TestMapDataSourceFields(t *testing.T) {
 				Agent:             expectedNullAgentData,
 				KeypairName:       types.StringNull(),
 				AffinityGroup:     types.StringNull(),
+				ConfigDrive:       types.BoolValue(false),
 				UserData:          types.StringNull(),
 				CreatedAt:         types.StringNull(),
 				UpdatedAt:         types.StringNull(),
@@ -177,9 +182,11 @@ func TestMapDataSourceFields(t *testing.T) {
 			if !tt.isValid && err == nil {
 				t.Fatalf("Should have failed")
 			}
+
 			if tt.isValid && err != nil {
 				t.Fatalf("Should not have failed: %v", err)
 			}
+
 			if tt.isValid {
 				diff := cmp.Diff(tt.args.state, tt.expected)
 				if diff != "" {

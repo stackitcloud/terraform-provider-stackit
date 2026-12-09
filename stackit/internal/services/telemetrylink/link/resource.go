@@ -28,6 +28,7 @@ import (
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
 
+	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/conversion"
 	tfutils "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
@@ -69,6 +70,7 @@ var schemaDescriptions = map[string]string{
 		tfutils.FormatPossibleValues(sdkUtils.EnumSliceToStringSlice(telemetrylink.AllowedTelemetryLinkResponseStatusEnumValues)...),
 	),
 	"enabled": "Whether the Telemetry Link is enabled or not.",
+	"labels":  "Resource labels as described in the [STACKIT documentation](https://docs.stackit.cloud/platform/cost-and-billing/labels/).",
 }
 
 type Model struct {
@@ -82,6 +84,7 @@ type Model struct {
 	AccessToken          types.String `tfsdk:"access_token"`
 	AccessTokenWo        types.String `tfsdk:"access_token_wo"`
 	AccessTokenWoVersion types.Int64  `tfsdk:"access_token_wo_version"`
+	Labels               types.Map    `tfsdk:"labels"`
 	CreateTime           types.String `tfsdk:"create_time"`
 	Status               types.String `tfsdk:"status"`
 	Enabled              types.Bool   `tfsdk:"enabled"`
@@ -110,9 +113,11 @@ func (r *telemetryLinkResource) Configure(ctx context.Context, req resource.Conf
 
 func (r *telemetryLinkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) { // nolint:gocritic // function signature required by Terraform
 	var configModel Model
+
 	if req.Config.Raw.IsNull() {
 		return
 	}
+
 	resp.Diagnostics.Append(req.Config.Get(ctx, &configModel)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -249,6 +254,11 @@ func (r *telemetryLinkResource) Schema(_ context.Context, _ resource.SchemaReque
 				DeprecationMessage: "status is deprecated and will be removed after February 2027.",
 				Computed:           true,
 			},
+			"labels": schema.MapAttribute{
+				Description: schemaDescriptions["labels"],
+				ElementType: types.StringType,
+				Optional:    true,
+			},
 			"enabled": schema.BoolAttribute{
 				Description: schemaDescriptions["enabled"],
 				Optional:    true,
@@ -261,6 +271,7 @@ func (r *telemetryLinkResource) Schema(_ context.Context, _ resource.SchemaReque
 
 func (r *telemetryLinkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) { // nolint:gocritic // function signature required by Terraform
 	var planModel Model
+
 	diags := req.Plan.Get(ctx, &planModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -271,6 +282,7 @@ func (r *telemetryLinkResource) Create(ctx context.Context, req resource.CreateR
 	// plan and state models - for security measures. Write-only values should only be kept in the config
 	// model so that they never end up in the state (or plan).
 	var configModel Model
+
 	diags = req.Config.Get(ctx, &configModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -289,7 +301,7 @@ func (r *telemetryLinkResource) Create(ctx context.Context, req resource.CreateR
 	var response *telemetrylink.TelemetryLinkResponse
 	switch planModel.ResourceType.ValueString() {
 	case resourceTypeOrganization:
-		payload, err := toCreateOrUpdateOrganizationTelemetryLinkPayload(&planModel, &configModel)
+		payload, err := toCreateOrUpdateOrganizationTelemetryLinkPayload(ctx, &planModel, &configModel)
 		if err != nil {
 			core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating TelemetryLink", fmt.Sprintf("Creating API payload: %v", err))
 			return
@@ -328,7 +340,7 @@ func (r *telemetryLinkResource) Create(ctx context.Context, req resource.CreateR
 		}
 
 	case resourceTypeFolder:
-		payload, err := toCreateOrUpdateFolderTelemetryLinkPayload(&planModel, &configModel)
+		payload, err := toCreateOrUpdateFolderTelemetryLinkPayload(ctx, &planModel, &configModel)
 		if err != nil {
 			core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating TelemetryLink", fmt.Sprintf("Creating API payload: %v", err))
 			return
@@ -366,7 +378,7 @@ func (r *telemetryLinkResource) Create(ctx context.Context, req resource.CreateR
 			return
 		}
 	case resourceTypeProject:
-		payload, err := toCreateOrUpdateProjectTelemetryLinkPayload(&planModel, &configModel)
+		payload, err := toCreateOrUpdateProjectTelemetryLinkPayload(ctx, &planModel, &configModel)
 		if err != nil {
 			core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating TelemetryLink", fmt.Sprintf("Creating API payload: %v", err))
 			return
@@ -413,16 +425,19 @@ func (r *telemetryLinkResource) Create(ctx context.Context, req resource.CreateR
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating TelemetryLink", fmt.Sprintf("Processing response: %v", err))
 		return
 	}
+
 	diags = resp.State.Set(ctx, planModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "TelemetryLink created")
 }
 
 func (r *telemetryLinkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -439,8 +454,10 @@ func (r *telemetryLinkResource) Read(ctx context.Context, req resource.ReadReque
 	ctx = tflog.SetField(ctx, "resource_id", resourceID)
 	ctx = tflog.SetField(ctx, "region", region)
 
-	var err error
-	var response *telemetrylink.TelemetryLinkResponse
+	var (
+		err      error
+		response *telemetrylink.TelemetryLinkResponse
+	)
 	switch resourceType {
 	case resourceTypeOrganization:
 		response, err = r.client.GetOrganizationTelemetryLink(ctx, resourceID, region).Execute()
@@ -452,16 +469,21 @@ func (r *telemetryLinkResource) Read(ctx context.Context, req resource.ReadReque
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading TelemetryLink", fmt.Sprintf("Unsupported resource type: %s", model.ResourceType.ValueString()))
 		return
 	}
+
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
+
 		ok := errors.As(err, &oapiErr)
 		if ok && oapiErr.StatusCode == http.StatusNotFound {
 			resp.State.RemoveResource(ctx)
 			return
 		}
+
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading TelemetryLink", fmt.Sprintf("Calling API: %v", err))
+
 		return
 	}
+
 	ctx = core.LogResponse(ctx)
 
 	err = mapFields(ctx, response, &model, region)
@@ -469,11 +491,13 @@ func (r *telemetryLinkResource) Read(ctx context.Context, req resource.ReadReque
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading TelemetryLink", fmt.Sprintf("Processing response: %v", err))
 		return
 	}
+
 	diags = resp.State.Set(ctx, model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "TelemetryLink read", map[string]interface{}{
 		"resource_type": resourceType,
 		"resource_id":   resourceID,
@@ -483,6 +507,7 @@ func (r *telemetryLinkResource) Read(ctx context.Context, req resource.ReadReque
 func (r *telemetryLinkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) { // nolint:gocritic // function signature required by Terraform
 	// the regular plan model one always uses in the update implementation
 	var planModel Model
+
 	diags := req.Plan.Get(ctx, &planModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -492,6 +517,7 @@ func (r *telemetryLinkResource) Update(ctx context.Context, req resource.UpdateR
 	// the state model - contains the "previous" values and is needed to compare the old write-only version field
 	// values to the new ones
 	var stateModel Model
+
 	diags = req.State.Get(ctx, &stateModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -502,6 +528,7 @@ func (r *telemetryLinkResource) Update(ctx context.Context, req resource.UpdateR
 	// plan and state models - for security measures. Write-only values should be only kept in the config model
 	// so that they never end up in the state (or plan).
 	var configModel Model
+
 	diags = req.Config.Get(ctx, &configModel)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -522,7 +549,7 @@ func (r *telemetryLinkResource) Update(ctx context.Context, req resource.UpdateR
 	var response *telemetrylink.TelemetryLinkResponse
 	switch resourceType {
 	case resourceTypeOrganization:
-		payload, err := toPartialUpdateOrganizationTelemetryLinkPayload(&planModel, &stateModel, &configModel)
+		payload, err := toPartialUpdateOrganizationTelemetryLinkPayload(ctx, &planModel, &stateModel, &configModel)
 		if err != nil {
 			core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating TelemetryLink", fmt.Sprintf("Creating API payload: %v", err))
 			return
@@ -544,7 +571,7 @@ func (r *telemetryLinkResource) Update(ctx context.Context, req resource.UpdateR
 			return
 		}
 	case resourceTypeFolder:
-		payload, err := toPartialUpdateFolderTelemetryLinkPayload(&planModel, &stateModel, &configModel)
+		payload, err := toPartialUpdateFolderTelemetryLinkPayload(ctx, &planModel, &stateModel, &configModel)
 		if err != nil {
 			core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating TelemetryLink", fmt.Sprintf("Creating API payload: %v", err))
 			return
@@ -566,7 +593,7 @@ func (r *telemetryLinkResource) Update(ctx context.Context, req resource.UpdateR
 			return
 		}
 	case resourceTypeProject:
-		payload, err := toPartialUpdateProjectTelemetryLinkPayload(&planModel, &stateModel, &configModel)
+		payload, err := toPartialUpdateProjectTelemetryLinkPayload(ctx, &planModel, &stateModel, &configModel)
 		if err != nil {
 			core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating TelemetryLink", fmt.Sprintf("Creating API payload: %v", err))
 			return
@@ -603,6 +630,7 @@ func (r *telemetryLinkResource) Update(ctx context.Context, req resource.UpdateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	tflog.Info(ctx, "TelemetryLink updated", map[string]interface{}{
 		"resource_type": resourceType,
 		"resource_id":   resourceID,
@@ -611,6 +639,7 @@ func (r *telemetryLinkResource) Update(ctx context.Context, req resource.UpdateR
 
 func (r *telemetryLinkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) { // nolint:gocritic // function signature required by Terraform
 	var model Model
+
 	diags := req.State.Get(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -733,12 +762,18 @@ func getAccessTokenForUpdate(planModel, stateModel, configModel *Model) *string 
 	return nil
 }
 
-func toCreateOrUpdateOrganizationTelemetryLinkPayload(planModel, configModel *Model) (*telemetrylink.CreateOrUpdateOrganizationTelemetryLinkPayload, error) {
+func toCreateOrUpdateOrganizationTelemetryLinkPayload(ctx context.Context, planModel, configModel *Model) (*telemetrylink.CreateOrUpdateOrganizationTelemetryLinkPayload, error) {
 	if planModel == nil {
 		return nil, fmt.Errorf("missing plan model")
 	}
+
 	if configModel == nil {
 		return nil, fmt.Errorf("missing config model")
+	}
+
+	labels, err := tfutils.LabelsToPayload(ctx, planModel.Labels)
+	if err != nil {
+		return nil, fmt.Errorf("converting labels: %w", err)
 	}
 
 	return &telemetrylink.CreateOrUpdateOrganizationTelemetryLinkPayload{
@@ -747,15 +782,22 @@ func toCreateOrUpdateOrganizationTelemetryLinkPayload(planModel, configModel *Mo
 		TelemetryRouterId: planModel.TelemetryRouterID.ValueString(),
 		AccessToken:       getAccessTokenForCreate(planModel, configModel),
 		Enabled:           planModel.Enabled.ValueBoolPointer(),
+		ResourceLabels:    &labels,
 	}, nil
 }
 
-func toCreateOrUpdateFolderTelemetryLinkPayload(planModel, configModel *Model) (*telemetrylink.CreateOrUpdateFolderTelemetryLinkPayload, error) {
+func toCreateOrUpdateFolderTelemetryLinkPayload(ctx context.Context, planModel, configModel *Model) (*telemetrylink.CreateOrUpdateFolderTelemetryLinkPayload, error) {
 	if planModel == nil {
 		return nil, fmt.Errorf("missing plan model")
 	}
+
 	if configModel == nil {
 		return nil, fmt.Errorf("missing config model")
+	}
+
+	labels, err := tfutils.LabelsToPayload(ctx, planModel.Labels)
+	if err != nil {
+		return nil, fmt.Errorf("converting labels: %w", err)
 	}
 
 	return &telemetrylink.CreateOrUpdateFolderTelemetryLinkPayload{
@@ -764,15 +806,22 @@ func toCreateOrUpdateFolderTelemetryLinkPayload(planModel, configModel *Model) (
 		TelemetryRouterId: planModel.TelemetryRouterID.ValueString(),
 		AccessToken:       getAccessTokenForCreate(planModel, configModel),
 		Enabled:           planModel.Enabled.ValueBoolPointer(),
+		ResourceLabels:    &labels,
 	}, nil
 }
 
-func toCreateOrUpdateProjectTelemetryLinkPayload(planModel, configModel *Model) (*telemetrylink.CreateOrUpdateProjectTelemetryLinkPayload, error) {
+func toCreateOrUpdateProjectTelemetryLinkPayload(ctx context.Context, planModel, configModel *Model) (*telemetrylink.CreateOrUpdateProjectTelemetryLinkPayload, error) {
 	if planModel == nil {
 		return nil, fmt.Errorf("missing plan model")
 	}
+
 	if configModel == nil {
 		return nil, fmt.Errorf("missing config model")
+	}
+
+	labels, err := tfutils.LabelsToPayload(ctx, planModel.Labels)
+	if err != nil {
+		return nil, fmt.Errorf("converting labels: %w", err)
 	}
 
 	return &telemetrylink.CreateOrUpdateProjectTelemetryLinkPayload{
@@ -781,18 +830,26 @@ func toCreateOrUpdateProjectTelemetryLinkPayload(planModel, configModel *Model) 
 		TelemetryRouterId: planModel.TelemetryRouterID.ValueString(),
 		AccessToken:       getAccessTokenForCreate(planModel, configModel),
 		Enabled:           planModel.Enabled.ValueBoolPointer(),
+		ResourceLabels:    &labels,
 	}, nil
 }
 
-func toPartialUpdateOrganizationTelemetryLinkPayload(planModel, stateModel, configModel *Model) (*telemetrylink.PartialUpdateOrganizationTelemetryLinkPayload, error) {
+func toPartialUpdateOrganizationTelemetryLinkPayload(ctx context.Context, planModel, stateModel, configModel *Model) (*telemetrylink.PartialUpdateOrganizationTelemetryLinkPayload, error) {
 	if planModel == nil {
 		return nil, fmt.Errorf("missing plan model")
 	}
+
 	if stateModel == nil {
 		return nil, fmt.Errorf("missing state model")
 	}
+
 	if configModel == nil {
 		return nil, fmt.Errorf("missing config model")
+	}
+
+	labels, err := conversion.ToLabelsMapPartialUpdatePayload(ctx, stateModel.Labels, planModel.Labels)
+	if err != nil {
+		return nil, fmt.Errorf("converting labels: %w", err)
 	}
 
 	return &telemetrylink.PartialUpdateOrganizationTelemetryLinkPayload{
@@ -803,18 +860,26 @@ func toPartialUpdateOrganizationTelemetryLinkPayload(planModel, stateModel, conf
 		TelemetryRouterId: planModel.TelemetryRouterID.ValueStringPointer(),
 		AccessToken:       getAccessTokenForUpdate(planModel, stateModel, configModel),
 		Enabled:           planModel.Enabled.ValueBoolPointer(),
+		ResourceLabels:    &labels,
 	}, nil
 }
 
-func toPartialUpdateFolderTelemetryLinkPayload(planModel, stateModel, configModel *Model) (*telemetrylink.PartialUpdateFolderTelemetryLinkPayload, error) {
+func toPartialUpdateFolderTelemetryLinkPayload(ctx context.Context, planModel, stateModel, configModel *Model) (*telemetrylink.PartialUpdateFolderTelemetryLinkPayload, error) {
 	if planModel == nil {
 		return nil, fmt.Errorf("missing plan model")
 	}
+
 	if stateModel == nil {
 		return nil, fmt.Errorf("missing state model")
 	}
+
 	if configModel == nil {
 		return nil, fmt.Errorf("missing config model")
+	}
+
+	labels, err := conversion.ToLabelsMapPartialUpdatePayload(ctx, stateModel.Labels, planModel.Labels)
+	if err != nil {
+		return nil, fmt.Errorf("converting labels: %w", err)
 	}
 
 	return &telemetrylink.PartialUpdateFolderTelemetryLinkPayload{
@@ -823,18 +888,26 @@ func toPartialUpdateFolderTelemetryLinkPayload(planModel, stateModel, configMode
 		TelemetryRouterId: planModel.TelemetryRouterID.ValueStringPointer(),
 		AccessToken:       getAccessTokenForUpdate(planModel, stateModel, configModel),
 		Enabled:           planModel.Enabled.ValueBoolPointer(),
+		ResourceLabels:    &labels,
 	}, nil
 }
 
-func toPartialUpdateProjectTelemetryLinkPayload(planModel, stateModel, configModel *Model) (*telemetrylink.PartialUpdateProjectTelemetryLinkPayload, error) {
+func toPartialUpdateProjectTelemetryLinkPayload(ctx context.Context, planModel, stateModel, configModel *Model) (*telemetrylink.PartialUpdateProjectTelemetryLinkPayload, error) {
 	if planModel == nil {
 		return nil, fmt.Errorf("missing plan model")
 	}
+
 	if stateModel == nil {
 		return nil, fmt.Errorf("missing state model")
 	}
+
 	if configModel == nil {
 		return nil, fmt.Errorf("missing config model")
+	}
+
+	labels, err := conversion.ToLabelsMapPartialUpdatePayload(ctx, stateModel.Labels, planModel.Labels)
+	if err != nil {
+		return nil, fmt.Errorf("converting labels: %w", err)
 	}
 
 	return &telemetrylink.PartialUpdateProjectTelemetryLinkPayload{
@@ -843,13 +916,15 @@ func toPartialUpdateProjectTelemetryLinkPayload(planModel, stateModel, configMod
 		TelemetryRouterId: planModel.TelemetryRouterID.ValueStringPointer(),
 		AccessToken:       getAccessTokenForUpdate(planModel, stateModel, configModel),
 		Enabled:           planModel.Enabled.ValueBoolPointer(),
+		ResourceLabels:    &labels,
 	}, nil
 }
 
-func mapFields(_ context.Context, link *telemetrylink.TelemetryLinkResponse, model *Model, region string) error {
+func mapFields(ctx context.Context, link *telemetrylink.TelemetryLinkResponse, model *Model, region string) error {
 	if link == nil {
 		return fmt.Errorf("link is nil")
 	}
+
 	if model == nil {
 		return fmt.Errorf("model is nil")
 	}
@@ -862,6 +937,13 @@ func mapFields(_ context.Context, link *telemetrylink.TelemetryLinkResponse, mod
 	model.CreateTime = types.StringValue(link.CreateTime.Format(time.RFC3339))
 	model.Status = types.StringValue(string(link.Status))
 	model.Enabled = types.BoolValue(link.Enabled)
+
+	labels, err := tfutils.MapLabels(ctx, link.ResourceLabels, model.Labels)
+	if err != nil {
+		return fmt.Errorf("mapping labels: %w", err)
+	}
+
+	model.Labels = labels
 
 	return nil
 }

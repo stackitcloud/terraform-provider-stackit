@@ -64,6 +64,9 @@ resource "stackit_loadbalancer" "example" {
   project_id = var.project_id
   name       = "example-load-balancer"
   plan_id    = "p10"
+  labels = {
+    "key" = "value"
+  }
   target_pools = [
     {
       name        = "example-target-pool"
@@ -75,11 +78,20 @@ resource "stackit_loadbalancer" "example" {
         }
       ]
       active_health_check = {
+        alt_port            = 8080
         healthy_threshold   = 10
         interval            = "3s"
         interval_jitter     = "3s"
         timeout             = "3s"
         unhealthy_threshold = 10
+        http_health_checks = {
+          path      = "/health"
+          ok_status = ["200"]
+          tls = {
+            enabled   = true
+            custom_ca = chomp(file("path/to/PEM_formatted_CA"))
+          }
+        }
       }
     }
   ]
@@ -102,6 +114,7 @@ resource "stackit_loadbalancer" "example" {
   ]
   external_address = stackit_public_ip.public-ip.ip
   options = {
+    access_logs          = true
     private_network_only = false
   }
 }
@@ -209,3 +222,4 @@ resource "stackit_network_interface" "nic" {
   security_group_ids = [stackit_security_group.target_sg.security_group_id]
 }
 # End of advanced example
+

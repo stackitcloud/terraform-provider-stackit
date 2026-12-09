@@ -7,6 +7,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -38,6 +39,7 @@ import (
 	postgresflex "github.com/stackitcloud/stackit-sdk-go/services/postgresflex/v3api"
 	rabbitmq "github.com/stackitcloud/stackit-sdk-go/services/rabbitmq/v2api"
 	redis "github.com/stackitcloud/stackit-sdk-go/services/redis/v2api"
+	registry "github.com/stackitcloud/stackit-sdk-go/services/registry/v1api"
 	resourcemanager "github.com/stackitcloud/stackit-sdk-go/services/resourcemanager/v0api"
 	scf "github.com/stackitcloud/stackit-sdk-go/services/scf/v1api"
 	secretsmanagerV1Alpha "github.com/stackitcloud/stackit-sdk-go/services/secretsmanager/v1alphaapi"
@@ -65,6 +67,7 @@ type ClientFactory interface {
 	newAuthorizationV2Client() (authorization.DefaultAPI, error)
 	newAutomationV1Client() (automation.DefaultAPI, error)
 	newCdnV1Client() (cdn.DefaultAPI, error)
+	newContainerRegistryV1Client() (registry.DefaultAPI, error)
 	newDnsV1Client() (dns.DefaultAPI, error)
 	newDremioV1BetaClient() (dremio.DefaultAPI, error)
 	newEdgeV1Client() (edge.DefaultAPI, error)
@@ -105,6 +108,7 @@ type ClientFactory interface {
 
 func initClientCollection(clientFactory ClientFactory) (*ClientCollection, error) {
 	var g errgroup.Group
+
 	cc := &ClientCollection{}
 
 	// initialize clients in parallel
@@ -118,6 +122,10 @@ func initClientCollection(clientFactory ClientFactory) (*ClientCollection, error
 	g.Go(func() (err error) { cc.VpnV1Client, err = clientFactory.newVpnV1Client(); return err })
 	g.Go(func() (err error) { cc.IaaSv2AlphaClient, err = clientFactory.newIaaSV2AlphaClient(); return err })
 	g.Go(func() (err error) { cc.CdnV1Client, err = clientFactory.newCdnV1Client(); return err })
+	g.Go(func() (err error) {
+		cc.ContainerRegistryV1Client, err = clientFactory.newContainerRegistryV1Client()
+		return err
+	})
 	g.Go(func() (err error) { cc.PostgresflexV3Client, err = clientFactory.newPostgresflexV3Client(); return err })
 	g.Go(func() (err error) { cc.AlbV2Client, err = clientFactory.newAlbV2Client(); return err })
 	g.Go(func() (err error) { cc.SkeV2Client, err = clientFactory.newSkeV2Client(); return err })
@@ -215,13 +223,15 @@ type DefaultClientFactory struct {
 	ProviderDefaultRegion string
 }
 
-func (f *DefaultClientFactory) defaultConfigOptions(customEndpoint string) []config.ConfigurationOption {
+func (f *DefaultClientFactory) defaultConfigOptions(customEndpoint string, additionalRetryStatusCodes ...int) []config.ConfigurationOption {
 	// Retry HTTP 429 rate limits for every service, outside the authentication transport.
+	// Services can opt in to retrying additional status codes.
 	retryRoundTripper := &RetryTransport{
-		Base:        f.RoundTripper,
-		MaxRetries:  defaultMaxRetries,
-		BaseBackoff: defaultBaseBackoff,
-		MaxJitter:   defaultMaxJitter, // Always added to wait time
+		Base:                       f.RoundTripper,
+		MaxRetries:                 defaultMaxRetries,
+		BaseBackoff:                defaultBaseBackoff,
+		MaxJitter:                  defaultMaxJitter, // Always added to wait time
+		AdditionalRetryStatusCodes: additionalRetryStatusCodes,
 	}
 
 	apiClientConfigOptions := []config.ConfigurationOption{
@@ -500,6 +510,17 @@ func (f *DefaultClientFactory) newCdnV1Client() (cdn.DefaultAPI, error) {
 	return apiClient.DefaultAPI, nil
 }
 
+func (f *DefaultClientFactory) newContainerRegistryV1Client() (registry.DefaultAPI, error) {
+	apiClientConfigOptions := f.defaultConfigOptions(f.CustomEndpoints.ContainerRegistryCustomEndpoint)
+
+	apiClient, err := registry.NewAPIClient(apiClientConfigOptions...)
+	if err != nil {
+		return nil, fmt.Errorf("configuring ContainerRegistryV1 client: %w. This is an error related to the provider configuration, not to the resource configuration", err)
+	}
+
+	return apiClient.DefaultAPI, nil
+}
+
 func (f *DefaultClientFactory) newIaaSV2AlphaClient() (iaasV2Alpha.DefaultAPI, error) {
 	apiClientConfigOptions := f.defaultConfigOptions(f.CustomEndpoints.IaaSCustomEndpoint)
 
@@ -545,7 +566,13 @@ func (f *DefaultClientFactory) newAuthorizationV2Client() (authorization.Default
 }
 
 func (f *DefaultClientFactory) newDnsV1Client() (dns.DefaultAPI, error) {
-	apiClientConfigOptions := f.defaultConfigOptions(f.CustomEndpoints.DnsCustomEndpoint)
+	apiClientConfigOptions := f.defaultConfigOptions(
+		f.CustomEndpoints.DnsCustomEndpoint,
+		http.StatusRequestTimeout,
+		http.StatusBadGateway,
+		http.StatusServiceUnavailable,
+		http.StatusGatewayTimeout,
+	)
 
 	apiClient, err := dns.NewAPIClient(apiClientConfigOptions...)
 	if err != nil {
@@ -645,7 +672,7 @@ func (f *DefaultClientFactory) newModelExperimentsV1Client() (modelexperiments.D
 
 func (f *DefaultClientFactory) newDremioV1BetaClient() (dremio.DefaultAPI, error) {
 	apiClientConfigOptions := f.defaultConfigOptions(f.CustomEndpoints.DremioCustomEndpoint)
-	apiClientConfigOptions = append(apiClientConfigOptions, config.WithRegion("eu01"))
+
 	apiClient, err := dremio.NewAPIClient(apiClientConfigOptions...)
 	if err != nil {
 		return nil, fmt.Errorf("configuring DremioV1Beta client: %w. This is an error related to the provider configuration, not to the resource configuration", err)
@@ -699,12 +726,15 @@ func (f *DefaultClientFactory) newObservabilityV1Client() (observability.Default
 	return apiClient.DefaultAPI, nil
 }
 
-// RetryTransport wraps an underlying RoundTripper to retry on HTTP 429 rate limit errors with jitter.
+// RetryTransport wraps an underlying RoundTripper to retry on HTTP 429 and configured additional status codes with jitter.
 type RetryTransport struct {
 	Base        http.RoundTripper
 	MaxRetries  int
 	BaseBackoff time.Duration
 	MaxJitter   time.Duration
+	// AdditionalRetryStatusCodes are retried in addition to HTTP 429, which is always retried.
+	// Retrying additional status codes is not yet generally available (GA) and is intended only for selected services.
+	AdditionalRetryStatusCodes []int
 }
 
 func (t *RetryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -731,13 +761,16 @@ func (t *RetryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 
-	var resp *http.Response
-	var err error
+	var (
+		resp *http.Response
+		err  error
+	)
 
 	for attempt := 0; attempt <= t.MaxRetries; attempt++ {
 		reqClone := req.Clone(req.Context())
 		if getBody != nil {
 			var bodyErr error
+
 			reqClone.Body, bodyErr = getBody()
 			if bodyErr != nil {
 				return nil, bodyErr
@@ -746,8 +779,8 @@ func (t *RetryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 		resp, err = base.RoundTrip(reqClone)
 
-		// If success or non-429 error, return immediately
-		if err != nil || resp.StatusCode != http.StatusTooManyRequests {
+		// Return transport errors and responses with non-retryable status codes immediately.
+		if err != nil || (resp.StatusCode != http.StatusTooManyRequests && !slices.Contains(t.AdditionalRetryStatusCodes, resp.StatusCode)) {
 			return resp, err
 		}
 

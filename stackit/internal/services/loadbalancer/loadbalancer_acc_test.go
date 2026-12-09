@@ -59,19 +59,25 @@ var testConfigVarsMax = config.Variables{
 
 	"target_display_name": config.StringVariable("example-target"),
 
-	"sni_target_pool_name":                config.StringVariable("example-target-pool"),
-	"sni_target_port":                     config.StringVariable("5432"),
-	"sni_listener_port":                   config.StringVariable("5432"),
-	"sni_listener_protocol":               config.StringVariable("PROTOCOL_TLS_PASSTHROUGH"),
-	"sni_idle_timeout":                    config.StringVariable("42s"),
-	"sni_listener_display_name":           config.StringVariable("example-listener"),
-	"sni_listener_server_name_indicators": config.StringVariable("acc-test.runs.onstackit.cloud"),
-	"sni_healthy_threshold":               config.StringVariable("3"),
-	"sni_health_interval":                 config.StringVariable("10s"),
-	"sni_health_interval_jitter":          config.StringVariable("5s"),
-	"sni_health_timeout":                  config.StringVariable("10s"),
-	"sni_unhealthy_threshold":             config.StringVariable("3"),
-	"sni_use_source_ip_address":           config.StringVariable("true"),
+	"sni_target_pool_name":                     config.StringVariable("example-target-pool"),
+	"sni_target_port":                          config.StringVariable("5432"),
+	"sni_listener_port":                        config.StringVariable("5432"),
+	"sni_listener_protocol":                    config.StringVariable("PROTOCOL_TLS_PASSTHROUGH"),
+	"sni_idle_timeout":                         config.StringVariable("42s"),
+	"sni_listener_display_name":                config.StringVariable("example-listener"),
+	"sni_listener_server_name_indicators":      config.StringVariable("acc-test.runs.onstackit.cloud"),
+	"sni_healthy_threshold":                    config.StringVariable("3"),
+	"sni_health_alt_port":                      config.StringVariable("8080"),
+	"sni_health_http_path":                     config.StringVariable("/health"),
+	"sni_health_http_ok_status":                config.StringVariable("200"),
+	"sni_health_http_tls_enabled":              config.StringVariable("true"),
+	"sni_health_http_tls_skip_cert_validation": config.StringVariable("false"),
+	"sni_health_http_tls_custom_ca":            config.StringVariable("-----BEGIN CERTIFICATE-----\nMIIDCzCCAfOgAwIBAgIUTyPsTWC9ly7o+wNFYm0uu1+P8IEwDQYJKoZIhvcNAQEL\nBQAwFTETMBEGA1UEAwwKTXlDdXN0b21DQTAeFw0yNTAyMTkxOTI0MjBaFw0yNjAy\nMTkxOTI0MjBaMBUxEzARBgNVBAMMCk15Q3VzdG9tQ0EwggEiMA0GCSqGSIb3DQEB\nAQUAA4IBDwAwggEKAoIBAQCQMEYKbiNxU37fEwBOxkvCshBR+0MwxwLW8Mi3/pvo\nn3huxjcm7EaKW9r7kIaoHXbTS1tnO6rHAHKBDxzuoYD7C2SMSiLxddquNRvpkLaP\n8qAXneQY2VP7LzsAgsC04PKG0YC1NgF5sJGsiWIRGIm+csYLnPMnwaAGx4IvY6mH\nAmM64b6QRCg36LK+P6N9KTvSQLvvmFdkA2sDToCmN/Amp6xNDFq+aQGLwdQQqHDP\nTaUqPmEyiFHKvFUaFMNQVk8B1Om8ASo69m8U3Eat4ZOVW1titE393QkOdA6ZypMC\nrJJpeNNLLJq3mIOWOd7GEyAvjUfmJwGhqEFS7lMG67hnAgMBAAGjUzBRMB0GA1Ud\nDgQWBBSk/IM5jaOAJL3/Knyq3cVva04YZDAfBgNVHSMEGDAWgBSk/IM5jaOAJL3/\nKnyq3cVva04YZDAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQBe\nZ/mE8rNIbNbHQep/VppshaZUzgdy4nsmh0wvxMuHIQP0KHrxLCkhOn7A9fu4mY/P\nQ+8QqlnjTsM4cqiuFcd5V1Nk9VF/e5X3HXCDHh/jBFw+O5TGVAR/7DBw31lYv/Lt\nHakkjQCdawuvH3osO/UkElM/i2KC+iYBavTenm97AR7WGgW15/MIqxNaYE+nJth/\ndcVD0b5qSuYQaEmZ3CzMUi188R+go5ozCf2cOaa+3/LEYAaI3vKiSE8KTsshyoKm\nO6YZqrVxQCWCDTOsd28k7lHt8wJ+jzYcjCu60DUpg1ZpY+ZnmrE8vPPDb/zXhBn6\n/llXTWOUjmuTKnGsIDP5\n-----END CERTIFICATE-----"),
+	"sni_health_interval":                      config.StringVariable("10s"),
+	"sni_health_interval_jitter":               config.StringVariable("5s"),
+	"sni_health_timeout":                       config.StringVariable("10s"),
+	"sni_unhealthy_threshold":                  config.StringVariable("3"),
+	"sni_use_source_ip_address":                config.StringVariable("true"),
 
 	"udp_target_pool_name":      config.StringVariable("udp-target-pool"),
 	"udp_target_port":           config.StringVariable("53"),
@@ -80,8 +86,10 @@ var testConfigVarsMax = config.Variables{
 	"udp_idle_timeout":          config.StringVariable("43s"),
 	"udp_listener_display_name": config.StringVariable("udp-listener"),
 
+	"access_logs":          config.StringVariable("true"),
 	"private_network_only": config.StringVariable("false"),
 	"acl":                  config.StringVariable("192.168.0.0/24"),
+	"label_value":          config.StringVariable("test"),
 
 	"observability_logs_push_url":               config.StringVariable("https://logs.observability.dummy.stackit.cloud"),
 	"observability_metrics_push_url":            config.StringVariable("https://metrics.observability.dummy.stackit.cloud"),
@@ -104,6 +112,7 @@ func configVarsMinUpdated() config.Variables {
 
 	tempConfig["listener_protocol"] = config.StringVariable("PROTOCOL_TCP")
 	tempConfig["listener_port"] = config.StringVariable("6543")
+
 	return tempConfig
 }
 
@@ -112,6 +121,8 @@ func configVarsMaxUpdated() config.Variables {
 	maps.Copy(tempConfig, testConfigVarsMax)
 	tempConfig["plan_id"] = config.StringVariable("p50")
 	tempConfig["acl"] = config.StringVariable("10.2.1.0/24")
+	tempConfig["access_logs"] = config.StringVariable("false")
+	tempConfig["label_value"] = config.StringVariable("test-updated")
 	tempConfig["target_display_name"] = config.StringVariable("example-target-updated")
 
 	tempConfig["sni_target_pool_name"] = config.StringVariable("example-target-pool-updated")
@@ -136,6 +147,17 @@ func configVarsMaxUpdated() config.Variables {
 
 	tempConfig["observability_logs_push_url"] = config.StringVariable("https://logs.observability.dummy.stackit.cloud")
 	tempConfig["observability_metrics_push_url"] = config.StringVariable("https://metrics.observability.dummy.stackit.cloud")
+
+	return tempConfig
+}
+
+// configVarsMaxTlsDefaults sets the health check tls config to default values only
+func configVarsMaxTlsDefaults() config.Variables {
+	tempConfig := configVarsMaxUpdated()
+	tempConfig["sni_health_http_tls_enabled"] = config.StringVariable("false")
+	tempConfig["sni_health_http_tls_skip_cert_validation"] = config.StringVariable("false")
+	tempConfig["sni_health_http_tls_custom_ca"] = config.StringVariable("")
+
 	return tempConfig
 }
 
@@ -247,14 +269,17 @@ func TestAccLoadBalancerResourceMin(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("couldn't find resource stackit_loadbalancer.loadbalancer")
 					}
+
 					name, ok := r.Primary.Attributes["name"]
 					if !ok {
 						return "", fmt.Errorf("couldn't find attribute name")
 					}
+
 					region, ok := r.Primary.Attributes["region"]
 					if !ok {
 						return "", fmt.Errorf("couldn't find attribute region")
 					}
+
 					return fmt.Sprintf("%s,%s,%s", testutil.ProjectId, region, name), nil
 				},
 				ImportState:             true,
@@ -333,7 +358,16 @@ func TestAccLoadBalancerResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "disable_security_group_assignment", testutil.ConvertConfigVariable(testConfigVarsMax["disable_security_group_assignment"])),
 					resource.TestCheckResourceAttrSet("stackit_loadbalancer.loadbalancer", "security_group_id"),
 					resource.TestCheckResourceAttrSet("stackit_loadbalancer.loadbalancer", "load_balancer_security_group_id"),
+					resource.TestCheckResourceAttrSet("stackit_loadbalancer.loadbalancer", "status"),
 					resource.TestCheckResourceAttrSet("stackit_loadbalancer.loadbalancer", "version"),
+					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "labels.env", testutil.ConvertConfigVariable(testConfigVarsMax["label_value"])),
+					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "options.access_logs", testutil.ConvertConfigVariable(testConfigVarsMax["access_logs"])),
+					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.alt_port", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_alt_port"])),
+					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.path", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_path"])),
+					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.ok_status.0", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_ok_status"])),
+					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_tls_enabled"])),
+					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.skip_certificate_validation", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_tls_skip_cert_validation"])),
+					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.custom_ca", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_tls_custom_ca"])),
 
 					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "listeners.0.display_name", testutil.ConvertConfigVariable(testConfigVarsMax["sni_listener_display_name"])),
 					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "listeners.0.port", testutil.ConvertConfigVariable(testConfigVarsMax["sni_listener_port"])),
@@ -418,7 +452,16 @@ func TestAccLoadBalancerResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "disable_security_group_assignment", testutil.ConvertConfigVariable(testConfigVarsMax["disable_security_group_assignment"])),
 					resource.TestCheckResourceAttrSet("data.stackit_loadbalancer.loadbalancer", "security_group_id"),
 					resource.TestCheckResourceAttrSet("data.stackit_loadbalancer.loadbalancer", "load_balancer_security_group_id"),
+					resource.TestCheckResourceAttrSet("data.stackit_loadbalancer.loadbalancer", "status"),
 					resource.TestCheckResourceAttrSet("data.stackit_loadbalancer.loadbalancer", "version"),
+					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "labels.env", testutil.ConvertConfigVariable(testConfigVarsMax["label_value"])),
+					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "options.access_logs", testutil.ConvertConfigVariable(testConfigVarsMax["access_logs"])),
+					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.alt_port", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_alt_port"])),
+					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.path", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_path"])),
+					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.ok_status.0", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_ok_status"])),
+					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_tls_enabled"])),
+					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.skip_certificate_validation", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_tls_skip_cert_validation"])),
+					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.custom_ca", testutil.ConvertConfigVariable(testConfigVarsMax["sni_health_http_tls_custom_ca"])),
 
 					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.name", testutil.ConvertConfigVariable(testConfigVarsMax["sni_target_pool_name"])),
 					resource.TestCheckResourceAttr("data.stackit_loadbalancer.loadbalancer", "target_pools.0.target_port", testutil.ConvertConfigVariable(testConfigVarsMax["sni_target_port"])),
@@ -472,14 +515,17 @@ func TestAccLoadBalancerResourceMax(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("couldn't find resource stackit_loadbalancer.loadbalancer")
 					}
+
 					name, ok := r.Primary.Attributes["name"]
 					if !ok {
 						return "", fmt.Errorf("couldn't find attribute name")
 					}
+
 					region, ok := r.Primary.Attributes["region"]
 					if !ok {
 						return "", fmt.Errorf("couldn't find attribute region")
 					}
+
 					return fmt.Sprintf("%s,%s,%s", testutil.ProjectId, region, name), nil
 				},
 				ImportState:             true,
@@ -566,6 +612,22 @@ func TestAccLoadBalancerResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttrSet("stackit_loadbalancer_observability_credential.metrics", "credentials_ref"),
 				),
 			},
+			// Update the health check tls config to default values only (equivalent to `tls = {}`).
+			// Checks that the API returns the tls config, otherwise the apply fails with an inconsistent result.
+			{
+				ConfigVariables: configVarsMaxTlsDefaults(),
+				Config:          testutil.NewConfigBuilder().BuildProviderConfig() + resourceMaxConfig,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("stackit_loadbalancer.loadbalancer", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.enabled", "false"),
+					resource.TestCheckResourceAttr("stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.skip_certificate_validation", "false"),
+					resource.TestCheckNoResourceAttr("stackit_loadbalancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.custom_ca"),
+				),
+			},
 			// Deletion is done by the framework implicitly
 		},
 	})
@@ -573,6 +635,7 @@ func TestAccLoadBalancerResourceMax(t *testing.T) {
 
 func testAccCheckLoadBalancerDestroy(s *terraform.State) error {
 	ctx := context.Background()
+
 	client, err := loadbalancer.NewAPIClient(testutil.NewConfigBuilder().BuildClientOptions(testutil.LoadBalancerCustomEndpoint, false)...)
 	if err != nil {
 		return fmt.Errorf("creating client: %w", err)
@@ -582,6 +645,7 @@ func testAccCheckLoadBalancerDestroy(s *terraform.State) error {
 	if testutil.Region != "" {
 		region = testutil.Region
 	}
+
 	loadbalancersToDestroy := []string{}
 	for _, rs := range s.RootModule().Resources {
 		if rs.Type != "stackit_loadbalancer" {
@@ -607,16 +671,19 @@ func testAccCheckLoadBalancerDestroy(s *terraform.State) error {
 		if items[i].Name == nil {
 			continue
 		}
+
 		if utils.Contains(loadbalancersToDestroy, *items[i].Name) {
 			_, err := client.DefaultAPI.DeleteLoadBalancer(ctx, testutil.ProjectId, region, *items[i].Name).Execute()
 			if err != nil {
 				return fmt.Errorf("destroying load balancer %s during CheckDestroy: %w", *items[i].Name, err)
 			}
+
 			_, err = wait.DeleteLoadBalancerWaitHandler(ctx, client.DefaultAPI, testutil.ProjectId, region, *items[i].Name).WaitWithContext(ctx)
 			if err != nil {
 				return fmt.Errorf("destroying load balancer %s during CheckDestroy: waiting for deletion %w", *items[i].Name, err)
 			}
 		}
 	}
+
 	return nil
 }
