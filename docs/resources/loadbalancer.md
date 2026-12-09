@@ -116,7 +116,6 @@ resource "stackit_loadbalancer" "example" {
   ]
   listeners = [
     {
-      name         = "example-listener"
       display_name = "example-listener"
       port         = 80
       protocol     = "PROTOCOL_TCP"

@@ -97,7 +97,6 @@ resource "stackit_loadbalancer" "example" {
   ]
   listeners = [
     {
-      name         = "example-listener"
       display_name = "example-listener"
       port         = 80
       protocol     = "PROTOCOL_TCP"
@@ -223,3 +222,4 @@ resource "stackit_network_interface" "nic" {
   security_group_ids = [stackit_security_group.target_sg.security_group_id]
 }
 # End of advanced example
+
