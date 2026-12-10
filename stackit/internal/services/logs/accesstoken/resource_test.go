@@ -42,6 +42,7 @@ func fixtureModel(mods ...func(model *Model)) *Model {
 		Lifetime:          types.Int32{},
 		Permissions:       types.ListNull(types.StringType),
 		Status:            types.StringValue("active"),
+		Labels:            types.MapNull(types.StringType),
 		RotateWhenChanged: types.MapNull(types.StringType),
 	}
 	for _, mod := range mods {
@@ -79,6 +80,7 @@ func TestMapFields(t *testing.T) {
 				accessToken.Creator = "testUser"
 				accessToken.Expires = false
 				accessToken.ValidUntil = new(testTime)
+				accessToken.Labels = &map[string]string{"key": "value"}
 			}),
 			expected: fixtureModel(func(model *Model) {
 				model.Permissions = types.ListValueMust(types.StringType, []attr.Value{
@@ -90,6 +92,19 @@ func TestMapFields(t *testing.T) {
 				model.Creator = types.StringValue("testUser")
 				model.Expires = types.BoolValue(false)
 				model.ValidUntil = types.StringValue(testTime.Format(time.RFC3339))
+				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{"key": types.StringValue("value")})
+			}),
+		},
+		{
+			description: "empty labels in state stay empty",
+			input: fixtureAccessToken(func(accessToken *logs.AccessToken) {
+				accessToken.DisplayName = "display-name"
+			}),
+			expected: fixtureModel(func(model *Model) {
+				model.DisplayName = types.StringValue("display-name")
+				model.Creator = types.StringValue("")
+				model.Expires = types.BoolValue(false)
+				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{})
 			}),
 		},
 		{
@@ -110,6 +125,7 @@ func TestMapFields(t *testing.T) {
 				ProjectID:         tt.expected.ProjectID,
 				Region:            tt.expected.Region,
 				InstanceID:        tt.expected.InstanceID,
+				Labels:            tt.expected.Labels,
 				RotateWhenChanged: types.MapNull(types.StringType),
 			}
 
@@ -142,7 +158,9 @@ func TestToCreatePayload(t *testing.T) {
 		{
 			description: "min values",
 			model:       fixtureModel(),
-			expected:    &logs.CreateAccessTokenPayload{},
+			expected: &logs.CreateAccessTokenPayload{
+				Labels: &map[string]string{},
+			},
 		},
 		{
 			description: "max values",
@@ -154,12 +172,14 @@ func TestToCreatePayload(t *testing.T) {
 				model.Description = types.StringValue("description")
 				model.DisplayName = types.StringValue("display-name")
 				model.Lifetime = types.Int32Value(7)
+				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{"key": types.StringValue("value")})
 			}),
 			expected: &logs.CreateAccessTokenPayload{
 				Permissions: []logs.PermissionsInner{logs.PERMISSIONSINNER_READ, logs.PERMISSIONSINNER_WRITE},
 				Description: new("description"),
 				DisplayName: "display-name",
 				Lifetime:    new(int32(7)),
+				Labels:      &map[string]string{"key": "value"},
 			},
 		},
 		{
@@ -196,17 +216,30 @@ func TestToUpdatePayload(t *testing.T) {
 		{
 			description: "min values",
 			model:       fixtureModel(),
-			expected:    &logs.UpdateAccessTokenPayload{},
+			expected: &logs.UpdateAccessTokenPayload{
+				Labels: &map[string]string{},
+			},
 		},
 		{
 			description: "max values",
 			model: fixtureModel(func(model *Model) {
 				model.Description = types.StringValue("description")
 				model.DisplayName = types.StringValue("display-name")
+				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{"key": types.StringValue("value")})
 			}),
 			expected: &logs.UpdateAccessTokenPayload{
 				Description: new("description"),
 				DisplayName: new("display-name"),
+				Labels:      &map[string]string{"key": "value"},
+			},
+		},
+		{
+			description: "labels removed (empty map) are sent as empty map",
+			model: fixtureModel(func(model *Model) {
+				model.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{})
+			}),
+			expected: &logs.UpdateAccessTokenPayload{
+				Labels: &map[string]string{},
 			},
 		},
 		{
@@ -216,7 +249,7 @@ func TestToUpdatePayload(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.description, func(t *testing.T) {
-			got, err := toUpdatePayload(tt.model)
+			got, err := toUpdatePayload(t.Context(), tt.model)
 			if tt.wantErrMessage != "" && (err == nil || err.Error() != tt.wantErrMessage) {
 				t.Fatalf("Expected error: %v, got: %v", tt.wantErrMessage, err)
 			}

@@ -38,6 +38,7 @@ type DataSourceModel struct {
 	ValidUntil    types.String `tfsdk:"valid_until"`
 	Permissions   types.List   `tfsdk:"permissions"`
 	Status        types.String `tfsdk:"status"`
+	Labels        types.Map    `tfsdk:"labels"`
 }
 
 func NewLogsAccessTokenDataSource() datasource.DataSource {
@@ -130,6 +131,11 @@ func (d *logsAccessTokenDataSource) Schema(_ context.Context, _ datasource.Schem
 			},
 			"status": schema.StringAttribute{
 				Description: schemaDescriptions["status"],
+				Computed:    true,
+			},
+			"labels": schema.MapAttribute{
+				Description: schemaDescriptions["labels"],
+				ElementType: types.StringType,
 				Computed:    true,
 			},
 		},
@@ -236,6 +242,13 @@ func mapDataSourceFields(ctx context.Context, accessToken *logs.AccessToken, mod
 	}
 
 	model.Permissions = permissionList
+
+	labels, err := tfutils.MapLabels(ctx, accessToken.Labels, model.Labels)
+	if err != nil {
+		return fmt.Errorf("mapping labels: %w", err)
+	}
+
+	model.Labels = labels
 
 	return nil
 }

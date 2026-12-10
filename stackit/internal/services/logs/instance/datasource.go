@@ -123,6 +123,11 @@ func (d *logsInstanceDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 				Description: schemaDescriptions["status"],
 				Computed:    true,
 			},
+			"labels": schema.MapAttribute{
+				Description: schemaDescriptions["labels"],
+				ElementType: types.StringType,
+				Computed:    true,
+			},
 		},
 	}
 }

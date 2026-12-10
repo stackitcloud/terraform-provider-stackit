@@ -29,6 +29,9 @@ resource "stackit_logs_instance" "logs2" {
     "0.0.0.0/0"
   ]
   description = "Example description"
+  labels = {
+    "key" = "value"
+  }
 }
 ```
 
@@ -45,6 +48,7 @@ resource "stackit_logs_instance" "logs2" {
 
 - `acl` (List of String) The access control list entries for the Logs instance
 - `description` (String) The description of the Logs instance
+- `labels` (Map of String) Resource labels as described in the [STACKIT documentation](https://docs.stackit.cloud/platform/cost-and-billing/labels/).
 - `region` (String) STACKIT region name the resource is located in. If not defined, the provider region is used.
 
 ### Read-Only

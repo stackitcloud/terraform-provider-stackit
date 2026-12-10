@@ -18,6 +18,9 @@ resource "stackit_logs_access_token" "accessToken2" {
     "write"
   ]
   description = "Example description"
+  labels = {
+    "key" = "value"
+  }
 }
 
 resource "time_rotating" "rotate" {

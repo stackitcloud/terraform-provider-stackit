@@ -41,6 +41,7 @@ data "stackit_logs_access_token" "accessToken" {
 - `display_name` (String) The displayed name of the access token
 - `expires` (Boolean) Indicates if the access token can expire
 - `id` (String) Terraform's internal resource identifier. It is structured as "`project_id`,`region`,`instance_id`,`access_token_id`".
+- `labels` (Map of String) Resource labels as described in the [STACKIT documentation](https://docs.stackit.cloud/platform/cost-and-billing/labels/).
 - `permissions` (List of String) The access permissions granted to the access token. Possible values: `read`, `write`.
 - `status` (String) The status of the access token. Possible values are: `active`, `expired`.
 - `valid_until` (String) The date and time until an access token is valid to (inclusively)

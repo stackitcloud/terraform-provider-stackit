@@ -51,6 +51,7 @@ var schemaDescriptions = map[string]string{
 	"valid_until":     "The date and time until an access token is valid to (inclusively)",
 	"lifetime":        "A lifetime period for an access token in days. If unset the token will not expire.",
 	"permissions":     "The access permissions granted to the access token. Possible values: `read`, `write`.",
+	"labels":          "Resource labels as described in the [STACKIT documentation](https://docs.stackit.cloud/platform/cost-and-billing/labels/).",
 	"status": fmt.Sprintf(
 		"The status of the access token. %s",
 		tfutils.FormatPossibleValues("active", "expired"),
@@ -72,6 +73,7 @@ type Model struct {
 	Lifetime      types.Int32  `tfsdk:"lifetime"`
 	Permissions   types.List   `tfsdk:"permissions"`
 	Status        types.String `tfsdk:"status"`
+	Labels        types.Map    `tfsdk:"labels"`
 	// RotateWhenChanged is a map of arbitrary key/value pairs that will force
 	// recreation of the resource when they change, enabling resource rotation based on
 	// external conditions such as a rotating timestamp. Changing this forces a new
@@ -238,6 +240,11 @@ func (r *logsAccessTokenResource) Schema(_ context.Context, _ resource.SchemaReq
 				Description: schemaDescriptions["status"],
 				Computed:    true,
 			},
+			"labels": schema.MapAttribute{
+				Description: schemaDescriptions["labels"],
+				ElementType: types.StringType,
+				Optional:    true,
+			},
 			"rotate_when_changed": schema.MapAttribute{
 				Description: "A map of arbitrary key/value pairs that will force " +
 					"recreation of the resource when they change, enabling resource rotation " +
@@ -385,7 +392,7 @@ func (r *logsAccessTokenResource) Update(ctx context.Context, req resource.Updat
 	ctx = tflog.SetField(ctx, "instance_id", instanceID)
 	ctx = tflog.SetField(ctx, "access_token_id", accessTokenID)
 
-	payload, err := toUpdatePayload(&model)
+	payload, err := toUpdatePayload(ctx, &model)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating Logs access token", fmt.Sprintf("Creating API payload: %v", err))
 		return
@@ -485,10 +492,16 @@ func toCreatePayload(ctx context.Context, diagnostics diag.Diagnostics, model *M
 		return nil, fmt.Errorf("missing model")
 	}
 
+	labels, err := tfutils.LabelsToPayload(ctx, model.Labels)
+	if err != nil {
+		return nil, fmt.Errorf("converting labels: %w", err)
+	}
+
 	payload := &logs.CreateAccessTokenPayload{
 		Description: conversion.StringValueToPointer(model.Description),
 		DisplayName: model.DisplayName.ValueString(),
 		Lifetime:    conversion.Int32ValueToPointer(model.Lifetime),
+		Labels:      &labels,
 	}
 
 	if !(tfutils.IsUndefined(model.Permissions)) {
@@ -555,17 +568,30 @@ func mapFields(ctx context.Context, accessToken *logs.AccessToken, model *Model)
 
 	model.Permissions = permissionList
 
+	labels, err := tfutils.MapLabels(ctx, accessToken.Labels, model.Labels)
+	if err != nil {
+		return fmt.Errorf("mapping labels: %w", err)
+	}
+
+	model.Labels = labels
+
 	return nil
 }
 
-func toUpdatePayload(model *Model) (*logs.UpdateAccessTokenPayload, error) {
+func toUpdatePayload(ctx context.Context, model *Model) (*logs.UpdateAccessTokenPayload, error) {
 	if model == nil {
 		return nil, fmt.Errorf("missing model")
+	}
+
+	labels, err := tfutils.LabelsToPayload(ctx, model.Labels)
+	if err != nil {
+		return nil, fmt.Errorf("converting labels: %w", err)
 	}
 
 	payload := &logs.UpdateAccessTokenPayload{
 		Description: conversion.StringValueToPointer(model.Description),
 		DisplayName: conversion.StringValueToPointer(model.DisplayName),
+		Labels:      &labels,
 	}
 
 	return payload, nil
