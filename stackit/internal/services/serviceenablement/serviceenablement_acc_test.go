@@ -15,6 +15,11 @@ import (
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/testutil"
 )
 
+const (
+	// API identifier for RRWG
+	productId = "service-enablement"
+)
+
 var (
 	//go:embed testdata/min.tf
 	minConfig string
@@ -54,6 +59,10 @@ func buildImportStateIdFunc(t *testing.T, resourceId string) resource.ImportStat
 }
 
 func TestAccServiceEnablementMin(t *testing.T) {
+	testutil.PrintMetadata(t, testutil.AccTestMetadata{
+		ProductId: productId,
+	})
+
 	// NOTE: This testcase is considered complete. It tests the service enablement resource
 	// implementation for the ske service in a single region. When onboarding new services,
 	// only add them to the "Max" test. There is no need to add them here.
@@ -136,6 +145,10 @@ func TestAccServiceEnablementMin(t *testing.T) {
 }
 
 func TestAccServiceEnablementMax(t *testing.T) {
+	testutil.PrintMetadata(t, testutil.AccTestMetadata{
+		ProductId: productId,
+	})
+
 	// Tests the service enablement in all combinations of allowed service IDs and regions.
 	configVars := config.Variables{
 		"organization_id":       config.StringVariable(testutil.OrganizationId),

@@ -19,6 +19,11 @@ import (
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/testutil"
 )
 
+const (
+	// API identifier for RRWG
+	productId = "container-registry"
+)
+
 //go:embed testdata/resource-min.tf
 var resourceMin string
 
@@ -42,6 +47,10 @@ var (
 )
 
 func TestAccContainerRegistryArtifactoryLifecycle(t *testing.T) {
+	testutil.PrintMetadata(t, testutil.AccTestMetadata{
+		ProductId: productId,
+	})
+
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutil.TestAccProtoV6ProviderFactories,
 		CheckDestroy:             testAccCheckContainerRegistryArtifactoryDestroy,
@@ -102,6 +111,10 @@ func TestAccContainerRegistryArtifactoryLifecycle(t *testing.T) {
 }
 
 func TestAccContainerRegistryArtifactoryMax(t *testing.T) {
+	testutil.PrintMetadata(t, testutil.AccTestMetadata{
+		ProductId: productId,
+	})
+
 	testConfigVarsMax := config.Variables{
 		"project_id":  config.StringVariable(testutil.ProjectId),
 		"name":        config.StringVariable(artifactoryNameMax),
@@ -190,6 +203,10 @@ func TestAccContainerRegistryArtifactoryMax(t *testing.T) {
 }
 
 func TestAccContainerRegistryArtifactoriesDataSource(t *testing.T) {
+	testutil.PrintMetadata(t, testutil.AccTestMetadata{
+		ProductId: productId,
+	})
+
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutil.TestAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
@@ -209,6 +226,10 @@ func TestAccContainerRegistryArtifactoriesDataSource(t *testing.T) {
 }
 
 func TestAccContainerRegistryReplicationAdaptersDataSource(t *testing.T) {
+	testutil.PrintMetadata(t, testutil.AccTestMetadata{
+		ProductId: productId,
+	})
+
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutil.TestAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
