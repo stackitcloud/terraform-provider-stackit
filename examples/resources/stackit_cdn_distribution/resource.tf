@@ -67,6 +67,9 @@ resource "stackit_cdn_distribution" "example_bucket_distribution" {
     default_cache_duration = "P1DT2H30M"
     monthly_limit_bytes    = 1048576
 
+    default_root_object       = "index.html"
+    custom_404_error_response = "index.html"
+
     optimizer = {
       enabled = false
     }
@@ -97,12 +100,12 @@ resource "stackit_cdn_distribution" "example_bucket_distribution" {
     forward_host_header    = true
 
     # WAF Configuration
-    # 
+    #
     # Precedence Hierarchy: Specific Rules > Groups > Collections
     # In this example, the entire "@builtin/crs/request" collection is ENABLED.
-    # However, because specific Rule IDs have a higher precedence, the rule 
+    # However, because specific Rule IDs have a higher precedence, the rule
     # "@builtin/crs/request/942151" is explicitly DISABLED, overriding the collection setting.
-    # 
+    #
     # To view all available collections, groups, and rules, consult the API documentation:
     # https://docs.api.eu01.stackit.cloud/documentation/cdn/version/v1#tag/WAF/operation/ListWafCollections
     waf = {
@@ -141,4 +144,3 @@ resource "stackit_cdn_distribution" "example_bucket_distribution" {
     }
   }
 }
-

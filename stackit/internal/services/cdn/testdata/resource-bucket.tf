@@ -3,6 +3,14 @@ variable "regions" {}
 variable "backend_bucket_type" {}
 variable "region" {}
 variable "optimizer" {}
+variable "default_root_object" {
+  type    = string
+  default = null
+}
+variable "custom_404_error_response" {
+  type    = string
+  default = null
+}
 
 # object storage
 variable "bucket_name" {}
@@ -30,7 +38,9 @@ resource "stackit_cdn_distribution" "distribution" {
     optimizer = {
       enabled = var.optimizer
     }
-    regions = var.regions
+    regions                   = var.regions
+    default_root_object       = var.default_root_object
+    custom_404_error_response = var.custom_404_error_response
     backend = {
       type       = var.backend_bucket_type
       bucket_url = "https://${stackit_objectstorage_bucket.bucket.name}.object.storage.eu01.onstackit.cloud"

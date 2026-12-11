@@ -9,6 +9,8 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	cdnSdk "github.com/stackitcloud/stackit-sdk-go/services/cdn/v1api"
@@ -35,6 +37,14 @@ func createTestConfig(vals map[string]attr.Value) types.Object {
 		vals["log_sink"] = types.ObjectNull(logSinkTypes)
 	}
 
+	if _, ok := vals["default_root_object"]; !ok {
+		vals["default_root_object"] = types.StringNull()
+	}
+
+	if _, ok := vals["custom_404_error_response"]; !ok {
+		vals["custom_404_error_response"] = types.StringNull()
+	}
+
 	return types.ObjectValueMust(configTypes, vals)
 }
 
@@ -44,20 +54,22 @@ func createTestConfig(vals map[string]attr.Value) types.Object {
 // stackit/internal/services/telemetryrouter/accesstoken/resource_test.go).
 func configFixture(mods ...func(vals map[string]attr.Value)) types.Object {
 	vals := map[string]attr.Value{
-		"backend":                types.ObjectNull(backendTypes),
-		"regions":                types.ListNull(types.StringType),
-		"blocked_countries":      types.ListValueMust(types.StringType, []attr.Value{}),
-		"blocked_ips":            types.ListValueMust(types.StringType, []attr.Value{}),
-		"default_cache_duration": types.StringNull(),
-		"monthly_limit_bytes":    types.Int64Null(),
-		"optimizer":              types.ObjectNull(optimizerTypes),
-		"redirects":              types.ObjectNull(redirectsTypes),
-		"waf":                    types.ObjectNull(wafTypes),
-		"tls":                    types.ObjectNull(tlsTypes),
-		"cache_config":           types.ObjectNull(cacheConfigTypes),
-		"log_sink":               types.ObjectNull(logSinkTypes),
-		"strip_response_cookies": types.BoolUnknown(),
-		"forward_host_header":    types.BoolUnknown(),
+		"backend":                   types.ObjectNull(backendTypes),
+		"regions":                   types.ListNull(types.StringType),
+		"blocked_countries":         types.ListValueMust(types.StringType, []attr.Value{}),
+		"blocked_ips":               types.ListValueMust(types.StringType, []attr.Value{}),
+		"default_cache_duration":    types.StringNull(),
+		"monthly_limit_bytes":       types.Int64Null(),
+		"optimizer":                 types.ObjectNull(optimizerTypes),
+		"redirects":                 types.ObjectNull(redirectsTypes),
+		"waf":                       types.ObjectNull(wafTypes),
+		"tls":                       types.ObjectNull(tlsTypes),
+		"cache_config":              types.ObjectNull(cacheConfigTypes),
+		"log_sink":                  types.ObjectNull(logSinkTypes),
+		"strip_response_cookies":    types.BoolUnknown(),
+		"forward_host_header":       types.BoolUnknown(),
+		"default_root_object":       types.StringNull(),
+		"custom_404_error_response": types.StringNull(),
 	}
 	for _, mod := range mods {
 		mod(vals)
@@ -809,6 +821,58 @@ func TestToCreatePayload(t *testing.T) {
 			},
 			IsValid: true,
 		},
+		"happy_path_with_default_root_object": {
+			Input: modelFixture(func(m *Model) {
+				m.Config = configFixture(func(v map[string]attr.Value) {
+					v["backend"] = backend
+					v["regions"] = regionsFixture
+					v["blocked_countries"] = blockedCountriesFixture
+					v["waf"] = defaultWaf
+					v["default_root_object"] = types.StringValue("index.html")
+				})
+			}),
+			Expected: &cdnSdk.CreateDistributionPayload{
+				Regions:           []cdnSdk.Region{"EU", "US"},
+				BlockedCountries:  []string{"XX", "YY", "ZZ"},
+				Waf:               &expectedDefaultWafConfig,
+				DefaultRootObject: cdnSdk.PtrString("index.html"),
+				Backend: cdnSdk.CreateDistributionPayloadBackend{
+					HttpBackendCreate: &cdnSdk.HttpBackendCreate{
+						Geofencing:           &map[string][]string{"https://de.mycoolapp.com": {"DE", "FR"}},
+						OriginRequestHeaders: &map[string]string{"testHeader0": "testHeaderValue0", "testHeader1": "testHeaderValue1"},
+						OriginUrl:            "https://www.mycoolapp.com",
+						Type:                 "http",
+					},
+				},
+			},
+			IsValid: true,
+		},
+		"happy_path_with_custom_404_error_response": {
+			Input: modelFixture(func(m *Model) {
+				m.Config = configFixture(func(v map[string]attr.Value) {
+					v["backend"] = backend
+					v["regions"] = regionsFixture
+					v["blocked_countries"] = blockedCountriesFixture
+					v["waf"] = defaultWaf
+					v["custom_404_error_response"] = types.StringValue("404.html")
+				})
+			}),
+			Expected: &cdnSdk.CreateDistributionPayload{
+				Regions:                []cdnSdk.Region{"EU", "US"},
+				BlockedCountries:       []string{"XX", "YY", "ZZ"},
+				Waf:                    &expectedDefaultWafConfig,
+				Custom404ErrorResponse: cdnSdk.PtrString("404.html"),
+				Backend: cdnSdk.CreateDistributionPayloadBackend{
+					HttpBackendCreate: &cdnSdk.HttpBackendCreate{
+						Geofencing:           &map[string][]string{"https://de.mycoolapp.com": {"DE", "FR"}},
+						OriginRequestHeaders: &map[string]string{"testHeader0": "testHeaderValue0", "testHeader1": "testHeaderValue1"},
+						OriginUrl:            "https://www.mycoolapp.com",
+						Type:                 "http",
+					},
+				},
+			},
+			IsValid: true,
+		},
 		"sad_path_model_nil": {
 			Input:    nil,
 			Expected: nil,
@@ -1509,6 +1573,64 @@ func TestConvertConfig(t *testing.T) {
 			},
 			IsValid: true,
 		},
+		"happy_path_with_default_root_object": {
+			Input: modelFixture(func(m *Model) {
+				m.Config = configFixture(func(v map[string]attr.Value) {
+					v["backend"] = backend
+					v["regions"] = regionsFixture
+					v["blocked_countries"] = blockedCountriesFixture
+					v["default_root_object"] = types.StringValue("index.html")
+				})
+			}),
+			Expected: &cdnSdk.Config{
+				Backend: cdnSdk.ConfigBackend{
+					HttpBackend: &cdnSdk.HttpBackend{
+						OriginRequestHeaders: map[string]string{
+							"testHeader0": "testHeaderValue0",
+							"testHeader1": "testHeaderValue1",
+						},
+						OriginUrl: "https://www.mycoolapp.com",
+						Type:      "http",
+						Geofencing: map[string][]string{
+							"https://de.mycoolapp.com": {"DE", "FR"},
+						},
+					},
+				},
+				Regions:           []cdnSdk.Region{"EU", "US"},
+				BlockedCountries:  []string{"XX", "YY", "ZZ"},
+				DefaultRootObject: *cdnSdk.NewNullableString(cdnSdk.PtrString("index.html")),
+			},
+			IsValid: true,
+		},
+		"happy_path_with_custom_404_error_response": {
+			Input: modelFixture(func(m *Model) {
+				m.Config = configFixture(func(v map[string]attr.Value) {
+					v["backend"] = backend
+					v["regions"] = regionsFixture
+					v["blocked_countries"] = blockedCountriesFixture
+					v["custom_404_error_response"] = types.StringValue("index.html")
+				})
+			}),
+			Expected: &cdnSdk.Config{
+				Backend: cdnSdk.ConfigBackend{
+					HttpBackend: &cdnSdk.HttpBackend{
+						OriginRequestHeaders: map[string]string{
+							"testHeader0": "testHeaderValue0",
+							"testHeader1": "testHeaderValue1",
+						},
+						OriginUrl: "https://www.mycoolapp.com",
+						Type:      "http",
+						Geofencing: map[string][]string{
+							"https://de.mycoolapp.com": {"DE", "FR"},
+						},
+					},
+				},
+				Regions:                []cdnSdk.Region{"EU", "US"},
+				BlockedCountries:       []string{"XX", "YY", "ZZ"},
+				Custom404ErrorResponse: *cdnSdk.NewNullableString(cdnSdk.PtrString("index.html")),
+			},
+			IsValid: true,
+		},
 		"sad_path_model_nil": {
 			Input:    nil,
 			Expected: nil,
@@ -1540,7 +1662,7 @@ func TestConvertConfig(t *testing.T) {
 					// The struct contains now a NullableString and NullableInt64.
 					// Previously those were pointers which could be compared but the value of those
 					// are unexported and therefore cmp cannot compare them.
-					cmpopts.IgnoreUnexported(
+					cmp.AllowUnexported(
 						cdnSdk.NullableString{},
 						cdnSdk.NullableInt64{},
 					),
@@ -2184,6 +2306,44 @@ func TestMapFields(t *testing.T) {
 			}),
 			Input: distributionFixture(func(d *cdnSdk.Distribution) {
 				d.Config.MonthlyLimitBytes = *cdnSdk.NewNullableInt64(cdnSdk.PtrInt64(1073741824))
+			}),
+			IsValid: true,
+		},
+		"happy_path_with_default_root_object": {
+			Expected: expectedModel(func(m *Model) {
+				m.Config = configFixture(func(v map[string]attr.Value) {
+					v["backend"] = backend
+					v["regions"] = regionsFixture
+					v["blocked_countries"] = blockedCountriesFixture
+					v["waf"] = defaultWaf
+					v["tls"] = defaultTls
+					v["cache_config"] = defaultCacheConfig
+					v["strip_response_cookies"] = types.BoolValue(false)
+					v["forward_host_header"] = types.BoolValue(false)
+					v["default_root_object"] = types.StringValue("index.html")
+				})
+			}),
+			Input: distributionFixture(func(d *cdnSdk.Distribution) {
+				d.Config.DefaultRootObject = *cdnSdk.NewNullableString(cdnSdk.PtrString("index.html"))
+			}),
+			IsValid: true,
+		},
+		"happy_path_with_custom_404_error_response": {
+			Expected: expectedModel(func(m *Model) {
+				m.Config = configFixture(func(v map[string]attr.Value) {
+					v["backend"] = backend
+					v["regions"] = regionsFixture
+					v["blocked_countries"] = blockedCountriesFixture
+					v["waf"] = defaultWaf
+					v["tls"] = defaultTls
+					v["cache_config"] = defaultCacheConfig
+					v["strip_response_cookies"] = types.BoolValue(false)
+					v["forward_host_header"] = types.BoolValue(false)
+					v["custom_404_error_response"] = types.StringValue("index.html")
+				})
+			}),
+			Input: distributionFixture(func(d *cdnSdk.Distribution) {
+				d.Config.Custom404ErrorResponse = *cdnSdk.NewNullableString(cdnSdk.PtrString("index.html"))
 			}),
 			IsValid: true,
 		},
@@ -3741,4 +3901,200 @@ func TestWriteOnlyLogSinkCredentials(t *testing.T) {
 			t.Fatalf("expected credentials omitted when state username was null, got %+v", patch.LokiLogSinkPatch.Credentials)
 		}
 	})
+}
+
+func TestToPatchPayloadOriginPaths(t *testing.T) {
+	backend := types.ObjectValueMust(backendTypes, map[string]attr.Value{
+		"type":                   types.StringValue("bucket"),
+		"origin_url":             types.StringNull(),
+		"origin_request_headers": types.MapNull(types.StringType),
+		"geofencing":             types.MapNull(geofencingTypes.ElemType),
+		"bucket_url":             types.StringValue("https://my-bucket.object.storage.eu01.onstackit.cloud"),
+		"region":                 types.StringValue("eu01"),
+		"credentials": types.ObjectValueMust(backendCredentialsTypes, map[string]attr.Value{
+			"access_key_id":     types.StringValue("access-key"),
+			"secret_access_key": types.StringValue("secret-key"),
+		}),
+	})
+	regionsFixture := types.ListValueMust(types.StringType, []attr.Value{types.StringValue("EU")})
+
+	t.Run("set_default_root_object", func(t *testing.T) {
+		model := &Model{
+			DistributionId: types.StringValue("test-distribution-id"),
+			ProjectId:      types.StringValue("test-project-id"),
+			Config: configFixture(func(v map[string]attr.Value) {
+				v["backend"] = backend
+				v["regions"] = regionsFixture
+				v["default_root_object"] = types.StringValue("index.html")
+			}),
+		}
+
+		res, err := toPatchPayload(context.Background(), model)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		if !res.Config.DefaultRootObject.IsSet() || res.Config.DefaultRootObject.Get() == nil || *res.Config.DefaultRootObject.Get() != "index.html" {
+			t.Fatalf("expected DefaultRootObject to be set to %q, got isSet=%v val=%v", "index.html", res.Config.DefaultRootObject.IsSet(), res.Config.DefaultRootObject.Get())
+		}
+	})
+
+	t.Run("set_custom_404_error_response", func(t *testing.T) {
+		model := &Model{
+			DistributionId: types.StringValue("test-distribution-id"),
+			ProjectId:      types.StringValue("test-project-id"),
+			Config: configFixture(func(v map[string]attr.Value) {
+				v["backend"] = backend
+				v["regions"] = regionsFixture
+				v["custom_404_error_response"] = types.StringValue("404.html")
+			}),
+		}
+
+		res, err := toPatchPayload(context.Background(), model)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		if !res.Config.Custom404ErrorResponse.IsSet() || res.Config.Custom404ErrorResponse.Get() == nil || *res.Config.Custom404ErrorResponse.Get() != "404.html" {
+			t.Fatalf("expected Custom404ErrorResponse to be set to %q, got isSet=%v val=%v", "404.html", res.Config.Custom404ErrorResponse.IsSet(), res.Config.Custom404ErrorResponse.Get())
+		}
+	})
+
+	t.Run("clear_default_root_object_sends_explicit_null", func(t *testing.T) {
+		model := &Model{
+			DistributionId: types.StringValue("test-distribution-id"),
+			ProjectId:      types.StringValue("test-project-id"),
+			Config: configFixture(func(v map[string]attr.Value) {
+				v["backend"] = backend
+				v["regions"] = regionsFixture
+				v["default_root_object"] = types.StringNull()
+			}),
+		}
+
+		res, err := toPatchPayload(context.Background(), model)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		if !res.Config.DefaultRootObject.IsSet() || res.Config.DefaultRootObject.Get() != nil {
+			t.Fatalf("expected DefaultRootObject to be explicitly set to nil, got isSet=%v val=%v", res.Config.DefaultRootObject.IsSet(), res.Config.DefaultRootObject.Get())
+		}
+	})
+
+	t.Run("clear_custom_404_error_response_sends_explicit_null", func(t *testing.T) {
+		model := &Model{
+			DistributionId: types.StringValue("test-distribution-id"),
+			ProjectId:      types.StringValue("test-project-id"),
+			Config: configFixture(func(v map[string]attr.Value) {
+				v["backend"] = backend
+				v["regions"] = regionsFixture
+				v["custom_404_error_response"] = types.StringNull()
+			}),
+		}
+
+		res, err := toPatchPayload(context.Background(), model)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		if !res.Config.Custom404ErrorResponse.IsSet() || res.Config.Custom404ErrorResponse.Get() != nil {
+			t.Fatalf("expected Custom404ErrorResponse to be explicitly set to nil, got isSet=%v val=%v", res.Config.Custom404ErrorResponse.IsSet(), res.Config.Custom404ErrorResponse.Get())
+		}
+	})
+}
+
+func TestOriginPathValidator(t *testing.T) {
+	testCases := []struct {
+		name        string
+		val         types.String
+		expectError bool
+	}{
+		{
+			name:        "null_is_valid",
+			val:         types.StringNull(),
+			expectError: false,
+		},
+		{
+			name:        "unknown_is_valid",
+			val:         types.StringUnknown(),
+			expectError: false,
+		},
+		{
+			name:        "valid_without_leading_slash",
+			val:         types.StringValue("index.html"),
+			expectError: false,
+		},
+		{
+			name:        "valid_with_leading_slash",
+			val:         types.StringValue("/index.html"),
+			expectError: false,
+		},
+		{
+			name:        "valid_nested_path",
+			val:         types.StringValue("/errors/404.html"),
+			expectError: false,
+		},
+		{
+			name:        "valid_nested_path_without_leading_slash",
+			val:         types.StringValue("errors/404.html"),
+			expectError: false,
+		},
+		{
+			name:        "invalid_empty_string",
+			val:         types.StringValue(""),
+			expectError: true,
+		},
+		{
+			name:        "invalid_whitespace_only",
+			val:         types.StringValue("   "),
+			expectError: true,
+		},
+		{
+			name:        "invalid_single_slash_only",
+			val:         types.StringValue("/"),
+			expectError: true,
+		},
+		{
+			name:        "invalid_multiple_slashes_only",
+			val:         types.StringValue("///"),
+			expectError: true,
+		},
+		{
+			name:        "invalid_slashes_with_whitespace",
+			val:         types.StringValue(" / "),
+			expectError: true,
+		},
+		{
+			name:        "invalid_contains_url_scheme_https",
+			val:         types.StringValue("https://example.com/index.html"),
+			expectError: true,
+		},
+		{
+			name:        "invalid_contains_url_scheme_with_leading_slash",
+			val:         types.StringValue("/https://example.com/404.html"),
+			expectError: true,
+		},
+	}
+
+	v := originPathValidator{}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := validator.StringRequest{
+				Path:        path.Root("config").AtName("default_root_object"),
+				ConfigValue: tc.val,
+			}
+			resp := &validator.StringResponse{}
+
+			v.ValidateString(context.Background(), req, resp)
+
+			if tc.expectError && !resp.Diagnostics.HasError() {
+				t.Fatalf("expected validation error for %v, got none", tc.val)
+			}
+
+			if !tc.expectError && resp.Diagnostics.HasError() {
+				t.Fatalf("unexpected validation error for %v: %v", tc.val, resp.Diagnostics)
+			}
+		})
+	}
 }

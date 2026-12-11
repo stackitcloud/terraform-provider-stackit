@@ -75,21 +75,33 @@ var (
 var resourceHttpFull = resourceHttpBase + "\n" + resourceHttpCustomDomain
 
 var testConfigVarsBucket = config.Variables{
-	"project_id":          config.StringVariable(testutil.ProjectId),
-	"bucket_name":         config.StringVariable(bucketName),
-	"credentials_name":    config.StringVariable(credentialsName),
-	"backend_bucket_type": config.StringVariable("bucket"),
-	"regions":             config.ListVariable(config.StringVariable("EU"), config.StringVariable("US")),
-	"region":              config.StringVariable("eu01"),
-	"optimizer":           config.BoolVariable(true),
+	"project_id":                config.StringVariable(testutil.ProjectId),
+	"bucket_name":               config.StringVariable(bucketName),
+	"credentials_name":          config.StringVariable(credentialsName),
+	"backend_bucket_type":       config.StringVariable("bucket"),
+	"regions":                   config.ListVariable(config.StringVariable("EU"), config.StringVariable("US")),
+	"region":                    config.StringVariable("eu01"),
+	"optimizer":                 config.BoolVariable(true),
+	"default_root_object":       config.StringVariable("index.html"),
+	"custom_404_error_response": config.StringVariable("index.html"),
 }
 
 func configVarsBucketUpdated() config.Variables {
 	updatedConfig := maps.Clone(testConfigVarsBucket)
 	updatedConfig["bucket_name"] = config.StringVariable(bucketNameUpdated)
 	updatedConfig["credentials_name"] = config.StringVariable(credentialsNameUpdated)
+	updatedConfig["default_root_object"] = config.StringVariable("home.html")
+	updatedConfig["custom_404_error_response"] = config.StringVariable("404.html")
 
 	return updatedConfig
+}
+
+func configVarsBucketCleared() config.Variables {
+	clearedConfig := maps.Clone(configVarsBucketUpdated())
+	delete(clearedConfig, "default_root_object")
+	delete(clearedConfig, "custom_404_error_response")
+
+	return clearedConfig
 }
 
 // wafConfigVariable builds the nested "waf" object variable used in the CDN
@@ -144,6 +156,8 @@ var testConfigVarsHttp = config.Variables{
 	"forward_host_header":           config.BoolVariable(true),
 	"monthly_limit_bytes":           config.IntegerVariable(104857600),
 	"default_cache_duration":        config.StringVariable("PT2H"),
+	"default_root_object":           config.StringVariable("index.html"),
+	"custom_404_error_response":     config.StringVariable("404.html"),
 	"cache_key_headers":             config.ListVariable(config.StringVariable("Authorization")),
 	"query_string_vary_enabled":     config.BoolVariable(true),
 	"query_string_vary_parameters":  config.ListVariable(config.StringVariable("utm_source"), config.StringVariable("page")),
@@ -181,6 +195,8 @@ func configVarsHttpUpdated() config.Variables {
 	updatedConfig["strip_response_cookies"] = config.BoolVariable(true)
 	updatedConfig["forward_host_header"] = config.BoolVariable(false)
 	updatedConfig["query_string_vary_enabled"] = config.BoolVariable(false)
+	updatedConfig["default_root_object"] = config.StringVariable("home.html")
+	updatedConfig["custom_404_error_response"] = config.StringVariable("errors/404.html")
 
 	return updatedConfig
 }
@@ -283,6 +299,8 @@ func TestAccCDNDistributionHttp(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.strip_response_cookies", testutil.ConvertConfigVariable(testConfigVarsHttp["strip_response_cookies"])),
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.monthly_limit_bytes", testutil.ConvertConfigVariable(testConfigVarsHttp["monthly_limit_bytes"])),
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.default_cache_duration", testutil.ConvertConfigVariable(testConfigVarsHttp["default_cache_duration"])),
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.default_root_object", testutil.ConvertConfigVariable(testConfigVarsHttp["default_root_object"])),
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.custom_404_error_response", testutil.ConvertConfigVariable(testConfigVarsHttp["custom_404_error_response"])),
 
 					// Cache Config Checks
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.cache_config.query_string_vary_enabled", testutil.ConvertConfigVariable(testConfigVarsHttp["query_string_vary_enabled"])),
@@ -445,6 +463,8 @@ func TestAccCDNDistributionHttp(t *testing.T) {
 					resource.TestCheckResourceAttr("data.stackit_cdn_distribution.distribution", "config.redirects.rules.0.rule_match_condition", testutil.ConvertConfigVariable(testConfigVarsHttp["redirect_rule_match_condition"])),
 					testutil.CheckListAttr("data.stackit_cdn_distribution.distribution", "config.redirects.rules.0.matchers.0.values", testConfigVarsHttp["redirect_matcher_values"]),
 					resource.TestCheckResourceAttr("data.stackit_cdn_distribution.distribution", "config.redirects.rules.0.matchers.0.value_match_condition", testutil.ConvertConfigVariable(testConfigVarsHttp["redirect_matcher_condition"])),
+					resource.TestCheckResourceAttr("data.stackit_cdn_distribution.distribution", "config.default_root_object", testutil.ConvertConfigVariable(testConfigVarsHttp["default_root_object"])),
+					resource.TestCheckResourceAttr("data.stackit_cdn_distribution.distribution", "config.custom_404_error_response", testutil.ConvertConfigVariable(testConfigVarsHttp["custom_404_error_response"])),
 
 					// LogSink Data Source
 					// Security Check: Secrets should NOT be in Data Source
@@ -493,6 +513,8 @@ func TestAccCDNDistributionHttp(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.strip_response_cookies", testutil.ConvertConfigVariable(configVarsHttpUpdated()["strip_response_cookies"])),
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.monthly_limit_bytes", testutil.ConvertConfigVariable(configVarsHttpUpdated()["monthly_limit_bytes"])),
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.default_cache_duration", testutil.ConvertConfigVariable(configVarsHttpUpdated()["default_cache_duration"])),
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.default_root_object", testutil.ConvertConfigVariable(configVarsHttpUpdated()["default_root_object"])),
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.custom_404_error_response", testutil.ConvertConfigVariable(configVarsHttpUpdated()["custom_404_error_response"])),
 
 					// Cache Config Checks
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.cache_config.query_string_vary_enabled", testutil.ConvertConfigVariable(configVarsHttpUpdated()["query_string_vary_enabled"])),
@@ -568,6 +590,8 @@ func TestAccCDNDistributionBucket(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.backend.type", testutil.ConvertConfigVariable(testConfigVarsBucket["backend_bucket_type"])),
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.backend.bucket_url", expectedBucketUrl),
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.backend.region", testutil.ConvertConfigVariable(testConfigVarsBucket["region"])),
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.default_root_object", testutil.ConvertConfigVariable(testConfigVarsBucket["default_root_object"])),
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.custom_404_error_response", testutil.ConvertConfigVariable(testConfigVarsBucket["custom_404_error_response"])),
 
 					// CRITICAL: Verify that the CDN keys match the Object Storage keys
 					// We use AttrPair because the values are generated dynamically on the server side
@@ -626,6 +650,8 @@ func TestAccCDNDistributionBucket(t *testing.T) {
 					resource.TestCheckResourceAttr("data.stackit_cdn_distribution.bucket_ds", "config.backend.type", testutil.ConvertConfigVariable(testConfigVarsBucket["backend_bucket_type"])),
 					resource.TestCheckResourceAttr("data.stackit_cdn_distribution.bucket_ds", "config.backend.bucket_url", expectedBucketUrl),
 					resource.TestCheckResourceAttr("data.stackit_cdn_distribution.bucket_ds", "config.backend.region", testutil.ConvertConfigVariable(testConfigVarsBucket["region"])),
+					resource.TestCheckResourceAttr("data.stackit_cdn_distribution.bucket_ds", "config.default_root_object", testutil.ConvertConfigVariable(testConfigVarsBucket["default_root_object"])),
+					resource.TestCheckResourceAttr("data.stackit_cdn_distribution.bucket_ds", "config.custom_404_error_response", testutil.ConvertConfigVariable(testConfigVarsBucket["custom_404_error_response"])),
 
 					// Security Check: Secrets should NOT be in Data Source
 					resource.TestCheckNoResourceAttr("data.stackit_cdn_distribution.bucket_ds", "config.backend.credentials.access_key_id"),
@@ -639,6 +665,8 @@ func TestAccCDNDistributionBucket(t *testing.T) {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "status", "ACTIVE"),
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.backend.bucket_url", expectedBucketUrlUpdated),
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.default_root_object", testutil.ConvertConfigVariable(configVarsBucketUpdated()["default_root_object"])),
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.custom_404_error_response", testutil.ConvertConfigVariable(configVarsBucketUpdated()["custom_404_error_response"])),
 
 					// Verify that keys have been updated to the new credentials
 					resource.TestCheckResourceAttrPair(
@@ -664,6 +692,15 @@ func TestAccCDNDistributionBucket(t *testing.T) {
 				ConfigVariables: configVarsBucketUpdated(),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("stackit_cdn_distribution.distribution", "config.blocked_countries.#", "0"),
+				),
+			},
+			// Clear default_root_object and custom_404_error_response
+			{
+				Config:          testutil.NewConfigBuilder().EnableBetaResources(true).BuildProviderConfig() + "\n" + resourceBucket,
+				ConfigVariables: configVarsBucketCleared(),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr("stackit_cdn_distribution.distribution", "config.default_root_object"),
+					resource.TestCheckNoResourceAttr("stackit_cdn_distribution.distribution", "config.custom_404_error_response"),
 				),
 			},
 		},
