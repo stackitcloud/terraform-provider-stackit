@@ -95,7 +95,7 @@ Optional:
 
 Required:
 
-- `class` (String) The storage class. You can list available storage classes using the [STACKIT CLI](https://github.com/stackitcloud/stackit-cli):
+- `class` (String) The storage class. The storage class can't be updated, changing it forces the replacement of the instance. You can list available storage classes using the [STACKIT CLI](https://github.com/stackitcloud/stackit-cli):
 ```bash
 stackit mongodbflex options --storages --flavor-id FLAVOR_ID
 ```

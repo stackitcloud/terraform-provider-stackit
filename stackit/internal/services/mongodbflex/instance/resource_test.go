@@ -668,7 +668,7 @@ func TestToUpdatePayload(t *testing.T) {
 				Acl: &mongodbflex.ACL{
 					Items: []string{},
 				},
-				Storage: &mongodbflex.Storage{},
+				Storage: &mongodbflex.StorageUpdate{},
 				Options: &map[string]string{},
 			},
 			true,
@@ -706,9 +706,8 @@ func TestToUpdatePayload(t *testing.T) {
 				FlavorId:       new("flavor_id"),
 				Name:           new("name"),
 				Replicas:       new(int32(12)),
-				Storage: &mongodbflex.Storage{
-					Class: new("class"),
-					Size:  new(int64(34)),
+				Storage: &mongodbflex.StorageUpdate{
+					Size: new(int64(34)),
 				},
 				Options: &map[string]string{"type": "type"},
 				Version: new("version"),
@@ -746,9 +745,8 @@ func TestToUpdatePayload(t *testing.T) {
 				FlavorId:       nil,
 				Name:           nil,
 				Replicas:       new(int32(2123456789)),
-				Storage: &mongodbflex.Storage{
-					Class: nil,
-					Size:  nil,
+				Storage: &mongodbflex.StorageUpdate{
+					Size: nil,
 				},
 				Options: &map[string]string{},
 				Version: nil,

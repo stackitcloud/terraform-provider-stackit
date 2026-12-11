@@ -187,7 +187,7 @@ func (r *instanceResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 		"monthly_snapshot_retention_months": "The number of months that monthly backups will be retained.",
 		"point_in_time_window_hours":        "The number of hours back in time the point-in-time recovery feature will be able to recover.",
 		"region":                            "The resource region. If not defined, the provider region is used.",
-		"storage_class":                     "The storage class. You can list available storage classes using the [STACKIT CLI](https://github.com/stackitcloud/stackit-cli):\n```bash\nstackit mongodbflex options --storages --flavor-id FLAVOR_ID\n```",
+		"storage_class":                     "The storage class. The storage class can't be updated, changing it forces the replacement of the instance. You can list available storage classes using the [STACKIT CLI](https://github.com/stackitcloud/stackit-cli):\n```bash\nstackit mongodbflex options --storages --flavor-id FLAVOR_ID\n```",
 	}
 
 	resp.Schema = schema.Schema{
@@ -1044,9 +1044,10 @@ func toUpdatePayload(model *Model, acl []string, flavor *flavorModel, storage *s
 		FlavorId:       conversion.StringValueToPointer(flavor.Id),
 		Name:           conversion.StringValueToPointer(model.Name),
 		Replicas:       conversion.Int32ValueToPointer(model.Replicas),
-		Storage: &mongodbflex.Storage{
-			Class: conversion.StringValueToPointer(storage.Class),
-			Size:  conversion.Int64ValueToPointer(storage.Size),
+		// The storage class can't be updated anymore, the API rejects requests containing it.
+		// Changing the class forces a replacement of the instance (see schema).
+		Storage: &mongodbflex.StorageUpdate{
+			Size: conversion.Int64ValueToPointer(storage.Size),
 		},
 		Version: conversion.StringValueToPointer(model.Version),
 		Options: &payloadOptions,
