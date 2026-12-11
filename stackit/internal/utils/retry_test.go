@@ -2,6 +2,7 @@ package utils
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -97,6 +98,51 @@ func TestRetryRequest(t *testing.T) {
 			},
 			expectedCalls: 1,
 			wantErr:       true,
+		},
+		{
+			name: "retries non-API errors by default",
+			returns: []error{
+				errors.New("transport error"),
+				nil,
+			},
+			config: RetryConfig{
+				Attempts:         3,
+				Delay:            1 * time.Millisecond,
+				RetryStatusCodes: []int{404},
+			},
+			expectedCalls: 2,
+			wantErr:       false,
+			wantResult:    "success",
+		},
+		{
+			name: "fails immediately on non-API error if RetryOnlyOnStatusCodes is set",
+			returns: []error{
+				errors.New("transport error"),
+			},
+			config: RetryConfig{
+				Attempts:               3,
+				Delay:                  1 * time.Millisecond,
+				RetryStatusCodes:       []int{404},
+				RetryOnlyOnStatusCodes: true,
+			},
+			expectedCalls: 1,
+			wantErr:       true,
+		},
+		{
+			name: "retries matched status code if RetryOnlyOnStatusCodes is set",
+			returns: []error{
+				makeOapiErr(404),
+				nil,
+			},
+			config: RetryConfig{
+				Attempts:               3,
+				Delay:                  1 * time.Millisecond,
+				RetryStatusCodes:       []int{404},
+				RetryOnlyOnStatusCodes: true,
+			},
+			expectedCalls: 2,
+			wantErr:       false,
+			wantResult:    "success",
 		},
 		{
 			name:          "fails if fn is nil",

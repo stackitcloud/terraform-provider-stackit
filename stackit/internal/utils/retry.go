@@ -24,6 +24,11 @@ type RetryConfig struct {
 
 	// RetryStatusCodes defines a list with HTTP Status codes on which the request should be retried
 	RetryStatusCodes []int
+
+	// RetryOnlyOnStatusCodes restricts retries to API errors whose status code is listed in RetryStatusCodes.
+	// By default, errors that are not API errors (e.g. transport errors) are retried as well. Set this to true
+	// for non-idempotent requests, where retrying on an unknown outcome could execute the operation twice.
+	RetryOnlyOnStatusCodes bool
 }
 
 // RetryRequest executes fn up to config.Attempts times until it succeeds or context is canceled.
@@ -59,6 +64,8 @@ func RetryRequest[T any](ctx context.Context, fn func() (*T, error), config Retr
 			if !slices.Contains(config.RetryStatusCodes, oapiErr.StatusCode) {
 				return nil, err
 			}
+		} else if config.RetryOnlyOnStatusCodes {
+			return nil, err
 		}
 
 		// Don't wait after the last attempt

@@ -40,6 +40,7 @@ import (
 	redis "github.com/stackitcloud/stackit-sdk-go/services/redis/v2api"
 	registry "github.com/stackitcloud/stackit-sdk-go/services/registry/v1api"
 	resourcemanager "github.com/stackitcloud/stackit-sdk-go/services/resourcemanager/v0api"
+	runcommand "github.com/stackitcloud/stackit-sdk-go/services/runcommand/v2api"
 	scf "github.com/stackitcloud/stackit-sdk-go/services/scf/v1api"
 	secretsmanagerV1Alpha "github.com/stackitcloud/stackit-sdk-go/services/secretsmanager/v1alphaapi"
 	secretsmanager "github.com/stackitcloud/stackit-sdk-go/services/secretsmanager/v1api"
@@ -62,6 +63,7 @@ const (
 	Resource          ResourceType = "resource"
 	Datasource        ResourceType = "datasource"
 	EphemeralResource ResourceType = "ephemeral-resource"
+	Action            ResourceType = "action"
 
 	// Separator used for concatenation of TF-internal resource ID
 	Separator = ","
@@ -105,6 +107,7 @@ type CustomEndpointConfig struct {
 	ScfCustomEndpoint               string
 	SecretsManagerCustomEndpoint    string
 	SQLServerFlexCustomEndpoint     string
+	RunCommandCustomEndpoint        string
 	ServerBackupCustomEndpoint      string
 	ServerUpdateCustomEndpoint      string
 	SKECustomEndpoint               string
@@ -241,6 +244,7 @@ type ClientCollection struct {
 	RabbitMqV2Client            rabbitmq.DefaultAPI
 	RedisV2Client               redis.DefaultAPI
 	ResourceManagerClient       resourcemanager.DefaultAPI
+	RunCommandV2Client          runcommand.DefaultAPI
 	ScfV1Client                 scf.DefaultAPI
 	SecretsmanagerV1AlphaClient secretsmanagerV1Alpha.DefaultAPI
 	SecretsmanagerV1Client      secretsmanager.DefaultAPI
