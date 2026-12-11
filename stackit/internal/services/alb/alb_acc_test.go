@@ -120,6 +120,10 @@ var testConfigVarsMax = config.Variables{
 	"ahc_http_ok_status_200":            config.StringVariable("200"),
 	"ahc_http_ok_status_201":            config.StringVariable("201"),
 	"ahc_http_path":                     config.StringVariable("/healthy"),
+	"ahc_http_tls_enabled":              config.BoolVariable(true),
+	"ahc_http_tls_skip":                 config.BoolVariable(false),
+	"ahc_http_tls_custom_ca":            config.StringVariable("-----BEGIN CERTIFICATE-----\nMIIDCzCCAfOgAwIBAgIUTyPsTWC9ly7o+wNFYm0uu1+P8IEwDQYJKoZIhvcNAQEL\nBQAwFTETMBEGA1UEAwwKTXlDdXN0b21DQTAeFw0yNTAyMTkxOTI0MjBaFw0yNjAy\nMTkxOTI0MjBaMBUxEzARBgNVBAMMCk15Q3VzdG9tQ0EwggEiMA0GCSqGSIb3DQEB\nAQUAA4IBDwAwggEKAoIBAQCQMEYKbiNxU37fEwBOxkvCshBR+0MwxwLW8Mi3/pvo\nn3huxjcm7EaKW9r7kIaoHXbTS1tnO6rHAHKBDxzuoYD7C2SMSiLxddquNRvpkLaP\n8qAXneQY2VP7LzsAgsC04PKG0YC1NgF5sJGsiWIRGIm+csYLnPMnwaAGx4IvY6mH\nAmM64b6QRCg36LK+P6N9KTvSQLvvmFdkA2sDToCmN/Amp6xNDFq+aQGLwdQQqHDP\nTaUqPmEyiFHKvFUaFMNQVk8B1Om8ASo69m8U3Eat4ZOVW1titE393QkOdA6ZypMC\nrJJpeNNLLJq3mIOWOd7GEyAvjUfmJwGhqEFS7lMG67hnAgMBAAGjUzBRMB0GA1Ud\nDgQWBBSk/IM5jaOAJL3/Knyq3cVva04YZDAfBgNVHSMEGDAWgBSk/IM5jaOAJL3/\nKnyq3cVva04YZDAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQBe\nZ/mE8rNIbNbHQep/VppshaZUzgdy4nsmh0wvxMuHIQP0KHrxLCkhOn7A9fu4mY/P\nQ+8QqlnjTsM4cqiuFcd5V1Nk9VF/e5X3HXCDHh/jBFw+O5TGVAR/7DBw31lYv/Lt\nHakkjQCdawuvH3osO/UkElM/i2KC+iYBavTenm97AR7WGgW15/MIqxNaYE+nJth/\ndcVD0b5qSuYQaEmZ3CzMUi188R+go5ozCf2cOaa+3/LEYAaI3vKiSE8KTsshyoKm\nO6YZqrVxQCWCDTOsd28k7lHt8wJ+jzYcjCu60DUpg1ZpY+ZnmrE8vPPDb/zXhBn6\n/llXTWOUjmuTKnGsIDP5\n-----END CERTIFICATE-----"),
+	"access_logs":                       config.BoolVariable(true),
 	"ephemeral_address":                 config.BoolVariable(true),
 	"private_network_only":              config.BoolVariable(false),
 	"acl":                               config.StringVariable("192.168.0.0/24"),
@@ -144,6 +148,7 @@ func configVarsMaxUpdated() config.Variables {
 	tempConfig := make(config.Variables, len(testConfigVarsMax))
 	maps.Copy(tempConfig, testConfigVarsMax)
 	tempConfig["ephemeral_address"] = config.BoolVariable(false)
+	tempConfig["access_logs"] = config.BoolVariable(false)
 	tempConfig["web_socket"] = config.BoolVariable(false)
 	tempConfig["query_parameters"] = config.ListVariable(
 		config.ObjectVariable(map[string]config.Variable{
@@ -419,6 +424,9 @@ func TestAccALBResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.ok_status.0", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_ok_status_200"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.ok_status.1", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_ok_status_201"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.path", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_path"])),
+					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_tls_enabled"])),
+					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.skip_certificate_validation", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_tls_skip"])),
+					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.custom_ca", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_tls_custom_ca"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.tls_config.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["tls_config_enabled"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.tls_config.skip_certificate_validation", testutil.ConvertConfigVariable(testConfigVarsMax["tls_config_skip"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.tls_config.custom_ca", testutil.ConvertConfigVariable(testConfigVarsMax["tls_config_custom_ca"])),
@@ -431,6 +439,7 @@ func TestAccALBResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.3.name", testutil.ConvertConfigVariable(testConfigVarsMax["target_pool_name_4"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.3.target_port", testutil.ConvertConfigVariable(testConfigVarsMax["target_pool_port_4"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.3.targets.0.display_name", testutil.ConvertConfigVariable(testConfigVarsMax["target_display_name"])),
+					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "options.access_logs", testutil.ConvertConfigVariable(testConfigVarsMax["access_logs"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "options.private_network_only", testutil.ConvertConfigVariable(testConfigVarsMax["private_network_only"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "options.ephemeral_address", testutil.ConvertConfigVariable(testConfigVarsMax["ephemeral_address"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "options.access_control.allowed_source_ranges.0", testutil.ConvertConfigVariable(testConfigVarsMax["acl"])),
@@ -449,6 +458,7 @@ func TestAccALBResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttrSet("stackit_application_load_balancer.loadbalancer", "load_balancer_security_group.id"),
 					resource.TestCheckResourceAttrSet("stackit_application_load_balancer.loadbalancer", "load_balancer_security_group.name"),
 					resource.TestCheckResourceAttrSet("stackit_application_load_balancer.loadbalancer", "external_address"),
+					resource.TestCheckResourceAttrSet("stackit_application_load_balancer.loadbalancer", "status"),
 					resource.TestCheckResourceAttrSet("stackit_application_load_balancer.loadbalancer", "version"),
 					resource.TestCheckNoResourceAttr("stackit_application_load_balancer.loadbalancer", "errors"),
 				),
@@ -509,6 +519,9 @@ func TestAccALBResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.ok_status.0", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_ok_status_200"])),
 					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.ok_status.1", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_ok_status_201"])),
 					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.path", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_path"])),
+					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_tls_enabled"])),
+					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.skip_certificate_validation", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_tls_skip"])),
+					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.custom_ca", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_tls_custom_ca"])),
 					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "target_pools.0.tls_config.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["tls_config_enabled"])),
 					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "target_pools.0.tls_config.skip_certificate_validation", testutil.ConvertConfigVariable(testConfigVarsMax["tls_config_skip"])),
 					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "target_pools.0.tls_config.custom_ca", testutil.ConvertConfigVariable(testConfigVarsMax["tls_config_custom_ca"])),
@@ -521,6 +534,7 @@ func TestAccALBResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "target_pools.3.name", testutil.ConvertConfigVariable(testConfigVarsMax["target_pool_name_4"])),
 					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "target_pools.3.target_port", testutil.ConvertConfigVariable(testConfigVarsMax["target_pool_port_4"])),
 					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "target_pools.3.targets.0.display_name", testutil.ConvertConfigVariable(testConfigVarsMax["target_display_name"])),
+					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "options.access_logs", testutil.ConvertConfigVariable(testConfigVarsMax["access_logs"])),
 					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "options.private_network_only", testutil.ConvertConfigVariable(testConfigVarsMax["private_network_only"])),
 					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "options.ephemeral_address", testutil.ConvertConfigVariable(testConfigVarsMax["ephemeral_address"])),
 					resource.TestCheckResourceAttr("data.stackit_application_load_balancer.loadbalancer", "options.access_control.allowed_source_ranges.0", testutil.ConvertConfigVariable(testConfigVarsMax["acl"])),
@@ -539,6 +553,7 @@ func TestAccALBResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttrSet("data.stackit_application_load_balancer.loadbalancer", "load_balancer_security_group.id"),
 					resource.TestCheckResourceAttrSet("data.stackit_application_load_balancer.loadbalancer", "load_balancer_security_group.name"),
 					resource.TestCheckResourceAttrSet("data.stackit_application_load_balancer.loadbalancer", "external_address"),
+					resource.TestCheckResourceAttrSet("data.stackit_application_load_balancer.loadbalancer", "status"),
 					resource.TestCheckResourceAttrSet("data.stackit_application_load_balancer.loadbalancer", "version"),
 					resource.TestCheckNoResourceAttr("data.stackit_application_load_balancer.loadbalancer", "errors"),
 				)},
@@ -603,6 +618,9 @@ func TestAccALBResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.interval_jitter", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_interval_jitter"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.unhealthy_threshold", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_unhealthy_threshold"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.path", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_path"])),
+					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_tls_enabled"])),
+					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.skip_certificate_validation", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_tls_skip"])),
+					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.active_health_check.http_health_checks.tls.custom_ca", testutil.ConvertConfigVariable(testConfigVarsMax["ahc_http_tls_custom_ca"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.tls_config.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["tls_config_enabled"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.tls_config.skip_certificate_validation", testutil.ConvertConfigVariable(testConfigVarsMax["tls_config_skip"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "target_pools.0.tls_config.custom_ca", testutil.ConvertConfigVariable(testConfigVarsMax["tls_config_custom_ca"])),
@@ -631,10 +649,12 @@ func TestAccALBResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttrSet("stackit_application_load_balancer.loadbalancer", "load_balancer_security_group.id"),
 					resource.TestCheckResourceAttrSet("stackit_application_load_balancer.loadbalancer", "load_balancer_security_group.name"),
 					resource.TestCheckResourceAttrSet("stackit_application_load_balancer.loadbalancer", "external_address"),
+					resource.TestCheckResourceAttrSet("stackit_application_load_balancer.loadbalancer", "status"),
 					resource.TestCheckResourceAttrSet("stackit_application_load_balancer.loadbalancer", "version"),
 					resource.TestCheckNoResourceAttr("stackit_application_load_balancer.loadbalancer", "errors"),
 
 					// updated fields
+					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "options.access_logs", testutil.ConvertConfigVariable(configVarsMaxUpdated()["access_logs"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "options.ephemeral_address", testutil.ConvertConfigVariable(configVarsMaxUpdated()["ephemeral_address"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "listeners.0.http.hosts.0.host", testutil.ConvertConfigVariable(configVarsMaxUpdated()["host_1"])),
 					resource.TestCheckResourceAttr("stackit_application_load_balancer.loadbalancer", "listeners.0.http.hosts.0.rules.0.web_socket", testutil.ConvertConfigVariable(configVarsMaxUpdated()["web_socket"])),

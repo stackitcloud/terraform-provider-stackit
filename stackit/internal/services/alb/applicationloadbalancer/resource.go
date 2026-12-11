@@ -64,6 +64,7 @@ type Model struct {
 	PlanId                         types.String `tfsdk:"plan_id"`
 	PrivateAddress                 types.String `tfsdk:"private_address"`
 	Region                         types.String `tfsdk:"region"`
+	Status                         types.String `tfsdk:"status"`
 	TargetPools                    types.List   `tfsdk:"target_pools"`
 	TargetSecurityGroup            types.Object `tfsdk:"target_security_group"`
 	Version                        types.String `tfsdk:"version"`
@@ -211,6 +212,7 @@ var networkTypes = map[string]attr.Type{
 // Struct corresponding to Model.Options
 type options struct {
 	AccessControl      types.Object `tfsdk:"access_control"`
+	AccessLogs         types.Bool   `tfsdk:"access_logs"`
 	PrivateNetworkOnly types.Bool   `tfsdk:"private_network_only"`
 	Observability      types.Object `tfsdk:"observability"`
 	EphemeralAddress   types.Bool   `tfsdk:"ephemeral_address"`
@@ -219,6 +221,7 @@ type options struct {
 // Types corresponding to options
 var optionsTypes = map[string]attr.Type{
 	"access_control":       types.ObjectType{AttrTypes: accessControlTypes},
+	"access_logs":          types.BoolType,
 	"private_network_only": types.BoolType,
 	"observability":        types.ObjectType{AttrTypes: observabilityTypes},
 	"ephemeral_address":    types.BoolType,
@@ -295,11 +298,13 @@ var activeHealthCheckTypes = map[string]attr.Type{
 type httpHealthChecks struct {
 	OkStatus types.Set    `tfsdk:"ok_status"`
 	Path     types.String `tfsdk:"path"`
+	Tls      types.Object `tfsdk:"tls"`
 }
 
 var httpHealthChecksTypes = map[string]attr.Type{
 	"path":      types.StringType,
 	"ok_status": types.SetType{ElemType: types.StringType},
+	"tls":       types.ObjectType{AttrTypes: tlsConfigTypes},
 }
 
 // Struct corresponding to targetPool.Targets[i]
@@ -391,6 +396,7 @@ func (r *applicationLoadBalancerResource) Schema(_ context.Context, _ resource.S
 	protocolOptions := sdkUtils.EnumSliceToStringSlice(albSdk.AllowedListenerProtocolEnumValues)
 	roleOptions := sdkUtils.EnumSliceToStringSlice(albSdk.AllowedNetworkRoleEnumValues)
 	errorOptions := sdkUtils.EnumSliceToStringSlice(albSdk.AllowedLoadBalancerErrorTypeEnumValues)
+	statusOptions := sdkUtils.EnumSliceToStringSlice(albSdk.AllowedLoadBalancerStatusEnumValues)
 
 	descriptions := map[string]string{
 		"main":       "Application Load Balancer resource schema.",
@@ -398,64 +404,70 @@ func (r *applicationLoadBalancerResource) Schema(_ context.Context, _ resource.S
 		"project_id": "STACKIT project ID to which the Application Load Balancer is associated.",
 		"region":     "The resource region (e.g. eu01). If not defined, the provider region is used.",
 		"disable_target_security_group_assignment": "Disable target security group assignemt to allow targets outside of the given network. Connectivity to targets need to be ensured by the customer, including routing and Security Groups (targetSecurityGroup can be assigned). Not changeable after creation.",
-		"errors":                                 "Reports all errors a Application Load Balancer has.",
-		"errors.type":                            "The error type specifies which part of the Application Load Balancer encountered the error. I.e. the API will not check if a provided public IP is actually available in the project. Instead the Application Load Balancer with try to use the provided IP and if not available reports TYPE_FIP_NOT_CONFIGURED error. " + utils.FormatPossibleValues(errorOptions...),
-		"errors.description":                     "The error description contains additional helpful user information to fix the error state of the Application Load Balancer. For example the IP 45.135.247.139 does not exist in the project, then the description will report: Floating IP \"45.135.247.139\" could not be found.",
-		"external_address":                       "The external IP address where this Application Load Balancer is exposed. Not changeable after creation.",
-		"labels":                                 "Labels represent user-defined metadata as key-value pairs. Label count cannot exceed 64 per ALB.",
-		"listeners":                              "List of all listeners which will accept traffic. Limited to 20.",
-		"listeners.name":                         "Unique name for the listener",
-		"http":                                   "Configuration for handling HTTP traffic on this listener.",
-		"hosts":                                  "Defines routing rules grouped by hostname.",
-		"host":                                   "Hostname to match. Supports wildcards (e.g. *.example.com).",
-		"rules":                                  "Routing rules under the specified host, matched by path prefix.",
-		"cookie_persistence":                     "Routing persistence via cookies.",
-		"cookie_persistence.name":                "The name of the cookie to use.",
-		"ttl":                                    "TTL specifies the time-to-live for the cookie. The default value is 0s, and it acts as a session cookie, expiring when the client session ends.",
-		"headers":                                "Headers for the rule.",
-		"headers.exact_match":                    "Exact match for the header value.",
-		"headers.name":                           "Header name.",
-		"path":                                   "Routing via path.",
-		"path.exact_match":                       "Exact path match. Only a request path exactly equal to the value will match, e.g. '/foo' matches only '/foo', not '/foo/bar' or '/foobar'.",
-		"path.prefix":                            "Prefix path match. Only matches on full segment boundaries, e.g. '/foo' matches '/foo' and '/foo/bar' but NOT '/foobar'.",
-		"query_parameters":                       "Query parameters for the rule.",
-		"query_parameters.exact_match":           "Exact match for the query parameters value.",
-		"query_parameters.name":                  "Query parameter name.",
-		"target_pool":                            "Reference target pool by target pool name.",
-		"web_socket":                             "If enabled, when client sends an HTTP request with and Upgrade header, indicating the desire to establish a Websocket connection, if backend server supports WebSocket, it responds with HTTP 101 status code, switching protocols from HTTP to WebSocket. Hence the client and the server can exchange data in real-time using one long-lived TCP connection.",
-		"https":                                  "Configuration for handling HTTPS traffic on this listener.",
-		"certificate_config":                     "TLS termination certificate configuration.",
-		"certificate_ids":                        "Certificate IDs for TLS termination.",
-		"port":                                   "Port number on which the listener receives incoming traffic.",
-		"protocol":                               "Protocol is the highest network protocol we understand to load balance. " + utils.FormatPossibleValues(protocolOptions...),
-		"waf_config_name":                        "Enable Web Application Firewall (WAF), referenced by name. See \"Application Load Balancer - Web Application Firewall API\" for more information.",
-		"load_balancer_security_group":           "Security Group permitting network traffic from the LoadBalancer to the targets. Useful when disableTargetSecurityGroupAssignment=true to manually assign target security groups to targets.",
-		"load_balancer_security_group.id":        "ID of the security Group",
-		"load_balancer_security_group.name":      "Name of the security Group",
-		"name":                                   "Application Load balancer name.",
-		"networks":                               "List of networks that listeners and targets reside in.",
-		"network_id":                             "STACKIT network ID the Application Load Balancer and/or targets are in.",
-		"role":                                   "The role defines how the Application Load Balancer is using the network. " + utils.FormatPossibleValues(roleOptions...),
-		"options":                                "Defines any optional functionality you want to have enabled on your Application Load Balancer.",
-		"access_control":                         "Use this option to limit the IP ranges that can use the Application Load Balancer.",
-		"allowed_source_ranges":                  "Application Load Balancer is accessible only from an IP address in this range.",
-		"ephemeral_address":                      "This option automates the handling of the external IP address for an Application Load Balancer. If set to true a new IP address will be automatically created. It will also be automatically deleted when the Load Balancer is deleted.",
-		"observability":                          "We offer Load Balancer observability via STACKIT Observability or external solutions.",
-		"observability_logs":                     "Observability logs configuration.",
-		"observability_logs_credentials_ref":     "Credentials reference for logging. This reference is created via the observability create endpoint and the credential needs to contain the basic auth username and password for the logging solution the push URL points to. Then this enables monitoring via remote write for the Application Load Balancer.",
-		"observability_logs_push_url":            "The Observability(Logs)/Loki remote write Push URL you want the logs to be shipped to.",
-		"observability_metrics":                  "Observability metrics configuration.",
-		"observability_metrics_credentials_ref":  "Credentials reference for metrics. This reference is created via the observability create endpoint and the credential needs to contain the basic auth username and password for the metrics solution the push URL points to. Then this enables monitoring via remote write for the Application Load Balancer.",
-		"observability_metrics_push_url":         "The Observability(Metrics)/Prometheus remote write push URL you want the metrics to be shipped to.",
-		"plan_id":                                "Service Plan configures the size of the Application Load Balancer e.g. 'p10'. See available plans via STACKIT CLI 'stackit beta alb plans' or API https://docs.api.stackit.cloud/documentation/alb/version/v2#tag/Project/operation/APIService_ListPlans",
-		"private_network_only":                   "Application Load Balancer is accessible only via a private network ip address. Not changeable after creation.",
-		"target_pools":                           "List of all target pools which will be used in the Application Load Balancer. Limited to 20.",
-		"active_health_checks":                   "Set this to customize active health checks for targets in this pool.",
-		"alt_port":                               "Overrides the default port used for health check probes.",
-		"healthy_threshold":                      "Healthy threshold of the health checking.",
-		"http_health_checks":                     "Options for the HTTP health checking.",
-		"http_health_checks.ok_status":           "List of HTTP status codes that indicate a healthy response.",
-		"http_health_checks.path":                "Path to send the health check request to.",
+		"errors":                                "Reports all errors a Application Load Balancer has.",
+		"errors.type":                           "The error type specifies which part of the Application Load Balancer encountered the error. I.e. the API will not check if a provided public IP is actually available in the project. Instead the Application Load Balancer with try to use the provided IP and if not available reports TYPE_FIP_NOT_CONFIGURED error. " + utils.FormatPossibleValues(errorOptions...),
+		"errors.description":                    "The error description contains additional helpful user information to fix the error state of the Application Load Balancer. For example the IP 45.135.247.139 does not exist in the project, then the description will report: Floating IP \"45.135.247.139\" could not be found.",
+		"external_address":                      "The external IP address where this Application Load Balancer is exposed. Not changeable after creation.",
+		"labels":                                "Labels represent user-defined metadata as key-value pairs. Label count cannot exceed 64 per ALB.",
+		"listeners":                             "List of all listeners which will accept traffic. Limited to 20.",
+		"listeners.name":                        "Unique name for the listener",
+		"http":                                  "Configuration for handling HTTP traffic on this listener.",
+		"hosts":                                 "Defines routing rules grouped by hostname.",
+		"host":                                  "Hostname to match. Supports wildcards (e.g. *.example.com).",
+		"rules":                                 "Routing rules under the specified host, matched by path prefix.",
+		"cookie_persistence":                    "Routing persistence via cookies.",
+		"cookie_persistence.name":               "The name of the cookie to use.",
+		"ttl":                                   "TTL specifies the time-to-live for the cookie. The default value is 0s, and it acts as a session cookie, expiring when the client session ends.",
+		"headers":                               "Headers for the rule.",
+		"headers.exact_match":                   "Exact match for the header value.",
+		"headers.name":                          "Header name.",
+		"path":                                  "Routing via path.",
+		"path.exact_match":                      "Exact path match. Only a request path exactly equal to the value will match, e.g. '/foo' matches only '/foo', not '/foo/bar' or '/foobar'.",
+		"path.prefix":                           "Prefix path match. Only matches on full segment boundaries, e.g. '/foo' matches '/foo' and '/foo/bar' but NOT '/foobar'.",
+		"query_parameters":                      "Query parameters for the rule.",
+		"query_parameters.exact_match":          "Exact match for the query parameters value.",
+		"query_parameters.name":                 "Query parameter name.",
+		"target_pool":                           "Reference target pool by target pool name.",
+		"web_socket":                            "If enabled, when client sends an HTTP request with and Upgrade header, indicating the desire to establish a Websocket connection, if backend server supports WebSocket, it responds with HTTP 101 status code, switching protocols from HTTP to WebSocket. Hence the client and the server can exchange data in real-time using one long-lived TCP connection.",
+		"https":                                 "Configuration for handling HTTPS traffic on this listener.",
+		"certificate_config":                    "TLS termination certificate configuration.",
+		"certificate_ids":                       "Certificate IDs for TLS termination.",
+		"port":                                  "Port number on which the listener receives incoming traffic.",
+		"protocol":                              "Protocol is the highest network protocol we understand to load balance. " + utils.FormatPossibleValues(protocolOptions...),
+		"waf_config_name":                       "Enable Web Application Firewall (WAF), referenced by name. See \"Application Load Balancer - Web Application Firewall API\" for more information.",
+		"load_balancer_security_group":          "Security Group permitting network traffic from the LoadBalancer to the targets. Useful when disableTargetSecurityGroupAssignment=true to manually assign target security groups to targets.",
+		"load_balancer_security_group.id":       "ID of the security Group",
+		"load_balancer_security_group.name":     "Name of the security Group",
+		"name":                                  "Application Load balancer name.",
+		"networks":                              "List of networks that listeners and targets reside in.",
+		"network_id":                            "STACKIT network ID the Application Load Balancer and/or targets are in.",
+		"role":                                  "The role defines how the Application Load Balancer is using the network. " + utils.FormatPossibleValues(roleOptions...),
+		"options":                               "Defines any optional functionality you want to have enabled on your Application Load Balancer.",
+		"access_control":                        "Use this option to limit the IP ranges that can use the Application Load Balancer.",
+		"access_logs":                           "Enable per-request access logs on the Application Load Balancer. Defaults to false. Enable only when the Application Load Balancer's expected traffic volume can be sustained by the downstream logging pipeline, as access-log volume scales linearly with request rate. Requires STACKIT Telemetry Hub or STACKIT Observability to be set up for the logs to be viewable.",
+		"allowed_source_ranges":                 "Application Load Balancer is accessible only from an IP address in this range.",
+		"ephemeral_address":                     "This option automates the handling of the external IP address for an Application Load Balancer. If set to true a new IP address will be automatically created. It will also be automatically deleted when the Load Balancer is deleted.",
+		"observability":                         "We offer Load Balancer observability via STACKIT Observability or external solutions.",
+		"observability_logs":                    "Observability logs configuration.",
+		"observability_logs_credentials_ref":    "Credentials reference for logging. This reference is created via the observability create endpoint and the credential needs to contain the basic auth username and password for the logging solution the push URL points to. Then this enables monitoring via remote write for the Application Load Balancer.",
+		"observability_logs_push_url":           "The Observability(Logs)/Loki remote write Push URL you want the logs to be shipped to.",
+		"observability_metrics":                 "Observability metrics configuration.",
+		"observability_metrics_credentials_ref": "Credentials reference for metrics. This reference is created via the observability create endpoint and the credential needs to contain the basic auth username and password for the metrics solution the push URL points to. Then this enables monitoring via remote write for the Application Load Balancer.",
+		"observability_metrics_push_url":        "The Observability(Metrics)/Prometheus remote write push URL you want the metrics to be shipped to.",
+		"plan_id":                               "Service Plan configures the size of the Application Load Balancer e.g. 'p10'. See available plans via STACKIT CLI 'stackit beta alb plans' or API https://docs.api.stackit.cloud/documentation/alb/version/v2#tag/Project/operation/APIService_ListPlans",
+		"private_network_only":                  "Application Load Balancer is accessible only via a private network ip address. Not changeable after creation.",
+		"status":                                "Status of the Application Load Balancer. " + utils.FormatPossibleValues(statusOptions...),
+		"target_pools":                          "List of all target pools which will be used in the Application Load Balancer. Limited to 20.",
+		"active_health_checks":                  "Set this to customize active health checks for targets in this pool.",
+		"alt_port":                              "Overrides the default port used for health check probes.",
+		"healthy_threshold":                     "Healthy threshold of the health checking.",
+		"http_health_checks":                    "Options for the HTTP health checking.",
+		"http_health_checks.ok_status":          "List of HTTP status codes that indicate a healthy response.",
+		"http_health_checks.path":               "Path to send the health check request to.",
+		"http_health_checks.tls":                "TLS configuration for HTTP health checks.",
+		"http_health_checks.tls.custom_ca":      "Specifies a custom Certificate Authority (CA). When provided, the health check will trust certificates signed by this CA, in addition to any system-trusted CAs. `enabled` needs to be set to true and `skip_certificate_validation` to false for this option.",
+		"http_health_checks.tls.enabled":        "Enable TLS for HTTP health checks.",
+		"http_health_checks.tls.skip_certificate_validation": "Bypass certificate validation for TLS HTTP health checks. This option is insecure and meant for testing purposes only.",
 		"interval":                               "Interval duration of health checking in seconds.",
 		"interval_jitter":                        "Interval duration threshold of the health checking in seconds.",
 		"timeout":                                "Active health checking timeout duration in seconds.",
@@ -875,6 +887,12 @@ The example below creates the supporting infrastructure using the STACKIT Terraf
 							},
 						},
 					},
+					"access_logs": schema.BoolAttribute{
+						Description: descriptions["access_logs"],
+						Optional:    true,
+						Computed:    true,
+						Default:     booldefault.StaticBool(false),
+					},
 					"ephemeral_address": schema.BoolAttribute{
 						Description: descriptions["ephemeral_address"],
 						Optional:    true,
@@ -953,6 +971,10 @@ The example below creates the supporting infrastructure using the STACKIT Terraf
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
+			},
+			"status": schema.StringAttribute{
+				Description: descriptions["status"],
+				Computed:    true,
 			},
 			"target_pools": schema.ListNestedAttribute{
 				Description: descriptions["target_pools"],
@@ -1040,6 +1062,31 @@ The example below creates the supporting infrastructure using the STACKIT Terraf
 														"must match expression",
 													),
 												),
+											},
+										},
+										"tls": schema.SingleNestedAttribute{
+											Description: descriptions["http_health_checks.tls"],
+											Optional:    true,
+											Attributes: map[string]schema.Attribute{
+												"enabled": schema.BoolAttribute{
+													Description: descriptions["http_health_checks.tls.enabled"],
+													Optional:    true,
+													Computed:    true,
+													Default:     booldefault.StaticBool(false),
+												},
+												"skip_certificate_validation": schema.BoolAttribute{
+													Description: descriptions["http_health_checks.tls.skip_certificate_validation"],
+													Optional:    true,
+													Computed:    true,
+													Default:     booldefault.StaticBool(false),
+												},
+												"custom_ca": schema.StringAttribute{
+													Description: descriptions["http_health_checks.tls.custom_ca"],
+													Optional:    true,
+													Validators: []validator.String{
+														stringvalidator.LengthBetween(1, 8192),
+													},
+												},
 											},
 										},
 									},
@@ -1851,6 +1898,7 @@ func toOptionsPayload(ctx context.Context, model *Model) (*albSdk.LoadBalancerOp
 
 	payload := albSdk.LoadBalancerOptions{
 		AccessControl:      accessControlPayload,
+		AccessLogs:         conversion.BoolValueToPointer(optionsModel.AccessLogs),
 		Observability:      observabilityPayload,
 		PrivateNetworkOnly: conversion.BoolValueToPointer(optionsModel.PrivateNetworkOnly),
 		EphemeralAddress:   conversion.BoolValueToPointer(optionsModel.EphemeralAddress),
@@ -1885,7 +1933,7 @@ func toTargetPoolsPayload(ctx context.Context, model *Model) ([]albSdk.TargetPoo
 			return nil, fmt.Errorf("converting index %d: converting targets: %w", i, err)
 		}
 
-		tlsConfigPayload, err := toTlsConfigPayload(ctx, &targetPoolModel)
+		tlsConfigPayload, err := toTlsConfigPayload(ctx, targetPoolModel.TLSConfig)
 		if err != nil {
 			return nil, fmt.Errorf("converting index %d: converting tls_config: %w", i, err)
 		}
@@ -1902,16 +1950,16 @@ func toTargetPoolsPayload(ctx context.Context, model *Model) ([]albSdk.TargetPoo
 	return payload, nil
 }
 
-func toTlsConfigPayload(ctx context.Context, tp *targetPool) (*albSdk.TlsConfig, error) {
-	if utils.IsUndefined(tp.TLSConfig) {
+func toTlsConfigPayload(ctx context.Context, tlsObj types.Object) (*albSdk.TlsConfig, error) {
+	if utils.IsUndefined(tlsObj) {
 		return nil, nil
 	}
 
 	tlsConfigModel := tlsConfig{}
 
-	diags := tp.TLSConfig.As(ctx, &tlsConfigModel, basetypes.ObjectAsOptions{})
+	diags := tlsObj.As(ctx, &tlsConfigModel, basetypes.ObjectAsOptions{})
 	if diags.HasError() {
-		return nil, fmt.Errorf("converting target pool TLS config: %w", core.DiagsToError(diags))
+		return nil, fmt.Errorf("converting TLS config: %w", core.DiagsToError(diags))
 	}
 
 	payload := albSdk.TlsConfig{
@@ -2059,9 +2107,15 @@ func toHttpHealthChecksPayload(ctx context.Context, check *activeHealthCheck) (*
 		return nil, fmt.Errorf("converting active health check ok status: %w", err)
 	}
 
+	tlsPayload, err := toTlsConfigPayload(ctx, httpHealthChecksModel.Tls)
+	if err != nil {
+		return nil, fmt.Errorf("converting active health check tls: %w", err)
+	}
+
 	payload := albSdk.HttpHealthChecks{
 		OkStatuses: okStatus,
 		Path:       conversion.StringValueToPointer(httpHealthChecksModel.Path),
+		Tls:        tlsPayload,
 	}
 
 	return &payload, nil
@@ -2117,6 +2171,7 @@ func mapFields(ctx context.Context, alb *albSdk.LoadBalancer, m *Model, region s
 	m.PlanId = types.StringPointerValue(alb.PlanId)
 	m.PrivateAddress = types.StringPointerValue(alb.PrivateAddress)
 	m.ExternalAddress = types.StringPointerValue(alb.ExternalAddress)
+	m.Status = types.StringPointerValue((*string)(alb.Status))
 	m.Version = types.StringPointerValue(alb.Version)
 	mapDisableSecurityGroupAssignment(alb, m)
 
@@ -2701,14 +2756,19 @@ func mapOptions(applicationLoadBalancerResp *albSdk.LoadBalancer, m *Model) erro
 	opt := applicationLoadBalancerResp.Options
 	// If no options are set in the model and the response has no fields filed,
 	// leave the option out of the model to prevent an inconsistent result after apply error
-	if utils.IsUndefined(m.Options) && !opt.HasEphemeralAddress() && !opt.HasPrivateNetworkOnly() && !opt.HasAccessControl() && !opt.HasObservability() {
+	if utils.IsUndefined(m.Options) && !opt.HasEphemeralAddress() && !opt.HasPrivateNetworkOnly() && !opt.HasAccessControl() && !opt.HasObservability() && !opt.GetAccessLogs() {
 		return nil
 	}
 
+	accessLogsTF := types.BoolValue(false)
 	privateNetworkOnlyTF := types.BoolValue(false)
 	ephemeralAddressTF := types.BoolValue(false)
-	// If the private_network_only and/or ephemeral_address field is nil in the response we set it to
+	// If the access_logs, private_network_only and/or ephemeral_address field is nil in the response we set it to
 	// false in the TF state to prevent an inconsistent result after apply error
+	if opt.AccessLogs != nil && *opt.AccessLogs {
+		accessLogsTF = types.BoolValue(true)
+	}
+
 	if opt.PrivateNetworkOnly != nil && *opt.PrivateNetworkOnly {
 		privateNetworkOnlyTF = types.BoolValue(true)
 	}
@@ -2718,6 +2778,7 @@ func mapOptions(applicationLoadBalancerResp *albSdk.LoadBalancer, m *Model) erro
 	}
 
 	optionsMap := map[string]attr.Value{
+		"access_logs":          accessLogsTF,
 		"private_network_only": privateNetworkOnlyTF,
 		"ephemeral_address":    ephemeralAddressTF,
 	}
@@ -2831,29 +2892,8 @@ func mapTargetPools(ctx context.Context, applicationLoadBalancerResp *albSdk.Loa
 		return nil
 	}
 
-	var configTargetPools []targetPool
-	if !m.TargetPools.IsNull() && !m.TargetPools.IsUnknown() {
-		diags := m.TargetPools.ElementsAs(ctx, &configTargetPools, false)
-		if diags.HasError() {
-			return fmt.Errorf("unpacking target pools from model: %w", core.DiagsToError(diags))
-		}
-	}
-
 	var targetPoolsSet []attr.Value
 	for i, targetPoolResp := range applicationLoadBalancerResp.TargetPools {
-		var configMatch *targetPool
-		for j := range configTargetPools {
-			if !configTargetPools[j].Name.IsNull() && configTargetPools[j].Name.ValueString() == *targetPoolResp.Name {
-				configMatch = &configTargetPools[j]
-				break
-			}
-		}
-
-		var tlsModel = types.ObjectNull(tlsConfigTypes)
-		if configMatch != nil {
-			tlsModel = configMatch.TLSConfig
-		}
-
 		targetPoolMap := map[string]attr.Value{
 			"name":        types.StringPointerValue(targetPoolResp.Name),
 			"target_port": types.Int32PointerValue(targetPoolResp.TargetPort),
@@ -2864,7 +2904,7 @@ func mapTargetPools(ctx context.Context, applicationLoadBalancerResp *albSdk.Loa
 			return fmt.Errorf("mapping index %d, field ActiveHealthCheck: %w", i, err)
 		}
 
-		err = mapTLSConfig(ctx, targetPoolResp.TlsConfig, targetPoolMap, tlsModel)
+		err = mapTLSConfig(targetPoolResp.TlsConfig, targetPoolMap, "tls_config")
 		if err != nil {
 			return fmt.Errorf("mapping index %d, field TLSConfig: %w", i, err)
 		}
@@ -2941,6 +2981,11 @@ func mapHttpHealthChecks(ctx context.Context, httpHealthChecksResp *albSdk.HttpH
 		"path":      types.StringPointerValue(httpHealthChecksResp.Path),
 	}
 
+	err := mapTLSConfig(httpHealthChecksResp.Tls, httpHealthChecksMap, "tls")
+	if err != nil {
+		return fmt.Errorf("mapping tls: %w", err)
+	}
+
 	httpHealthChecksTF, diags := types.ObjectValue(httpHealthChecksTypes, httpHealthChecksMap)
 	if diags.HasError() {
 		return fmt.Errorf("mapping httpHealthChecks: %w", core.DiagsToError(diags))
@@ -2951,29 +2996,21 @@ func mapHttpHealthChecks(ctx context.Context, httpHealthChecksResp *albSdk.HttpH
 	return nil
 }
 
-func mapTLSConfig(ctx context.Context, targetPoolTLSConfigResp *albSdk.TlsConfig, tp map[string]attr.Value, tlsModel basetypes.ObjectValue) error {
-	if targetPoolTLSConfigResp == nil {
-		tp["tls_config"] = types.ObjectNull(tlsConfigTypes)
+func mapTLSConfig(tlsConfigResp *albSdk.TlsConfig, target map[string]attr.Value, key string) error {
+	if tlsConfigResp == nil {
+		target[key] = types.ObjectNull(tlsConfigTypes)
 		return nil
-	}
-
-	var configTLS = &tlsConfig{}
-	if !tlsModel.IsNull() && !tlsModel.IsUnknown() {
-		diags := tlsModel.As(ctx, configTLS, basetypes.ObjectAsOptions{})
-		if diags.HasError() {
-			return fmt.Errorf("unpacking tls config from model: %w", core.DiagsToError(diags))
-		}
 	}
 
 	enabled := types.BoolValue(false)
 	skipCertificateValidation := types.BoolValue(false)
 	// If the enabled or skip field is nil in the response we set it to false in the TF state to
 	// prevent an inconsistent result after apply error
-	if targetPoolTLSConfigResp.Enabled != nil && *targetPoolTLSConfigResp.Enabled {
+	if tlsConfigResp.Enabled != nil && *tlsConfigResp.Enabled {
 		enabled = types.BoolValue(true)
 	}
 
-	if targetPoolTLSConfigResp.SkipCertificateValidation != nil && *targetPoolTLSConfigResp.SkipCertificateValidation {
+	if tlsConfigResp.SkipCertificateValidation != nil && *tlsConfigResp.SkipCertificateValidation {
 		skipCertificateValidation = types.BoolValue(true)
 	}
 
@@ -2983,8 +3020,8 @@ func mapTLSConfig(ctx context.Context, targetPoolTLSConfigResp *albSdk.TlsConfig
 		"skip_certificate_validation": skipCertificateValidation,
 	}
 
-	if targetPoolTLSConfigResp.CustomCa != nil {
-		pemBytes, err := base64.StdEncoding.DecodeString(*targetPoolTLSConfigResp.CustomCa)
+	if tlsConfigResp.CustomCa != nil {
+		pemBytes, err := base64.StdEncoding.DecodeString(*tlsConfigResp.CustomCa)
 		if err != nil {
 			return fmt.Errorf("base64 decoding custom ca: %w", err)
 		}
@@ -2992,12 +3029,12 @@ func mapTLSConfig(ctx context.Context, targetPoolTLSConfigResp *albSdk.TlsConfig
 		tlsConfigMap["custom_ca"] = types.StringValue(string(pemBytes))
 	}
 
-	targetPoolTLSConfigTF, diags := types.ObjectValue(tlsConfigTypes, tlsConfigMap)
+	tlsConfigTF, diags := types.ObjectValue(tlsConfigTypes, tlsConfigMap)
 	if diags.HasError() {
 		return fmt.Errorf("mapping TLSConfig: %w", core.DiagsToError(diags))
 	}
 
-	tp["tls_config"] = targetPoolTLSConfigTF
+	target[key] = tlsConfigTF
 
 	return nil
 }

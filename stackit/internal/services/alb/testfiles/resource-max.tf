@@ -46,6 +46,9 @@ variable "ahc_unhealthy_threshold" {}
 variable "ahc_http_ok_status_200" {}
 variable "ahc_http_ok_status_201" {}
 variable "ahc_http_path" {}
+variable "ahc_http_tls_enabled" {}
+variable "ahc_http_tls_skip" {}
+variable "ahc_http_tls_custom_ca" {}
 variable "tls_config_enabled" {}
 variable "tls_config_skip" {}
 variable "tls_config_custom_ca" {}
@@ -79,6 +82,7 @@ variable "disable_security_group_assignment" {}
 variable "protocol_http" {}
 variable "private_network_only" {}
 variable "acl" {}
+variable "access_logs" {}
 variable "ephemeral_address" {}
 variable "observability_logs_push_url" {}
 variable "observability_metrics_push_url" {}
@@ -170,6 +174,11 @@ resource "stackit_application_load_balancer" "loadbalancer" {
         http_health_checks = {
           ok_status = [var.ahc_http_ok_status_200, var.ahc_http_ok_status_201]
           path      = var.ahc_http_path
+          tls = {
+            enabled                     = var.ahc_http_tls_enabled
+            skip_certificate_validation = var.ahc_http_tls_skip
+            custom_ca                   = var.ahc_http_tls_custom_ca
+          }
         }
       }
       target_port = var.target_pool_port_1
@@ -271,6 +280,7 @@ resource "stackit_application_load_balancer" "loadbalancer" {
     }
   ]
   options = {
+    access_logs          = var.access_logs
     ephemeral_address    = var.ephemeral_address
     private_network_only = var.private_network_only
     access_control = {
