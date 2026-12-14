@@ -1,4 +1,4 @@
-package runcommand
+package command
 
 import (
 	"context"

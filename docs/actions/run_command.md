@@ -20,6 +20,16 @@ resource "time_rotating" "rotate" {
   rotation_days = 30
 }
 
+resource "stackit_network" "example" {
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  name       = "example-network"
+}
+
+resource "stackit_network_interface" "example" {
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  network_id = stackit_network.example.network_id
+}
+
 resource "stackit_server" "example" {
   project_id        = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
   name              = "example"
@@ -33,6 +43,11 @@ resource "stackit_server" "example" {
     delete_on_termination = true
   }
 
+  network_interfaces = [
+    stackit_network_interface.example.network_interface_id
+  ]
+
+  # The run command agent must be installed on the server.
   agent = {
     provisioning_policy = "ALWAYS"
   }
@@ -52,8 +67,10 @@ resource "stackit_server" "example" {
 
 action "stackit_run_command" "renew_cert" {
   config {
-    project_id            = var.stackit_project_id
-    server_id             = stackit_server.example.server_id
+    project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+    # Use the "caller" symbol to reference the server that triggered the action.
+    # Referencing stackit_server.example directly results in a reference cycle.
+    server_id             = caller.server_id
     region                = "eu01"
     command_template_name = "RunShellScript"
     parameters = {

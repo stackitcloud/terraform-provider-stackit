@@ -16,26 +16,50 @@ import (
 	"github.com/stackitcloud/stackit-sdk-go/core/oapierror"
 	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
 	runcommand "github.com/stackitcloud/stackit-sdk-go/services/runcommand/v2api"
+	serviceenablement "github.com/stackitcloud/stackit-sdk-go/services/serviceenablement/v2api"
+	serviceenablementWait "github.com/stackitcloud/stackit-sdk-go/services/serviceenablement/v2api/wait"
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/testutil"
 )
 
-//go:embed testdata/action.tf
-var actionConfig string
+const (
+	productId = "run-command"
+	// runCommandServiceId is the service which has to be enabled in a project to use the run command API
+	runCommandServiceId = "cloud.stackit.run-command"
+)
+
+var (
+	//go:embed testdata/project.tf
+	projectConfig string
+
+	//go:embed testdata/action.tf
+	actionConfig string
+)
 
 func TestAccRunCommandAction(t *testing.T) {
+	testutil.PrintMetadata(t, testutil.AccTestMetadata{
+		ProductId: productId,
+	})
+
 	randSuffix := acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum)
 
 	testConfigVars := config.Variables{
-		"project_id":        config.StringVariable(testutil.ProjectId),
-		"server_name":       config.StringVariable(fmt.Sprintf("tf-acc-srv-%s", randSuffix)),
-		"network_name":      config.StringVariable(fmt.Sprintf("tf-acc-net-%s", randSuffix)),
-		"machine_type":      config.StringVariable("s3i.2"),
-		"region":            config.StringVariable(testutil.Region),
-		"availability_zone": config.StringVariable("eu01-1"),
-		"script":            config.StringVariable("echo 'acceptance test' > /root/acc-test.txt"),
+		"parent_container_id": config.StringVariable(testutil.TestProjectParentContainerID),
+		"project_name":        config.StringVariable(fmt.Sprintf("tf-acc-run-cmd-%s", randSuffix)),
+		"owner_email":         config.StringVariable(testutil.TestProjectServiceAccountEmail),
+		"server_name":         config.StringVariable(fmt.Sprintf("tf-acc-srv-%s", randSuffix)),
+		"network_name":        config.StringVariable(fmt.Sprintf("tf-acc-net-%s", randSuffix)),
+		"machine_type":        config.StringVariable("s3i.2"),
+		"region":              config.StringVariable(testutil.Region),
+		"availability_zone":   config.StringVariable("eu01-1"),
+		"script":              config.StringVariable("echo 'acceptance test' > /root/acc-test.txt"),
 	}
+
+	providerConfig := testutil.NewConfigBuilder().EnableBetaResources(true).BuildProviderConfig()
+
+	// projectId is the id of the project created in the first step
+	var projectId string
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutil.TestAccProtoV6ProviderFactories,
@@ -45,19 +69,68 @@ func TestAccRunCommandAction(t *testing.T) {
 			testAccCheckNetworkDestroy,
 		),
 		Steps: []resource.TestStep{
+			// Step 1: create a dedicated project for this test (incl. network setup)
 			{
-				Config:          testutil.NewConfigBuilder().EnableBetaResources(true).BuildProviderConfig() + "\n" + actionConfig,
+				Config:          providerConfig + "\n" + projectConfig,
+				ConfigVariables: testConfigVars,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrSet("stackit_resourcemanager_project.project", "project_id"),
+					resource.TestCheckResourceAttr("stackit_network_interface.nic", "security", "false"),
+					func(s *terraform.State) error {
+						rs, ok := s.RootModule().Resources["stackit_resourcemanager_project.project"]
+						if !ok {
+							return fmt.Errorf("stackit_resourcemanager_project.project not found in state")
+						}
+
+						projectId = rs.Primary.Attributes["project_id"]
+
+						return nil
+					},
+				),
+			},
+			// Step 2: enable the run command service in the project, create the server and trigger the action
+			{
+				PreConfig: func() {
+					if err := enableRunCommandService(context.Background(), projectId, testutil.Region); err != nil {
+						t.Fatalf("enabling run command service: %v", err)
+					}
+				},
+				Config:          providerConfig + "\n" + projectConfig + "\n" + actionConfig,
 				ConfigVariables: testConfigVars,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("stackit_server.server", "server_id"),
-					resource.TestCheckResourceAttr("stackit_server.server", "project_id", testutil.ProjectId),
+					resource.TestCheckResourceAttrPair("stackit_server.server", "project_id", "stackit_resourcemanager_project.project", "project_id"),
 					resource.TestCheckResourceAttr("stackit_server.server", "availability_zone", "eu01-1"),
-					resource.TestCheckResourceAttr("stackit_network_interface.nic", "security", "false"),
 					testAccCheckRunCommandExecuted,
 				),
 			},
 		},
 	})
+}
+
+// enableRunCommandService enables the run command service for the given project via the service enablement API
+// and waits until it's enabled. The provider can't enable this service, so the test calls the SDK directly.
+func enableRunCommandService(ctx context.Context, projectId, region string) error {
+	if projectId == "" {
+		return fmt.Errorf("project id is empty")
+	}
+
+	client, err := serviceenablement.NewAPIClient(
+		testutil.NewConfigBuilder().BuildClientOptions(testutil.ServiceEnablementCustomEndpoint, false)...,
+	)
+	if err != nil {
+		return fmt.Errorf("creating service enablement client: %w", err)
+	}
+
+	if err := client.DefaultAPI.EnableServiceRegional(ctx, region, projectId, runCommandServiceId).Execute(); err != nil {
+		return fmt.Errorf("calling API: %w", err)
+	}
+
+	if _, err := serviceenablementWait.EnableServiceWaitHandler(ctx, client.DefaultAPI, region, projectId, runCommandServiceId).WaitWithContext(ctx); err != nil {
+		return fmt.Errorf("waiting for service enablement: %w", err)
+	}
+
+	return nil
 }
 
 // testAccCheckRunCommandExecuted verifies that at least one command was recorded
