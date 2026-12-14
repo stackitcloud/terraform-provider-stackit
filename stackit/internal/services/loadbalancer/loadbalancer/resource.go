@@ -322,8 +322,6 @@ func (r *loadBalancerResource) ValidateConfig(ctx context.Context, req resource.
 }
 
 func validateConfig(ctx context.Context, diags *diag.Diagnostics, model *Model) {
-	validateHealthCheckTLS(ctx, diags, model)
-
 	externalAddressIsSet := !model.ExternalAddress.IsNull()
 
 	lbOptions, err := toOptionsPayload(ctx, model)
@@ -352,56 +350,6 @@ func validateConfig(ctx context.Context, diags *diag.Diagnostics, model *Model) 
 
 	if count != 1 {
 		core.LogAndAddError(ctx, diags, "Error configuring load balancer", "You need to provide exactly one of `external_address`, `options.private_network_only = true`, or `options.ephemeral_address = true`.")
-	}
-}
-
-// validateHealthCheckTLS verifies prints an error to the user when custom_ca is used when the config does not allow it.
-// Logic is based on the description of the customCa attribute in the API docs.
-func validateHealthCheckTLS(ctx context.Context, diags *diag.Diagnostics, model *Model) {
-	if utils.IsUndefined(model.TargetPools) {
-		return
-	}
-
-	targetPools := []targetPool{}
-	diagnostics := model.TargetPools.ElementsAs(ctx, &targetPools, false)
-	diags.Append(diagnostics...)
-
-	if diagnostics.HasError() {
-		return
-	}
-
-	for i := range targetPools {
-		if utils.IsUndefined(targetPools[i].ActiveHealthCheck) {
-			continue
-		}
-
-		activeHealthCheckModel := activeHealthCheck{}
-		diagnostics = targetPools[i].ActiveHealthCheck.As(ctx, &activeHealthCheckModel, basetypes.ObjectAsOptions{})
-		diags.Append(diagnostics...)
-
-		if diagnostics.HasError() || utils.IsUndefined(activeHealthCheckModel.HttpHealthChecks) {
-			continue
-		}
-
-		httpHealthChecksModel := httpHealthChecks{}
-		diagnostics = activeHealthCheckModel.HttpHealthChecks.As(ctx, &httpHealthChecksModel, basetypes.ObjectAsOptions{})
-		diags.Append(diagnostics...)
-
-		if diagnostics.HasError() || utils.IsUndefined(httpHealthChecksModel.Tls) {
-			continue
-		}
-
-		tlsModel := tlsConfig{}
-		diagnostics = httpHealthChecksModel.Tls.As(ctx, &tlsModel, basetypes.ObjectAsOptions{})
-		diags.Append(diagnostics...)
-
-		if diagnostics.HasError() || utils.IsUndefined(tlsModel.CustomCA) {
-			continue
-		}
-
-		if utils.IsUndefined(tlsModel.Enabled) || !tlsModel.Enabled.ValueBool() || (!utils.IsUndefined(tlsModel.SkipCertValidation) && tlsModel.SkipCertValidation.ValueBool()) {
-			core.LogAndAddError(ctx, diags, "Invalid HTTP health check TLS configuration", fmt.Sprintf("target_pools[%d].active_health_check.http_health_checks.tls.custom_ca requires `enabled = true` and `skip_certificate_validation = false`", i))
-		}
 	}
 }
 
@@ -859,6 +807,9 @@ The example below creates the supporting infrastructure using the STACKIT Terraf
 										"tls": schema.SingleNestedAttribute{
 											Description: descriptions["tls"],
 											Optional:    true,
+											Validators: []validator.Object{
+												validate.TLSCustomCA(),
+											},
 											Attributes: map[string]schema.Attribute{
 												"enabled": schema.BoolAttribute{
 													Description: descriptions["tls.enabled"],

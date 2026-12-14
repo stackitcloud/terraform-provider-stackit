@@ -1067,6 +1067,9 @@ The example below creates the supporting infrastructure using the STACKIT Terraf
 										"tls": schema.SingleNestedAttribute{
 											Description: descriptions["http_health_checks.tls"],
 											Optional:    true,
+											Validators: []validator.Object{
+												validate.TLSCustomCA(),
+											},
 											Attributes: map[string]schema.Attribute{
 												"enabled": schema.BoolAttribute{
 													Description: descriptions["http_health_checks.tls.enabled"],
@@ -1139,6 +1142,9 @@ The example below creates the supporting infrastructure using the STACKIT Terraf
 						"tls_config": schema.SingleNestedAttribute{
 							Description: descriptions["tls_config"],
 							Optional:    true,
+							Validators: []validator.Object{
+								validate.TLSCustomCA(),
+							},
 							Attributes: map[string]schema.Attribute{
 								"enabled": schema.BoolAttribute{
 									Description: descriptions["tls_config.enabled"],

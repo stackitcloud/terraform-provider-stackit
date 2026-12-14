@@ -1068,64 +1068,6 @@ func Test_validateConfig(t *testing.T) {
 	}
 }
 
-func Test_validateConfigHealthCheckTLS(t *testing.T) {
-	tests := []struct {
-		name     string
-		customCA *string
-		enabled  bool
-		skip     bool
-		wantErr  bool
-	}{
-		{name: "custom CA requires TLS", customCA: new("pem"), wantErr: true},
-		{name: "custom CA cannot skip validation", customCA: new("pem"), enabled: true, skip: true, wantErr: true},
-		{name: "custom CA with verified TLS", customCA: new("pem"), enabled: true},
-		{name: "no custom CA", enabled: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			customCA := types.StringPointerValue(tt.customCA)
-			tls := types.ObjectValueMust(tlsConfigTypes, map[string]attr.Value{
-				"custom_ca":                   customCA,
-				"enabled":                     types.BoolValue(tt.enabled),
-				"skip_certificate_validation": types.BoolValue(tt.skip),
-			})
-			httpHealthChecks := types.ObjectValueMust(httpHealthChecksTypes, map[string]attr.Value{
-				"ok_status": types.SetValueMust(types.StringType, []attr.Value{types.StringValue("200")}),
-				"path":      types.StringValue("/health"),
-				"tls":       tls,
-			})
-			activeHealthCheck := types.ObjectValueMust(activeHealthCheckTypes, map[string]attr.Value{
-				"alt_port":            types.Int32Null(),
-				"healthy_threshold":   types.Int32Null(),
-				"http_health_checks":  httpHealthChecks,
-				"interval":            types.StringNull(),
-				"interval_jitter":     types.StringNull(),
-				"timeout":             types.StringNull(),
-				"unhealthy_threshold": types.Int32Null(),
-			})
-			targetPool := types.ObjectValueMust(targetPoolTypes, map[string]attr.Value{
-				"active_health_check": activeHealthCheck,
-				"name":                types.StringValue("pool"),
-				"target_port":         types.Int32Value(8080),
-				"targets":             types.ListNull(types.ObjectType{AttrTypes: targetTypes}),
-				"session_persistence": types.ObjectNull(sessionPersistenceTypes),
-			})
-			model := &Model{
-				ExternalAddress: types.StringValue(testExternalAddress),
-				TargetPools:     types.ListValueMust(types.ObjectType{AttrTypes: targetPoolTypes}, []attr.Value{targetPool}),
-			}
-			diags := diag.Diagnostics{}
-
-			validateConfig(context.Background(), &diags, model)
-
-			if diags.HasError() != tt.wantErr {
-				t.Errorf("validateConfig() error = %v, wantErr %v", diags.HasError(), tt.wantErr)
-			}
-		})
-	}
-}
-
 func Test_toUpdatePayload(t *testing.T) {
 	tests := []struct {
 		description string
