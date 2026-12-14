@@ -14,7 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stackitcloud/stackit-sdk-go/core/oapierror"
-	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
+	resourcemanager "github.com/stackitcloud/stackit-sdk-go/services/resourcemanager/v0api"
 	runcommand "github.com/stackitcloud/stackit-sdk-go/services/runcommand/v2api"
 	serviceenablement "github.com/stackitcloud/stackit-sdk-go/services/serviceenablement/v2api"
 	serviceenablementWait "github.com/stackitcloud/stackit-sdk-go/services/serviceenablement/v2api/wait"
@@ -63,11 +63,7 @@ func TestAccRunCommandAction(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutil.TestAccProtoV6ProviderFactories,
-		CheckDestroy: resource.ComposeAggregateTestCheckFunc(
-			testAccCheckServerDestroy,
-			testAccCheckNicDestroy,
-			testAccCheckNetworkDestroy,
-		),
+		CheckDestroy:             testAccCheckProjectDestroy,
 		Steps: []resource.TestStep{
 			// Step 1: create a dedicated project for this test (incl. network setup)
 			{
@@ -172,92 +168,32 @@ func testAccCheckRunCommandExecuted(s *terraform.State) error {
 	return fmt.Errorf("no stackit_server resource found in state")
 }
 
-func testAccCheckNicDestroy(s *terraform.State) error {
+// testAccCheckProjectDestroy verifies that the project created by the test was deleted. All other resources
+// (server, network interface, network) live in this project and are deleted together with it. Once the project is
+// gone, the IaaS API responds with 403 for them, so they can't be checked individually.
+func testAccCheckProjectDestroy(s *terraform.State) error {
 	ctx := context.Background()
 
-	client, err := iaas.NewAPIClient(
-		testutil.NewConfigBuilder().BuildClientOptions(testutil.IaaSCustomEndpoint, false)...,
+	client, err := resourcemanager.NewAPIClient(
+		testutil.NewConfigBuilder().BuildClientOptions(testutil.ResourceManagerCustomEndpoint, false)...,
 	)
 	if err != nil {
-		return fmt.Errorf("creating iaas client: %w", err)
+		return fmt.Errorf("creating resource manager client: %w", err)
 	}
 
 	for _, rs := range s.RootModule().Resources {
-		if rs.Type != "stackit_network_interface" {
+		if rs.Type != "stackit_resourcemanager_project" {
 			continue
 		}
 
-		parts := strings.Split(rs.Primary.ID, core.Separator)
-		if len(parts) < 4 {
-			return fmt.Errorf("unexpected network interface ID format: %s", rs.Primary.ID)
-		}
+		containerId := rs.Primary.Attributes["container_id"]
 
-		projectId, region, networkId, nicId := parts[0], parts[1], parts[2], parts[3]
-
-		_, err := client.DefaultAPI.GetNic(ctx, projectId, region, networkId, nicId).Execute()
-		if checkErr := checkNotFound(err, "network interface", nicId); checkErr != nil {
-			return checkErr
-		}
-	}
-
-	return nil
-}
-
-func testAccCheckNetworkDestroy(s *terraform.State) error {
-	ctx := context.Background()
-
-	client, err := iaas.NewAPIClient(
-		testutil.NewConfigBuilder().BuildClientOptions(testutil.IaaSCustomEndpoint, false)...,
-	)
-	if err != nil {
-		return fmt.Errorf("creating iaas client: %w", err)
-	}
-
-	for _, rs := range s.RootModule().Resources {
-		if rs.Type != "stackit_network" {
+		project, err := client.DefaultAPI.GetProject(ctx, containerId).Execute()
+		if err == nil && project.LifecycleState == resourcemanager.LIFECYCLESTATE_DELETING {
 			continue
 		}
 
-		parts := strings.Split(rs.Primary.ID, core.Separator)
-		if len(parts) < 3 {
-			return fmt.Errorf("unexpected network ID format: %s", rs.Primary.ID)
-		}
-
-		projectId, region, networkId := parts[0], parts[1], parts[2]
-
-		_, err := client.DefaultAPI.GetNetwork(ctx, projectId, region, networkId).Execute()
-		if checkErr := checkNotFound(err, "network", networkId); checkErr != nil {
-			return checkErr
-		}
-	}
-
-	return nil
-}
-
-func testAccCheckServerDestroy(s *terraform.State) error {
-	ctx := context.Background()
-
-	client, err := iaas.NewAPIClient(
-		testutil.NewConfigBuilder().BuildClientOptions(testutil.IaaSCustomEndpoint, false)...,
-	)
-	if err != nil {
-		return fmt.Errorf("creating iaas client: %w", err)
-	}
-
-	for _, rs := range s.RootModule().Resources {
-		if rs.Type != "stackit_server" {
-			continue
-		}
-
-		parts := strings.Split(rs.Primary.ID, core.Separator)
-		if len(parts) < 3 {
-			return fmt.Errorf("unexpected server ID format: %s", rs.Primary.ID)
-		}
-
-		projectId, region, serverId := parts[0], parts[1], parts[2]
-
-		_, err := client.DefaultAPI.GetServer(ctx, projectId, region, serverId).Execute()
-		if checkErr := checkNotFound(err, "server", serverId); checkErr != nil {
+		if checkErr := checkNotFound(err, "project", containerId); checkErr != nil {
 			return checkErr
 		}
 	}
