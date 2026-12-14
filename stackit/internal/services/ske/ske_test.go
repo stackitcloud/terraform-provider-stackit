@@ -87,7 +87,7 @@ resource "stackit_ske_cluster" "cluster" {
 												State:          new("supported"),
 												Version:        new("1.0.0"),
 												ExpirationDate: nil,
-												Cri: []ske.CRI{
+												Cri: []ske.MachineImageVersionCRI{
 													{
 														Name: new(ske.NAMEOFTHECRILIBRARY_CONTAINERD),
 													},
@@ -292,7 +292,7 @@ resource "stackit_ske_cluster" "cluster" {
 												State:          new("supported"),
 												Version:        new("1.0.0"),
 												ExpirationDate: nil,
-												Cri: []ske.CRI{
+												Cri: []ske.MachineImageVersionCRI{
 													{
 														Name: new(ske.NAMEOFTHECRILIBRARY_CONTAINERD),
 													},
