@@ -40,13 +40,13 @@ func TestMapDataFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			DataSourceModelTables{
+			description: "default_values",
+			state: DataSourceModelTables{
 				OrganizationId: types.StringValue(organizationId.String()),
 				NetworkAreaId:  types.StringValue(networkAreaId.String()),
 				Region:         types.StringValue(testRegion),
 			},
-			&iaas.RoutingTableListResponse{
+			input: &iaas.RoutingTableListResponse{
 				Items: []iaas.RoutingTable{
 					{
 						Id:            new(routingTableId.String()),
@@ -60,7 +60,7 @@ func TestMapDataFields(t *testing.T) {
 					},
 				},
 			},
-			DataSourceModelTables{
+			expected: DataSourceModelTables{
 				Id:             types.StringValue(terraformId),
 				OrganizationId: types.StringValue(organizationId.String()),
 				NetworkAreaId:  types.StringValue(networkAreaId.String()),
@@ -79,16 +79,16 @@ func TestMapDataFields(t *testing.T) {
 					}),
 				}),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"two routing tables",
-			DataSourceModelTables{
+			description: "two routing tables",
+			state: DataSourceModelTables{
 				OrganizationId: types.StringValue(organizationId.String()),
 				NetworkAreaId:  types.StringValue(networkAreaId.String()),
 				Region:         types.StringValue(testRegion),
 			},
-			&iaas.RoutingTableListResponse{
+			input: &iaas.RoutingTableListResponse{
 				Items: []iaas.RoutingTable{
 					{
 						Id:            new(routingTableId.String()),
@@ -112,7 +112,7 @@ func TestMapDataFields(t *testing.T) {
 					},
 				},
 			},
-			DataSourceModelTables{
+			expected: DataSourceModelTables{
 				Id:             types.StringValue(terraformId),
 				OrganizationId: types.StringValue(organizationId.String()),
 				NetworkAreaId:  types.StringValue(networkAreaId.String()),
@@ -142,23 +142,23 @@ func TestMapDataFields(t *testing.T) {
 					}),
 				}),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"response_fields_items_nil_fail",
-			DataSourceModelTables{},
-			&iaas.RoutingTableListResponse{
+			description: "response_fields_items_nil_fail",
+			state:       DataSourceModelTables{},
+			input: &iaas.RoutingTableListResponse{
 				Items: nil,
 			},
-			DataSourceModelTables{},
-			false,
+			expected: DataSourceModelTables{},
+			isValid:  false,
 		},
 		{
-			"response_nil_fail",
-			DataSourceModelTables{},
-			nil,
-			DataSourceModelTables{},
-			false,
+			description: "response_nil_fail",
+			state:       DataSourceModelTables{},
+			input:       nil,
+			expected:    DataSourceModelTables{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

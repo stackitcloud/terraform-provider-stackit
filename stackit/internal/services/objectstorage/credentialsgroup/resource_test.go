@@ -39,11 +39,11 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&objectstorage.CreateCredentialsGroupResponse{
+			description: "default_values",
+			input: &objectstorage.CreateCredentialsGroupResponse{
 				CredentialsGroup: objectstorage.CredentialsGroup{},
 			},
-			Model{
+			expected: Model{
 				Id:                 types.StringValue(id),
 				Name:               types.StringValue(""),
 				ProjectId:          types.StringValue("pid"),
@@ -51,17 +51,17 @@ func TestMapFields(t *testing.T) {
 				URN:                types.StringValue(""),
 				Region:             types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&objectstorage.CreateCredentialsGroupResponse{
+			description: "simple_values",
+			input: &objectstorage.CreateCredentialsGroupResponse{
 				CredentialsGroup: objectstorage.CredentialsGroup{
 					DisplayName: "name",
 					Urn:         "urn",
 				},
 			},
-			Model{
+			expected: Model{
 				Id:                 types.StringValue(id),
 				Name:               types.StringValue("name"),
 				ProjectId:          types.StringValue("pid"),
@@ -69,17 +69,17 @@ func TestMapFields(t *testing.T) {
 				URN:                types.StringValue("urn"),
 				Region:             types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"empty_strings",
-			&objectstorage.CreateCredentialsGroupResponse{
+			description: "empty_strings",
+			input: &objectstorage.CreateCredentialsGroupResponse{
 				CredentialsGroup: objectstorage.CredentialsGroup{
 					DisplayName: "",
 					Urn:         "",
 				},
 			},
-			Model{
+			expected: Model{
 				Id:                 types.StringValue(id),
 				Name:               types.StringValue(""),
 				ProjectId:          types.StringValue("pid"),
@@ -87,19 +87,19 @@ func TestMapFields(t *testing.T) {
 				URN:                types.StringValue(""),
 				Region:             types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_bucket",
-			&objectstorage.CreateCredentialsGroupResponse{},
-			Model{},
-			false,
+			description: "no_bucket",
+			input:       &objectstorage.CreateCredentialsGroupResponse{},
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -142,8 +142,8 @@ func TestReadCredentialsGroups(t *testing.T) {
 		isValid                   bool
 	}{
 		{
-			"default_values",
-			&objectstorage.ListCredentialsGroupsResponse{
+			description: "default_values",
+			mockedResp: &objectstorage.ListCredentialsGroupsResponse{
 				CredentialsGroups: []objectstorage.CredentialsGroup{
 					{
 						CredentialsGroupId: "cid",
@@ -153,20 +153,20 @@ func TestReadCredentialsGroups(t *testing.T) {
 					},
 				},
 			},
-			Model{
+			expectedModel: Model{
 				Id:                 types.StringValue(id),
 				Name:               types.StringValue(""),
 				ProjectId:          types.StringValue("pid"),
 				CredentialsGroupId: types.StringValue("cid"),
 				URN:                types.StringValue(""),
 			},
-			true,
-			false,
-			true,
+			expectedFound:             true,
+			getCredentialsGroupsFails: false,
+			isValid:                   true,
 		},
 		{
-			"simple_values",
-			&objectstorage.ListCredentialsGroupsResponse{
+			description: "simple_values",
+			mockedResp: &objectstorage.ListCredentialsGroupsResponse{
 				CredentialsGroups: []objectstorage.CredentialsGroup{
 					{
 						CredentialsGroupId: "cid",
@@ -180,48 +180,48 @@ func TestReadCredentialsGroups(t *testing.T) {
 					},
 				},
 			},
-			Model{
+			expectedModel: Model{
 				Id:                 types.StringValue(id),
 				Name:               types.StringValue("name"),
 				ProjectId:          types.StringValue("pid"),
 				CredentialsGroupId: types.StringValue("cid"),
 				URN:                types.StringValue("urn"),
 			},
-			true,
-			false,
-			true,
+			expectedFound:             true,
+			getCredentialsGroupsFails: false,
+			isValid:                   true,
 		},
 		{
-			"empty_credentials_groups",
-			&objectstorage.ListCredentialsGroupsResponse{
+			description: "empty_credentials_groups",
+			mockedResp: &objectstorage.ListCredentialsGroupsResponse{
 				CredentialsGroups: []objectstorage.CredentialsGroup{},
 			},
-			Model{},
-			false,
-			false,
-			false,
+			expectedModel:             Model{},
+			expectedFound:             false,
+			getCredentialsGroupsFails: false,
+			isValid:                   false,
 		},
 		{
-			"nil_credentials_groups",
-			&objectstorage.ListCredentialsGroupsResponse{
+			description: "nil_credentials_groups",
+			mockedResp: &objectstorage.ListCredentialsGroupsResponse{
 				CredentialsGroups: nil,
 			},
-			Model{},
-			false,
-			false,
-			false,
+			expectedModel:             Model{},
+			expectedFound:             false,
+			getCredentialsGroupsFails: false,
+			isValid:                   false,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
-			false,
-			false,
+			description:               "nil_response",
+			mockedResp:                nil,
+			expectedModel:             Model{},
+			expectedFound:             false,
+			getCredentialsGroupsFails: false,
+			isValid:                   false,
 		},
 		{
-			"non_matching_credentials_group",
-			&objectstorage.ListCredentialsGroupsResponse{
+			description: "non_matching_credentials_group",
+			mockedResp: &objectstorage.ListCredentialsGroupsResponse{
 				CredentialsGroups: []objectstorage.CredentialsGroup{
 					{
 						CredentialsGroupId: "foo-other",
@@ -230,14 +230,14 @@ func TestReadCredentialsGroups(t *testing.T) {
 					},
 				},
 			},
-			Model{},
-			false,
-			false,
-			false,
+			expectedModel:             Model{},
+			expectedFound:             false,
+			getCredentialsGroupsFails: false,
+			isValid:                   false,
 		},
 		{
-			"error_response",
-			&objectstorage.ListCredentialsGroupsResponse{
+			description: "error_response",
+			mockedResp: &objectstorage.ListCredentialsGroupsResponse{
 				CredentialsGroups: []objectstorage.CredentialsGroup{
 					{
 						CredentialsGroupId: "other_id",
@@ -246,10 +246,10 @@ func TestReadCredentialsGroups(t *testing.T) {
 					},
 				},
 			},
-			Model{},
-			false,
-			true,
-			false,
+			expectedModel:             Model{},
+			expectedFound:             false,
+			getCredentialsGroupsFails: true,
+			isValid:                   false,
 		},
 	}
 	for _, tt := range tests {

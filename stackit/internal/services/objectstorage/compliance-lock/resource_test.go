@@ -22,34 +22,34 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&objectstorage.ComplianceLockResponse{},
-			Model{
+			description: "default_values",
+			input:       &objectstorage.ComplianceLockResponse{},
+			expected: Model{
 				Id:               types.StringValue(id),
 				ProjectId:        types.StringValue("pid"),
 				Region:           types.StringValue("eu01"),
 				MaxRetentionDays: types.Int32Value(0),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&objectstorage.ComplianceLockResponse{
+			description: "simple_values",
+			input: &objectstorage.ComplianceLockResponse{
 				MaxRetentionDays: retentionDays,
 			},
-			Model{
+			expected: Model{
 				Id:               types.StringValue(id),
 				ProjectId:        types.StringValue("pid"),
 				Region:           types.StringValue("eu01"),
 				MaxRetentionDays: types.Int32Value(retentionDays),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

@@ -28,7 +28,7 @@ func TestProviderData_GetRegionWithOverride(t *testing.T) {
 				DefaultRegion: "eu02",
 			},
 			args: args{
-				types.StringNull(),
+				overrideRegion: types.StringNull(),
 			},
 			want: "eu02",
 		},
@@ -38,7 +38,7 @@ func TestProviderData_GetRegionWithOverride(t *testing.T) {
 				DefaultRegion: "eu02",
 			},
 			args: args{
-				types.StringUnknown(),
+				overrideRegion: types.StringUnknown(),
 			},
 			want: "eu02",
 		},
@@ -48,7 +48,7 @@ func TestProviderData_GetRegionWithOverride(t *testing.T) {
 				DefaultRegion: "eu02",
 			},
 			args: args{
-				types.StringValue("eu01"),
+				overrideRegion: types.StringValue("eu01"),
 			},
 			want: "eu01",
 		},

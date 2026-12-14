@@ -20,10 +20,10 @@ func TestMapDataSourceFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&sqlserverflex.GetUserResponse{},
-			testRegion,
-			DataSourceModel{
+			description: "default_values",
+			input:       &sqlserverflex.GetUserResponse{},
+			region:      testRegion,
+			expected: DataSourceModel{
 				Id:         types.StringValue("pid,region,iid,uid"),
 				UserId:     types.StringValue("uid"),
 				InstanceId: types.StringValue("iid"),
@@ -34,11 +34,11 @@ func TestMapDataSourceFields(t *testing.T) {
 				Port:       types.Int32Value(0),
 				Region:     types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&sqlserverflex.GetUserResponse{
+			description: "simple_values",
+			input: &sqlserverflex.GetUserResponse{
 				Roles: []string{
 					"role_1",
 					"role_2",
@@ -48,8 +48,8 @@ func TestMapDataSourceFields(t *testing.T) {
 				Host:     "host",
 				Port:     int32(1234),
 			},
-			testRegion,
-			DataSourceModel{
+			region: testRegion,
+			expected: DataSourceModel{
 				Id:         types.StringValue("pid,region,iid,uid"),
 				UserId:     types.StringValue("uid"),
 				InstanceId: types.StringValue("iid"),
@@ -64,17 +64,17 @@ func TestMapDataSourceFields(t *testing.T) {
 				Port:   types.Int32Value(1234),
 				Region: types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&sqlserverflex.GetUserResponse{
+			description: "null_fields_and_int_conversions",
+			input: &sqlserverflex.GetUserResponse{
 				Id:    1,
 				Roles: []string{},
 				Port:  2123456789,
 			},
-			testRegion,
-			DataSourceModel{
+			region: testRegion,
+			expected: DataSourceModel{
 				Id:         types.StringValue("pid,region,iid,1"),
 				UserId:     types.StringValue("1"),
 				InstanceId: types.StringValue("iid"),
@@ -85,28 +85,28 @@ func TestMapDataSourceFields(t *testing.T) {
 				Port:       types.Int32Value(2123456789),
 				Region:     types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			testRegion,
-			DataSourceModel{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			region:      testRegion,
+			expected:    DataSourceModel{},
+			isValid:     false,
 		},
 		{
-			"nil_response_2",
-			&sqlserverflex.GetUserResponse{},
-			testRegion,
-			DataSourceModel{},
-			false,
+			description: "nil_response_2",
+			input:       &sqlserverflex.GetUserResponse{},
+			region:      testRegion,
+			expected:    DataSourceModel{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			&sqlserverflex.GetUserResponse{},
-			testRegion,
-			DataSourceModel{},
-			false,
+			description: "no_resource_id",
+			input:       &sqlserverflex.GetUserResponse{},
+			region:      testRegion,
+			expected:    DataSourceModel{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

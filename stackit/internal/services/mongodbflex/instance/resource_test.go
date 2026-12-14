@@ -54,19 +54,19 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			Model{
+			description: "default_values",
+			state: Model{
 				InstanceId: types.StringValue(instanceId),
 				ProjectId:  types.StringValue(projectId),
 			},
-			&mongodbflex.InstanceResponse{
+			input: &mongodbflex.InstanceResponse{
 				Item: &mongodbflex.Instance{},
 			},
-			&flavorModel{},
-			&storageModel{},
-			&optionsModel{},
-			testRegion,
-			Model{
+			flavor:  &flavorModel{},
+			storage: &storageModel{},
+			options: &optionsModel{},
+			region:  testRegion,
+			expected: Model{
 				Id:             types.StringValue(fmt.Sprintf("%s,%s,%s", projectId, testRegion, instanceId)),
 				InstanceId:     types.StringValue(instanceId),
 				ProjectId:      types.StringValue(projectId),
@@ -95,15 +95,15 @@ func TestMapFields(t *testing.T) {
 				Version: types.StringNull(),
 				Region:  types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			Model{
+			description: "simple_values",
+			state: Model{
 				InstanceId: types.StringValue(instanceId),
 				ProjectId:  types.StringValue(projectId),
 			},
-			&mongodbflex.InstanceResponse{
+			input: &mongodbflex.InstanceResponse{
 				Item: &mongodbflex.Instance{
 					Acl: &mongodbflex.ACL{
 						Items: []string{
@@ -138,11 +138,11 @@ func TestMapFields(t *testing.T) {
 					Version: new("version"),
 				},
 			},
-			&flavorModel{},
-			&storageModel{},
-			&optionsModel{},
-			testRegion,
-			Model{
+			flavor:  &flavorModel{},
+			storage: &storageModel{},
+			options: &optionsModel{},
+			region:  testRegion,
+			expected: Model{
 				Id:         types.StringValue(fmt.Sprintf("%s,%s,%s", projectId, testRegion, instanceId)),
 				InstanceId: types.StringValue(instanceId),
 				ProjectId:  types.StringValue(projectId),
@@ -175,15 +175,15 @@ func TestMapFields(t *testing.T) {
 				Region:  types.StringValue(testRegion),
 				Version: types.StringValue("version"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values_no_flavor_and_storage",
-			Model{
+			description: "simple_values_no_flavor_and_storage",
+			state: Model{
 				InstanceId: types.StringValue(instanceId),
 				ProjectId:  types.StringValue(projectId),
 			},
-			&mongodbflex.InstanceResponse{
+			input: &mongodbflex.InstanceResponse{
 				Item: &mongodbflex.Instance{
 					Acl: &mongodbflex.ACL{
 						Items: []string{
@@ -210,19 +210,19 @@ func TestMapFields(t *testing.T) {
 					Version: new("version"),
 				},
 			},
-			&flavorModel{
+			flavor: &flavorModel{
 				CPU: types.Int32Value(12),
 				RAM: types.Int32Value(34),
 			},
-			&storageModel{
+			storage: &storageModel{
 				Class: types.StringValue("class"),
 				Size:  types.Int64Value(78),
 			},
-			&optionsModel{
+			options: &optionsModel{
 				Type: types.StringValue("type"),
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:         types.StringValue(fmt.Sprintf("%s,%s,%s", projectId, testRegion, instanceId)),
 				InstanceId: types.StringValue(instanceId),
 				ProjectId:  types.StringValue(projectId),
@@ -255,11 +255,11 @@ func TestMapFields(t *testing.T) {
 				Region:  types.StringValue(testRegion),
 				Version: types.StringValue("version"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"acls_unordered",
-			Model{
+			description: "acls_unordered",
+			state: Model{
 				InstanceId: types.StringValue(instanceId),
 				ProjectId:  types.StringValue(projectId),
 				ACL: types.ListValueMust(types.StringType, []attr.Value{
@@ -268,7 +268,7 @@ func TestMapFields(t *testing.T) {
 					types.StringValue("ip1"),
 				}),
 			},
-			&mongodbflex.InstanceResponse{
+			input: &mongodbflex.InstanceResponse{
 				Item: &mongodbflex.Instance{
 					Acl: &mongodbflex.ACL{
 						Items: []string{
@@ -295,19 +295,19 @@ func TestMapFields(t *testing.T) {
 					Version: new("version"),
 				},
 			},
-			&flavorModel{
+			flavor: &flavorModel{
 				CPU: types.Int32Value(12),
 				RAM: types.Int32Value(34),
 			},
-			&storageModel{
+			storage: &storageModel{
 				Class: types.StringValue("class"),
 				Size:  types.Int64Value(78),
 			},
-			&optionsModel{
+			options: &optionsModel{
 				Type: types.StringValue("type"),
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:         types.StringValue(fmt.Sprintf("%s,%s,%s", projectId, testRegion, instanceId)),
 				InstanceId: types.StringValue(instanceId),
 				ProjectId:  types.StringValue(projectId),
@@ -340,35 +340,35 @@ func TestMapFields(t *testing.T) {
 				Region:  types.StringValue(testRegion),
 				Version: types.StringValue("version"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			Model{
+			description: "nil_response",
+			state: Model{
 				InstanceId: types.StringValue(instanceId),
 				ProjectId:  types.StringValue(projectId),
 			},
-			nil,
-			&flavorModel{},
-			&storageModel{},
-			&optionsModel{},
-			testRegion,
-			Model{},
-			false,
+			input:    nil,
+			flavor:   &flavorModel{},
+			storage:  &storageModel{},
+			options:  &optionsModel{},
+			region:   testRegion,
+			expected: Model{},
+			isValid:  false,
 		},
 		{
-			"no_resource_id",
-			Model{
+			description: "no_resource_id",
+			state: Model{
 				InstanceId: types.StringValue(instanceId),
 				ProjectId:  types.StringValue(projectId),
 			},
-			&mongodbflex.InstanceResponse{},
-			&flavorModel{},
-			&storageModel{},
-			&optionsModel{},
-			testRegion,
-			Model{},
-			false,
+			input:    &mongodbflex.InstanceResponse{},
+			flavor:   &flavorModel{},
+			storage:  &storageModel{},
+			options:  &optionsModel{},
+			region:   testRegion,
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -402,11 +402,11 @@ func TestMapOptions(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&optionsModel{},
-			nil,
-			&Model{
+			description: "default_values",
+			model:       &Model{},
+			options:     &optionsModel{},
+			backup:      nil,
+			expected: &Model{
 				Options: types.ObjectValueMust(optionsTypes, map[string]attr.Value{
 					"type":                              types.StringNull(),
 					"snapshot_retention_days":           types.Int32Null(),
@@ -416,22 +416,22 @@ func TestMapOptions(t *testing.T) {
 					"point_in_time_window_hours":        types.Int32Null(),
 				}),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&Model{},
-			&optionsModel{
+			description: "simple_values",
+			model:       &Model{},
+			options: &optionsModel{
 				Type: types.StringValue("type"),
 			},
-			&mongodbflex.BackupSchedule{
+			backup: &mongodbflex.BackupSchedule{
 				SnapshotRetentionDays:          new(int32(1)),
 				DailySnapshotRetentionDays:     new(int32(2)),
 				WeeklySnapshotRetentionWeeks:   new(int32(3)),
 				MonthlySnapshotRetentionMonths: new(int32(4)),
 				PointInTimeWindowHours:         new(int32(5)),
 			},
-			&Model{
+			expected: &Model{
 				Options: types.ObjectValueMust(optionsTypes, map[string]attr.Value{
 					"type":                              types.StringValue("type"),
 					"snapshot_retention_days":           types.Int32Value(1),
@@ -441,7 +441,7 @@ func TestMapOptions(t *testing.T) {
 					"point_in_time_window_hours":        types.Int32Value(5),
 				}),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -477,44 +477,44 @@ func TestToCreatePayload(t *testing.T) {
 		isValid      bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			[]string{},
-			&flavorModel{},
-			&storageModel{},
-			&optionsModel{},
-			&mongodbflex.CreateInstancePayload{
+			description:  "default_values",
+			input:        &Model{},
+			inputAcl:     []string{},
+			inputFlavor:  &flavorModel{},
+			inputStorage: &storageModel{},
+			inputOptions: &optionsModel{},
+			expected: &mongodbflex.CreateInstancePayload{
 				Acl: mongodbflex.ACL{
 					Items: []string{},
 				},
 				Storage: mongodbflex.Storage{},
 				Options: map[string]string{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				BackupSchedule: types.StringValue("schedule"),
 				Name:           types.StringValue("name"),
 				Replicas:       types.Int32Value(12),
 				Version:        types.StringValue("version"),
 			},
-			[]string{
+			inputAcl: []string{
 				"ip_1",
 				"ip_2",
 			},
-			&flavorModel{
+			inputFlavor: &flavorModel{
 				Id: types.StringValue("flavor_id"),
 			},
-			&storageModel{
+			inputStorage: &storageModel{
 				Class: types.StringValue("class"),
 				Size:  types.Int64Value(34),
 			},
-			&optionsModel{
+			inputOptions: &optionsModel{
 				Type: types.StringValue("type"),
 			},
-			&mongodbflex.CreateInstancePayload{
+			expected: &mongodbflex.CreateInstancePayload{
 				Acl: mongodbflex.ACL{
 					Items: []string{
 						"ip_1",
@@ -532,30 +532,30 @@ func TestToCreatePayload(t *testing.T) {
 				Options: map[string]string{"type": "type"},
 				Version: "version",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				BackupSchedule: types.StringNull(),
 				Name:           types.StringNull(),
 				Replicas:       types.Int32Value(2123456789),
 				Version:        types.StringNull(),
 			},
-			[]string{
+			inputAcl: []string{
 				"",
 			},
-			&flavorModel{
+			inputFlavor: &flavorModel{
 				Id: types.StringNull(),
 			},
-			&storageModel{
+			inputStorage: &storageModel{
 				Class: types.StringNull(),
 				Size:  types.Int64Null(),
 			},
-			&optionsModel{
+			inputOptions: &optionsModel{
 				Type: types.StringNull(),
 			},
-			&mongodbflex.CreateInstancePayload{
+			expected: &mongodbflex.CreateInstancePayload{
 				Acl: mongodbflex.ACL{
 					Items: []string{
 						"",
@@ -572,57 +572,57 @@ func TestToCreatePayload(t *testing.T) {
 				Options: map[string]string{},
 				Version: "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			[]string{},
-			&flavorModel{},
-			&storageModel{},
-			&optionsModel{},
-			nil,
-			false,
+			description:  "nil_model",
+			input:        nil,
+			inputAcl:     []string{},
+			inputFlavor:  &flavorModel{},
+			inputStorage: &storageModel{},
+			inputOptions: &optionsModel{},
+			expected:     nil,
+			isValid:      false,
 		},
 		{
-			"nil_acl",
-			&Model{},
-			nil,
-			&flavorModel{},
-			&storageModel{},
-			&optionsModel{},
-			nil,
-			false,
+			description:  "nil_acl",
+			input:        &Model{},
+			inputAcl:     nil,
+			inputFlavor:  &flavorModel{},
+			inputStorage: &storageModel{},
+			inputOptions: &optionsModel{},
+			expected:     nil,
+			isValid:      false,
 		},
 		{
-			"nil_flavor",
-			&Model{},
-			[]string{},
-			nil,
-			&storageModel{},
-			&optionsModel{},
-			nil,
-			false,
+			description:  "nil_flavor",
+			input:        &Model{},
+			inputAcl:     []string{},
+			inputFlavor:  nil,
+			inputStorage: &storageModel{},
+			inputOptions: &optionsModel{},
+			expected:     nil,
+			isValid:      false,
 		},
 		{
-			"nil_storage",
-			&Model{},
-			[]string{},
-			&flavorModel{},
-			nil,
-			&optionsModel{},
-			nil,
-			false,
+			description:  "nil_storage",
+			input:        &Model{},
+			inputAcl:     []string{},
+			inputFlavor:  &flavorModel{},
+			inputStorage: nil,
+			inputOptions: &optionsModel{},
+			expected:     nil,
+			isValid:      false,
 		},
 		{
-			"nil_options",
-			&Model{},
-			[]string{},
-			&flavorModel{},
-			&storageModel{},
-			nil,
-			nil,
-			false,
+			description:  "nil_options",
+			input:        &Model{},
+			inputAcl:     []string{},
+			inputFlavor:  &flavorModel{},
+			inputStorage: &storageModel{},
+			inputOptions: nil,
+			expected:     nil,
+			isValid:      false,
 		},
 	}
 	for _, tt := range tests {
@@ -658,44 +658,44 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid      bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			[]string{},
-			&flavorModel{},
-			&storageModel{},
-			&optionsModel{},
-			&mongodbflex.PartialUpdateInstancePayload{
+			description:  "default_values",
+			input:        &Model{},
+			inputAcl:     []string{},
+			inputFlavor:  &flavorModel{},
+			inputStorage: &storageModel{},
+			inputOptions: &optionsModel{},
+			expected: &mongodbflex.PartialUpdateInstancePayload{
 				Acl: &mongodbflex.ACL{
 					Items: []string{},
 				},
 				Storage: &mongodbflex.StorageUpdate{},
 				Options: &map[string]string{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				BackupSchedule: types.StringValue("schedule"),
 				Name:           types.StringValue("name"),
 				Replicas:       types.Int32Value(12),
 				Version:        types.StringValue("version"),
 			},
-			[]string{
+			inputAcl: []string{
 				"ip_1",
 				"ip_2",
 			},
-			&flavorModel{
+			inputFlavor: &flavorModel{
 				Id: types.StringValue("flavor_id"),
 			},
-			&storageModel{
+			inputStorage: &storageModel{
 				Class: types.StringValue("class"),
 				Size:  types.Int64Value(34),
 			},
-			&optionsModel{
+			inputOptions: &optionsModel{
 				Type: types.StringValue("type"),
 			},
-			&mongodbflex.PartialUpdateInstancePayload{
+			expected: &mongodbflex.PartialUpdateInstancePayload{
 				Acl: &mongodbflex.ACL{
 					Items: []string{
 						"ip_1",
@@ -712,30 +712,30 @@ func TestToUpdatePayload(t *testing.T) {
 				Options: &map[string]string{"type": "type"},
 				Version: new("version"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				BackupSchedule: types.StringNull(),
 				Name:           types.StringNull(),
 				Replicas:       types.Int32Value(2123456789),
 				Version:        types.StringNull(),
 			},
-			[]string{
+			inputAcl: []string{
 				"",
 			},
-			&flavorModel{
+			inputFlavor: &flavorModel{
 				Id: types.StringNull(),
 			},
-			&storageModel{
+			inputStorage: &storageModel{
 				Class: types.StringNull(),
 				Size:  types.Int64Null(),
 			},
-			&optionsModel{
+			inputOptions: &optionsModel{
 				Type: types.StringNull(),
 			},
-			&mongodbflex.PartialUpdateInstancePayload{
+			expected: &mongodbflex.PartialUpdateInstancePayload{
 				Acl: &mongodbflex.ACL{
 					Items: []string{
 						"",
@@ -751,57 +751,57 @@ func TestToUpdatePayload(t *testing.T) {
 				Options: &map[string]string{},
 				Version: nil,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			[]string{},
-			&flavorModel{},
-			&storageModel{},
-			&optionsModel{},
-			nil,
-			false,
+			description:  "nil_model",
+			input:        nil,
+			inputAcl:     []string{},
+			inputFlavor:  &flavorModel{},
+			inputStorage: &storageModel{},
+			inputOptions: &optionsModel{},
+			expected:     nil,
+			isValid:      false,
 		},
 		{
-			"nil_acl",
-			&Model{},
-			nil,
-			&flavorModel{},
-			&storageModel{},
-			&optionsModel{},
-			nil,
-			false,
+			description:  "nil_acl",
+			input:        &Model{},
+			inputAcl:     nil,
+			inputFlavor:  &flavorModel{},
+			inputStorage: &storageModel{},
+			inputOptions: &optionsModel{},
+			expected:     nil,
+			isValid:      false,
 		},
 		{
-			"nil_flavor",
-			&Model{},
-			[]string{},
-			nil,
-			&storageModel{},
-			&optionsModel{},
-			nil,
-			false,
+			description:  "nil_flavor",
+			input:        &Model{},
+			inputAcl:     []string{},
+			inputFlavor:  nil,
+			inputStorage: &storageModel{},
+			inputOptions: &optionsModel{},
+			expected:     nil,
+			isValid:      false,
 		},
 		{
-			"nil_storage",
-			&Model{},
-			[]string{},
-			&flavorModel{},
-			nil,
-			&optionsModel{},
-			nil,
-			false,
+			description:  "nil_storage",
+			input:        &Model{},
+			inputAcl:     []string{},
+			inputFlavor:  &flavorModel{},
+			inputStorage: nil,
+			inputOptions: &optionsModel{},
+			expected:     nil,
+			isValid:      false,
 		},
 		{
-			"nil_options",
-			&Model{},
-			[]string{},
-			&flavorModel{},
-			&storageModel{},
-			nil,
-			nil,
-			false,
+			description:  "nil_options",
+			input:        &Model{},
+			inputAcl:     []string{},
+			inputFlavor:  &flavorModel{},
+			inputStorage: &storageModel{},
+			inputOptions: nil,
+			expected:     nil,
+			isValid:      false,
 		},
 	}
 	for _, tt := range tests {
@@ -834,10 +834,10 @@ func TestToUpdateBackupScheduleOptionsPayload(t *testing.T) {
 		isValid           bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&optionsModel{},
-			&mongodbflex.UpdateBackupSchedulePayload{
+			description:       "default_values",
+			model:             &Model{},
+			configuredOptions: &optionsModel{},
+			expected: &mongodbflex.UpdateBackupSchedulePayload{
 				BackupSchedule:                 nil,
 				SnapshotRetentionDays:          nil,
 				DailySnapshotRetentionDays:     nil,
@@ -845,11 +845,11 @@ func TestToUpdateBackupScheduleOptionsPayload(t *testing.T) {
 				MonthlySnapshotRetentionMonths: nil,
 				PointInTimeWindowHours:         nil,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"config values override current values in model",
-			&Model{
+			description: "config values override current values in model",
+			model: &Model{
 				BackupSchedule: types.StringValue("schedule"),
 				Options: types.ObjectValueMust(optionsTypes, map[string]attr.Value{
 					"type":                              types.StringValue("type"),
@@ -860,14 +860,14 @@ func TestToUpdateBackupScheduleOptionsPayload(t *testing.T) {
 					"point_in_time_window_hours":        types.Int32Value(5),
 				}),
 			},
-			&optionsModel{
+			configuredOptions: &optionsModel{
 				SnapshotRetentionDays:          types.Int32Value(6),
 				DailySnapshotRetentionDays:     types.Int32Value(7),
 				WeeklySnapshotRetentionWeeks:   types.Int32Value(8),
 				MonthlySnapshotRetentionMonths: types.Int32Value(9),
 				PointInTimeWindowHours:         types.Int32Value(10),
 			},
-			&mongodbflex.UpdateBackupSchedulePayload{
+			expected: &mongodbflex.UpdateBackupSchedulePayload{
 				BackupSchedule:                 new("schedule"),
 				SnapshotRetentionDays:          new(int32(6)),
 				DailySnapshotRetentionDays:     new(int32(7)),
@@ -875,11 +875,11 @@ func TestToUpdateBackupScheduleOptionsPayload(t *testing.T) {
 				MonthlySnapshotRetentionMonths: new(int32(9)),
 				PointInTimeWindowHours:         new(int32(10)),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"current values in model fill in missing values in config",
-			&Model{
+			description: "current values in model fill in missing values in config",
+			model: &Model{
 				BackupSchedule: types.StringValue("schedule"),
 				Options: types.ObjectValueMust(optionsTypes, map[string]attr.Value{
 					"type":                              types.StringValue("type"),
@@ -890,14 +890,14 @@ func TestToUpdateBackupScheduleOptionsPayload(t *testing.T) {
 					"point_in_time_window_hours":        types.Int32Value(5),
 				}),
 			},
-			&optionsModel{
+			configuredOptions: &optionsModel{
 				SnapshotRetentionDays:          types.Int32Value(6),
 				DailySnapshotRetentionDays:     types.Int32Value(7),
 				WeeklySnapshotRetentionWeeks:   types.Int32Null(),
 				MonthlySnapshotRetentionMonths: types.Int32Null(),
 				PointInTimeWindowHours:         types.Int32Null(),
 			},
-			&mongodbflex.UpdateBackupSchedulePayload{
+			expected: &mongodbflex.UpdateBackupSchedulePayload{
 				BackupSchedule:                 new("schedule"),
 				SnapshotRetentionDays:          new(int32(6)),
 				DailySnapshotRetentionDays:     new(int32(7)),
@@ -905,21 +905,21 @@ func TestToUpdateBackupScheduleOptionsPayload(t *testing.T) {
 				MonthlySnapshotRetentionMonths: new(int32(4)),
 				PointInTimeWindowHours:         new(int32(5)),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			model: &Model{
 				BackupSchedule: types.StringNull(),
 			},
-			&optionsModel{
+			configuredOptions: &optionsModel{
 				SnapshotRetentionDays:          types.Int32Null(),
 				DailySnapshotRetentionDays:     types.Int32Null(),
 				WeeklySnapshotRetentionWeeks:   types.Int32Null(),
 				MonthlySnapshotRetentionMonths: types.Int32Null(),
 				PointInTimeWindowHours:         types.Int32Null(),
 			},
-			&mongodbflex.UpdateBackupSchedulePayload{
+			expected: &mongodbflex.UpdateBackupSchedulePayload{
 				BackupSchedule:                 nil,
 				SnapshotRetentionDays:          nil,
 				DailySnapshotRetentionDays:     nil,
@@ -927,7 +927,7 @@ func TestToUpdateBackupScheduleOptionsPayload(t *testing.T) {
 				MonthlySnapshotRetentionMonths: nil,
 				PointInTimeWindowHours:         nil,
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -961,12 +961,12 @@ func TestLoadFlavorId(t *testing.T) {
 		isValid         bool
 	}{
 		{
-			"ok_flavor",
-			&flavorModel{
+			description: "ok_flavor",
+			inputFlavor: &flavorModel{
 				CPU: types.Int32Value(2),
 				RAM: types.Int32Value(8),
 			},
-			&mongodbflex.ListFlavorsResponse{
+			mockedResp: &mongodbflex.ListFlavorsResponse{
 				Flavors: []mongodbflex.InstanceFlavor{
 					{
 						Id:          new("fid-1"),
@@ -976,22 +976,22 @@ func TestLoadFlavorId(t *testing.T) {
 					},
 				},
 			},
-			&flavorModel{
+			expected: &flavorModel{
 				Id:          types.StringValue("fid-1"),
 				Description: types.StringValue("description"),
 				CPU:         types.Int32Value(2),
 				RAM:         types.Int32Value(8),
 			},
-			false,
-			true,
+			getFlavorsFails: false,
+			isValid:         true,
 		},
 		{
-			"ok_flavor_2",
-			&flavorModel{
+			description: "ok_flavor_2",
+			inputFlavor: &flavorModel{
 				CPU: types.Int32Value(2),
 				RAM: types.Int32Value(8),
 			},
-			&mongodbflex.ListFlavorsResponse{
+			mockedResp: &mongodbflex.ListFlavorsResponse{
 				Flavors: []mongodbflex.InstanceFlavor{
 					{
 						Id:          new("fid-1"),
@@ -1007,22 +1007,22 @@ func TestLoadFlavorId(t *testing.T) {
 					},
 				},
 			},
-			&flavorModel{
+			expected: &flavorModel{
 				Id:          types.StringValue("fid-1"),
 				Description: types.StringValue("description"),
 				CPU:         types.Int32Value(2),
 				RAM:         types.Int32Value(8),
 			},
-			false,
-			true,
+			getFlavorsFails: false,
+			isValid:         true,
 		},
 		{
-			"no_matching_flavor",
-			&flavorModel{
+			description: "no_matching_flavor",
+			inputFlavor: &flavorModel{
 				CPU: types.Int32Value(2),
 				RAM: types.Int32Value(8),
 			},
-			&mongodbflex.ListFlavorsResponse{
+			mockedResp: &mongodbflex.ListFlavorsResponse{
 				Flavors: []mongodbflex.InstanceFlavor{
 					{
 						Id:          new("fid-1"),
@@ -1038,40 +1038,40 @@ func TestLoadFlavorId(t *testing.T) {
 					},
 				},
 			},
-			&flavorModel{
+			expected: &flavorModel{
 				CPU: types.Int32Value(2),
 				RAM: types.Int32Value(8),
 			},
-			false,
-			false,
+			getFlavorsFails: false,
+			isValid:         false,
 		},
 		{
-			"nil_response",
-			&flavorModel{
+			description: "nil_response",
+			inputFlavor: &flavorModel{
 				CPU: types.Int32Value(2),
 				RAM: types.Int32Value(8),
 			},
-			&mongodbflex.ListFlavorsResponse{},
-			&flavorModel{
+			mockedResp: &mongodbflex.ListFlavorsResponse{},
+			expected: &flavorModel{
 				CPU: types.Int32Value(2),
 				RAM: types.Int32Value(8),
 			},
-			false,
-			false,
+			getFlavorsFails: false,
+			isValid:         false,
 		},
 		{
-			"error_response",
-			&flavorModel{
+			description: "error_response",
+			inputFlavor: &flavorModel{
 				CPU: types.Int32Value(2),
 				RAM: types.Int32Value(8),
 			},
-			&mongodbflex.ListFlavorsResponse{},
-			&flavorModel{
+			mockedResp: &mongodbflex.ListFlavorsResponse{},
+			expected: &flavorModel{
 				CPU: types.Int32Value(2),
 				RAM: types.Int32Value(8),
 			},
-			true,
-			false,
+			getFlavorsFails: true,
+			isValid:         false,
 		},
 	}
 	for _, tt := range tests {

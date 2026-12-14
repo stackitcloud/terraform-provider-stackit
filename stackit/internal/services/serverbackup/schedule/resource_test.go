@@ -17,11 +17,11 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&serverbackup.BackupSchedule{
+			description: "default_values",
+			input: &serverbackup.BackupSchedule{
 				Id: int32(5),
 			},
-			Model{
+			expected: Model{
 				ID:               types.StringValue("project_uid,eu01,server_uid,5"),
 				ProjectId:        types.StringValue("project_uid"),
 				ServerId:         types.StringValue("server_uid"),
@@ -30,11 +30,11 @@ func TestMapFields(t *testing.T) {
 				Rrule:            types.StringValue(""),
 				Enabled:          types.BoolValue(false),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&serverbackup.BackupSchedule{
+			description: "simple_values",
+			input: &serverbackup.BackupSchedule{
 				Id:      int32(5),
 				Enabled: true,
 				Name:    "backup_schedule_name_1",
@@ -45,7 +45,7 @@ func TestMapFields(t *testing.T) {
 					VolumeIds:       []string{"uuid1", "uuid2"},
 				},
 			},
-			Model{
+			expected: Model{
 				ServerId:         types.StringValue("server_uid"),
 				ProjectId:        types.StringValue("project_uid"),
 				BackupScheduleId: types.Int32Value(5),
@@ -60,13 +60,13 @@ func TestMapFields(t *testing.T) {
 				},
 				Region: types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -104,47 +104,47 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&serverbackup.CreateBackupSchedulePayload{
+			description: "default_values",
+			input:       &Model{},
+			expected: &serverbackup.CreateBackupSchedulePayload{
 				BackupProperties: &serverbackup.BackupProperties{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Name:             types.StringValue("name"),
 				Enabled:          types.BoolValue(true),
 				Rrule:            types.StringValue("DTSTART;TZID=Europe/Sofia:20200803T023000 RRULE:FREQ=DAILY;INTERVAL=1"),
 				BackupProperties: nil,
 			},
-			&serverbackup.CreateBackupSchedulePayload{
+			expected: &serverbackup.CreateBackupSchedulePayload{
 				Name:             "name",
 				Enabled:          true,
 				Rrule:            "DTSTART;TZID=Europe/Sofia:20200803T023000 RRULE:FREQ=DAILY;INTERVAL=1",
 				BackupProperties: &serverbackup.BackupProperties{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Name:  types.StringValue(""),
 				Rrule: types.StringValue(""),
 			},
-			&serverbackup.CreateBackupSchedulePayload{
+			expected: &serverbackup.CreateBackupSchedulePayload{
 				BackupProperties: &serverbackup.BackupProperties{},
 				Name:             "",
 				Rrule:            "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -176,47 +176,47 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&serverbackup.UpdateBackupSchedulePayload{
+			description: "default_values",
+			input:       &Model{},
+			expected: &serverbackup.UpdateBackupSchedulePayload{
 				BackupProperties: &serverbackup.BackupProperties{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Name:             types.StringValue("name"),
 				Enabled:          types.BoolValue(true),
 				Rrule:            types.StringValue("DTSTART;TZID=Europe/Sofia:20200803T023000 RRULE:FREQ=DAILY;INTERVAL=1"),
 				BackupProperties: nil,
 			},
-			&serverbackup.UpdateBackupSchedulePayload{
+			expected: &serverbackup.UpdateBackupSchedulePayload{
 				Name:             "name",
 				Enabled:          true,
 				Rrule:            "DTSTART;TZID=Europe/Sofia:20200803T023000 RRULE:FREQ=DAILY;INTERVAL=1",
 				BackupProperties: &serverbackup.BackupProperties{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Name:  types.StringValue(""),
 				Rrule: types.StringValue(""),
 			},
-			&serverbackup.UpdateBackupSchedulePayload{
+			expected: &serverbackup.UpdateBackupSchedulePayload{
 				BackupProperties: &serverbackup.BackupProperties{},
 				Name:             "",
 				Rrule:            "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

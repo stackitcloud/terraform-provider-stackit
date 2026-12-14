@@ -112,14 +112,14 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				NetworkInterfaceId: types.StringValue("interface"),
 			},
-			&iaas.UpdatePublicIPPayload{
+			expected: &iaas.UpdatePublicIPPayload{
 				NetworkInterface: *iaas.NewNullableString(new("interface")),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

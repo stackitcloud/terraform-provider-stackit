@@ -106,9 +106,9 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&logmeSdk.Instance{},
-			Model{
+			description: "default_values",
+			input:       &logmeSdk.Instance{},
+			expected: Model{
 				Id:                 types.StringValue(fmt.Sprintf("pid,%s,iid", testRegion)),
 				InstanceId:         types.StringValue("iid"),
 				ProjectId:          types.StringValue("pid"),
@@ -122,12 +122,12 @@ func TestMapFields(t *testing.T) {
 				Parameters:         types.ObjectNull(parametersTypes),
 				Region:             types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 
 		{
-			"simple_values",
-			&logmeSdk.Instance{
+			description: "simple_values",
+			input: &logmeSdk.Instance{
 				PlanId:             "plan",
 				CfGuid:             "cf",
 				CfSpaceGuid:        "space",
@@ -162,7 +162,7 @@ func TestMapFields(t *testing.T) {
 					"syslog":                   []string{"syslog", "syslog2"},
 				},
 			},
-			Model{
+			expected: Model{
 				Id:                 types.StringValue(fmt.Sprintf("pid,%s,iid", testRegion)),
 				InstanceId:         types.StringValue("iid"),
 				ProjectId:          types.StringValue("pid"),
@@ -176,39 +176,39 @@ func TestMapFields(t *testing.T) {
 				Parameters:         fixtureModelParameters,
 				Region:             types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			&logmeSdk.Instance{},
-			Model{},
-			false,
+			description: "no_resource_id",
+			input:       &logmeSdk.Instance{},
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"wrong_param_types_1",
-			&logmeSdk.Instance{
+			description: "wrong_param_types_1",
+			input: &logmeSdk.Instance{
 				Parameters: map[string]any{
 					"sgw_acl": true,
 				},
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 		{
-			"wrong_param_types_2",
-			&logmeSdk.Instance{
+			description: "wrong_param_types_2",
+			input: &logmeSdk.Instance{
 				Parameters: map[string]any{
 					"sgw_acl": 1,
 				},
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -245,56 +245,56 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&logmeSdk.CreateInstancePayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &logmeSdk.CreateInstancePayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Name:       types.StringValue("name"),
 				PlanId:     types.StringValue("plan"),
 				Parameters: fixtureModelParameters,
 			},
-			&logmeSdk.CreateInstancePayload{
+			expected: &logmeSdk.CreateInstancePayload{
 				InstanceName: "name",
 				PlanId:       "plan",
 				Parameters:   &fixtureInstanceParameters,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Name:       types.StringValue(""),
 				PlanId:     types.StringValue(""),
 				Parameters: fixtureNullModelParameters,
 			},
-			&logmeSdk.CreateInstancePayload{
+			expected: &logmeSdk.CreateInstancePayload{
 				InstanceName: "",
 				PlanId:       "",
 				Parameters:   &logmeSdk.InstanceParameters{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_parameters",
-			&Model{
+			description: "nil_parameters",
+			input: &Model{
 				Name:   types.StringValue("name"),
 				PlanId: types.StringValue("plan"),
 			},
-			&logmeSdk.CreateInstancePayload{
+			expected: &logmeSdk.CreateInstancePayload{
 				InstanceName: "name",
 				PlanId:       "plan",
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -338,50 +338,50 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&logmeSdk.PartialUpdateInstancePayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &logmeSdk.PartialUpdateInstancePayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				PlanId:     types.StringValue("plan"),
 				Parameters: fixtureModelParameters,
 			},
-			&logmeSdk.PartialUpdateInstancePayload{
+			expected: &logmeSdk.PartialUpdateInstancePayload{
 				Parameters: &fixtureInstanceParameters,
 				PlanId:     new("plan"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				PlanId:     types.StringValue(""),
 				Parameters: fixtureNullModelParameters,
 			},
-			&logmeSdk.PartialUpdateInstancePayload{
+			expected: &logmeSdk.PartialUpdateInstancePayload{
 				Parameters: &logmeSdk.InstanceParameters{},
 				PlanId:     new(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_parameters",
-			&Model{
+			description: "nil_parameters",
+			input: &Model{
 				PlanId: types.StringValue("plan"),
 			},
-			&logmeSdk.PartialUpdateInstancePayload{
+			expected: &logmeSdk.PartialUpdateInstancePayload{
 				PlanId: new("plan"),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

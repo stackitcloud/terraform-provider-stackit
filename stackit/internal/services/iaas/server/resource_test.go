@@ -411,21 +411,21 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Name:        types.StringValue("name"),
 				ConfigDrive: types.BoolValue(true),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
 					"key": types.StringValue("value"),
 				}),
 			},
-			&iaas.UpdateServerPayload{
+			expected: &iaas.UpdateServerPayload{
 				Name: new("name"),
 				Labels: map[string]any{
 					"key": "value",
 				},
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

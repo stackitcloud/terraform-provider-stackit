@@ -36,16 +36,16 @@ func Test_mapDatasourceFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			shared.RoutingTableDataSourceModel{
+			description: "default_values",
+			state: shared.RoutingTableDataSourceModel{
 				OrganizationId: types.StringValue(organizationId.String()),
 				NetworkAreaId:  types.StringValue(networkAreaId.String()),
 			},
-			&iaas.RoutingTable{
+			input: &iaas.RoutingTable{
 				Id:   new(routingTableId.String()),
 				Name: "default_values",
 			},
-			shared.RoutingTableDataSourceModel{
+			expected: shared.RoutingTableDataSourceModel{
 				Id:             types.StringValue(id),
 				OrganizationId: types.StringValue(organizationId.String()),
 				NetworkAreaId:  types.StringValue(networkAreaId.String()),
@@ -56,16 +56,16 @@ func Test_mapDatasourceFields(t *testing.T) {
 					Labels:         types.MapNull(types.StringType),
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"values_ok",
-			shared.RoutingTableDataSourceModel{
+			description: "values_ok",
+			state: shared.RoutingTableDataSourceModel{
 				OrganizationId:        types.StringValue(organizationId.String()),
 				NetworkAreaId:         types.StringValue(networkAreaId.String()),
 				RoutingTableReadModel: shared.RoutingTableReadModel{},
 			},
-			&iaas.RoutingTable{
+			input: &iaas.RoutingTable{
 				Id:          new(routingTableId.String()),
 				Name:        "values_ok",
 				Description: new("Description"),
@@ -73,7 +73,7 @@ func Test_mapDatasourceFields(t *testing.T) {
 					"key": "value",
 				},
 			},
-			shared.RoutingTableDataSourceModel{
+			expected: shared.RoutingTableDataSourceModel{
 				Id:             types.StringValue(id),
 				OrganizationId: types.StringValue(organizationId.String()),
 				NetworkAreaId:  types.StringValue(networkAreaId.String()),
@@ -87,33 +87,33 @@ func Test_mapDatasourceFields(t *testing.T) {
 					}),
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"response_fields_nil_fail",
-			shared.RoutingTableDataSourceModel{},
-			&iaas.RoutingTable{
+			description: "response_fields_nil_fail",
+			state:       shared.RoutingTableDataSourceModel{},
+			input: &iaas.RoutingTable{
 				Id: nil,
 			},
-			shared.RoutingTableDataSourceModel{},
-			false,
+			expected: shared.RoutingTableDataSourceModel{},
+			isValid:  false,
 		},
 		{
-			"response_nil_fail",
-			shared.RoutingTableDataSourceModel{},
-			nil,
-			shared.RoutingTableDataSourceModel{},
-			false,
+			description: "response_nil_fail",
+			state:       shared.RoutingTableDataSourceModel{},
+			input:       nil,
+			expected:    shared.RoutingTableDataSourceModel{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			shared.RoutingTableDataSourceModel{
+			description: "no_resource_id",
+			state: shared.RoutingTableDataSourceModel{
 				OrganizationId: types.StringValue("oid"),
 				NetworkAreaId:  types.StringValue("naid"),
 			},
-			&iaas.RoutingTable{},
-			shared.RoutingTableDataSourceModel{},
-			false,
+			input:    &iaas.RoutingTable{},
+			expected: shared.RoutingTableDataSourceModel{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {

@@ -17,34 +17,34 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values_ok",
-			&Model{},
-			&loadbalancer.CreateCredentialsPayload{
+			description: "default_values_ok",
+			input:       &Model{},
+			expected: &loadbalancer.CreateCredentialsPayload{
 				DisplayName: nil,
 				Username:    nil,
 				Password:    nil,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values_ok",
-			&Model{
+			description: "simple_values_ok",
+			input: &Model{
 				DisplayName: types.StringValue("display_name"),
 				Username:    types.StringValue("username"),
 				Password:    types.StringValue("password"),
 			},
-			&loadbalancer.CreateCredentialsPayload{
+			expected: &loadbalancer.CreateCredentialsPayload{
 				DisplayName: new("display_name"),
 				Username:    new("username"),
 				Password:    new("password"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -81,31 +81,31 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values_ok",
-			&loadbalancer.CredentialsResponse{
+			description: "default_values_ok",
+			input: &loadbalancer.CredentialsResponse{
 				CredentialsRef: new("credentials_ref"),
 				Username:       new("username"),
 			},
-			testRegion,
-			&Model{
+			region: testRegion,
+			expected: &Model{
 				Id:             types.StringValue(id),
 				ProjectId:      types.StringValue("pid"),
 				CredentialsRef: types.StringValue("credentials_ref"),
 				Username:       types.StringValue("username"),
 				Region:         types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 
 		{
-			"simple_values_ok",
-			&loadbalancer.CredentialsResponse{
+			description: "simple_values_ok",
+			input: &loadbalancer.CredentialsResponse{
 				CredentialsRef: new("credentials_ref"),
 				DisplayName:    new("display_name"),
 				Username:       new("username"),
 			},
-			testRegion,
-			&Model{
+			region: testRegion,
+			expected: &Model{
 				Id:             types.StringValue(id),
 				ProjectId:      types.StringValue("pid"),
 				CredentialsRef: types.StringValue("credentials_ref"),
@@ -113,34 +113,34 @@ func TestMapFields(t *testing.T) {
 				Username:       types.StringValue("username"),
 				Region:         types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			testRegion,
-			&Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			region:      testRegion,
+			expected:    &Model{},
+			isValid:     false,
 		},
 		{
-			"no_username",
-			&loadbalancer.CredentialsResponse{
+			description: "no_username",
+			input: &loadbalancer.CredentialsResponse{
 				CredentialsRef: new("credentials_ref"),
 				DisplayName:    new("display_name"),
 			},
-			testRegion,
-			&Model{},
-			false,
+			region:   testRegion,
+			expected: &Model{},
+			isValid:  false,
 		},
 		{
-			"no_credentials_ref",
-			&loadbalancer.CredentialsResponse{
+			description: "no_credentials_ref",
+			input: &loadbalancer.CredentialsResponse{
 				DisplayName: new("display_name"),
 				Username:    new("username"),
 			},
-			testRegion,
-			&Model{},
-			false,
+			region:   testRegion,
+			expected: &Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {

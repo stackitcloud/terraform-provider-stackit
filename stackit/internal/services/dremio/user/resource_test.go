@@ -23,13 +23,13 @@ func TestMapFields(t *testing.T) {
 		wantErr     bool
 	}{
 		{
-			"all_fields_filled",
-			&Model{
+			description: "all_fields_filled",
+			state: &Model{
 				ProjectId:  types.StringValue("pid"),
 				Region:     types.StringValue("rid"),
 				InstanceId: types.StringValue(instanceId),
 			},
-			&dremioSdk.DremioUserResponse{
+			input: &dremioSdk.DremioUserResponse{
 				Id:          userId,
 				Description: utils.Ptr("test description"),
 				Email:       "test-user@example.com",
@@ -37,7 +37,7 @@ func TestMapFields(t *testing.T) {
 				LastName:    "User",
 				Name:        "testUser",
 			},
-			&Model{
+			expected: &Model{
 				Id:          types.StringValue(fmt.Sprintf("pid,rid,%s,%s", instanceId, userId)),
 				ProjectId:   types.StringValue("pid"),
 				Region:      types.StringValue("rid"),
@@ -49,30 +49,30 @@ func TestMapFields(t *testing.T) {
 				LastName:    types.StringValue("User"),
 				Name:        types.StringValue("testUser"),
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"nil response",
-			&Model{
+			description: "nil response",
+			state: &Model{
 				Region:     types.StringValue("rid"),
 				ProjectId:  types.StringValue("pid"),
 				InstanceId: types.StringValue(instanceId),
 			},
-			nil,
-			&Model{
+			input: nil,
+			expected: &Model{
 				Id:         types.StringValue(fmt.Sprintf("pid,rid,%s,", instanceId)),
 				ProjectId:  types.StringValue("pid"),
 				Region:     types.StringValue("rid"),
 				InstanceId: types.StringValue(instanceId),
 			},
-			true,
+			wantErr: true,
 		},
 		{
-			"nil state",
-			nil,
-			&dremioSdk.DremioUserResponse{},
-			nil,
-			true,
+			description: "nil state",
+			state:       nil,
+			input:       &dremioSdk.DremioUserResponse{},
+			expected:    nil,
+			wantErr:     true,
 		},
 	}
 	for _, tt := range tests {
@@ -101,8 +101,8 @@ func TestToCreatePayload(t *testing.T) {
 		wantErr     bool
 	}{
 		{
-			"success",
-			&UserModel{
+			description: "success",
+			state: &UserModel{
 				Model: Model{
 					ProjectId:  types.StringValue("pid"),
 					Region:     types.StringValue("rid"),
@@ -116,7 +116,7 @@ func TestToCreatePayload(t *testing.T) {
 				},
 				Password: types.StringValue("test-password"),
 			},
-			&dremioSdk.CreateDremioUserPayload{
+			expected: &dremioSdk.CreateDremioUserPayload{
 				Email:       "example@stackit.cloud",
 				Description: utils.Ptr("test description"),
 				FirstName:   "Test",
@@ -124,13 +124,13 @@ func TestToCreatePayload(t *testing.T) {
 				Name:        "testUser",
 				Password:    "test-password",
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"nil model",
-			nil,
-			nil,
-			true,
+			description: "nil model",
+			state:       nil,
+			expected:    nil,
+			wantErr:     true,
 		},
 	}
 

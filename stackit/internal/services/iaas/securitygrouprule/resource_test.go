@@ -323,34 +323,34 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&iaas.CreateSecurityGroupRulePayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &iaas.CreateSecurityGroupRulePayload{},
+			isValid:     true,
 		},
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Description:    types.StringValue("desc"),
 				Direction:      types.StringValue("ingress"),
 				IcmpParameters: fixtureModelIcmpParameters,
 				PortRange:      fixtureModelPortRange,
 				Protocol:       fixtureModelCreateProtocol,
 			},
-			&iaas.CreateSecurityGroupRulePayload{
+			expected: &iaas.CreateSecurityGroupRulePayload{
 				Description:    new("desc"),
 				Direction:      "ingress",
 				IcmpParameters: &fixtureIcmpParameters,
 				PortRange:      &fixturePortRange,
 				Protocol:       &fixtureCreateProtocol,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

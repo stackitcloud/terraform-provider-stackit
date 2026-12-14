@@ -192,19 +192,19 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"mapping_with_conversions",
-			&ResourceModel{
+			description: "mapping_with_conversions",
+			input: &ResourceModel{
 				Model: Model{
 					ContainerParentId: types.StringValue("pid"),
 					Name:              types.StringValue("name"),
 				},
 				OwnerEmail: types.StringValue("john.doe@stackit.cloud"),
 			},
-			&map[string]string{
+			inputLabels: &map[string]string{
 				"label1": "1",
 				"label2": "2",
 			},
-			&resourcemanager.CreateProjectPayload{
+			expected: &resourcemanager.CreateProjectPayload{
 				ContainerParentId: "pid",
 				Labels: &map[string]string{
 					"label1": "1",
@@ -218,26 +218,26 @@ func TestToCreatePayload(t *testing.T) {
 				},
 				Name: "name",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"no owner_email fails",
-			&ResourceModel{
+			description: "no owner_email fails",
+			input: &ResourceModel{
 				Model: Model{
 					ContainerParentId: types.StringValue("pid"),
 					Name:              types.StringValue("name"),
 				},
 			},
-			&map[string]string{},
-			nil,
-			false,
+			inputLabels: &map[string]string{},
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			inputLabels: nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

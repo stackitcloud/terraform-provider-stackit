@@ -24,14 +24,14 @@ func TestMapFields(t *testing.T) {
 		wantErr     bool
 	}{
 		{
-			"all_fields_filled",
-			&InstanceModel{
+			description: "all_fields_filled",
+			state: &InstanceModel{
 				Model: Model{
 					Region:    types.StringValue("rid"),
 					ProjectId: types.StringValue("pid"),
 				},
 			},
-			&dremioSdk.DremioResponse{
+			input: &dremioSdk.DremioResponse{
 				Id:          instanceId,
 				CreateTime:  time.Now(),
 				Description: utils.Ptr("minimal-required-values"),
@@ -66,7 +66,7 @@ func TestMapFields(t *testing.T) {
 					Ui:          "ui",
 				},
 			},
-			&InstanceModel{
+			expected: &InstanceModel{
 				Model: Model{
 					Id: types.StringValue("pid,rid," + instanceId),
 
@@ -119,32 +119,32 @@ func TestMapFields(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_LOCAL_ONLY)),
 				},
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"nil response",
-			&InstanceModel{
+			description: "nil response",
+			state: &InstanceModel{
 				Model: Model{
 					Region:    types.StringValue("rid"),
 					ProjectId: types.StringValue("pid"),
 				},
 			},
-			nil,
-			&InstanceModel{
+			input: nil,
+			expected: &InstanceModel{
 				Model: Model{
 					Id:        types.StringValue("pid,rid,"),
 					ProjectId: types.StringValue("pid"),
 					Region:    types.StringValue("rid"),
 				},
 			},
-			true,
+			wantErr: true,
 		},
 		{
-			"nil state",
-			nil,
-			&dremioSdk.DremioResponse{},
-			nil,
-			true,
+			description: "nil state",
+			state:       nil,
+			input:       &dremioSdk.DremioResponse{},
+			expected:    nil,
+			wantErr:     true,
 		},
 	}
 	for _, tt := range tests {
@@ -172,8 +172,8 @@ func TestToCreatePayload(t *testing.T) {
 		wantErr     bool
 	}{
 		{
-			"success-local",
-			&InstanceModel{
+			description: "success-local",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -182,18 +182,18 @@ func TestToCreatePayload(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_LOCAL_ONLY)),
 				},
 			},
-			&dremioSdk.CreateDremioInstancePayload{
+			expected: &dremioSdk.CreateDremioInstancePayload{
 				Authentication: &dremioSdk.Authentication{
 					Type: dremioSdk.AUTHENTICATIONTYPE_LOCAL_ONLY,
 				},
 				Description: utils.Ptr("test description"),
 				DisplayName: "displayName",
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"success-oauth",
-			&InstanceModel{
+			description: "success-oauth",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -218,7 +218,7 @@ func TestToCreatePayload(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_OAUTH)),
 				},
 			},
-			&dremioSdk.CreateDremioInstancePayload{
+			expected: &dremioSdk.CreateDremioInstancePayload{
 				Authentication: &dremioSdk.Authentication{
 					Oauth: &dremioSdk.Oauth{
 						AuthorityUrl: "oauth-authority",
@@ -241,11 +241,11 @@ func TestToCreatePayload(t *testing.T) {
 				Description: utils.Ptr("test description"),
 				DisplayName: "displayName",
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"success-azuread",
-			&InstanceModel{
+			description: "success-azuread",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -260,7 +260,7 @@ func TestToCreatePayload(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_AZUREAD)),
 				},
 			},
-			&dremioSdk.CreateDremioInstancePayload{
+			expected: &dremioSdk.CreateDremioInstancePayload{
 				Authentication: &dremioSdk.Authentication{
 					Azuread: &dremioSdk.Azuread{
 						AuthorityUrl: "azure-authority",
@@ -273,11 +273,11 @@ func TestToCreatePayload(t *testing.T) {
 				Description: utils.Ptr("test description"),
 				DisplayName: "displayName",
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"idp-config-mismatch-local",
-			&InstanceModel{
+			description: "idp-config-mismatch-local",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -292,12 +292,12 @@ func TestToCreatePayload(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_LOCAL_ONLY)),
 				},
 			},
-			nil,
-			true,
+			expected: nil,
+			wantErr:  true,
 		},
 		{
-			"idp-config-mismatch-oauth",
-			&InstanceModel{
+			description: "idp-config-mismatch-oauth",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -312,12 +312,12 @@ func TestToCreatePayload(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_OAUTH)),
 				},
 			},
-			nil,
-			true,
+			expected: nil,
+			wantErr:  true,
 		},
 		{
-			"idp-config-mismatch-azuread",
-			&InstanceModel{
+			description: "idp-config-mismatch-azuread",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -342,12 +342,12 @@ func TestToCreatePayload(t *testing.T) {
 					},
 				},
 			},
-			nil,
-			true,
+			expected: nil,
+			wantErr:  true,
 		},
 		{
-			"missing-idp-config-oauth",
-			&InstanceModel{
+			description: "missing-idp-config-oauth",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -356,12 +356,12 @@ func TestToCreatePayload(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_OAUTH)),
 				},
 			},
-			nil,
-			true,
+			expected: nil,
+			wantErr:  true,
 		},
 		{
-			"missing-idp-config-azuread",
-			&InstanceModel{
+			description: "missing-idp-config-azuread",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -370,14 +370,14 @@ func TestToCreatePayload(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_AZUREAD)),
 				},
 			},
-			nil,
-			true,
+			expected: nil,
+			wantErr:  true,
 		},
 		{
-			"nil model",
-			nil,
-			nil,
-			true,
+			description: "nil model",
+			state:       nil,
+			expected:    nil,
+			wantErr:     true,
 		},
 	}
 
@@ -406,8 +406,8 @@ func TestToUpdatePayload(t *testing.T) {
 		wantErr     bool
 	}{
 		{
-			"success",
-			&InstanceModel{
+			description: "success",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -416,18 +416,18 @@ func TestToUpdatePayload(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_LOCAL_ONLY)),
 				},
 			},
-			&dremioSdk.UpdateDremioInstancePayload{
+			expected: &dremioSdk.UpdateDremioInstancePayload{
 				Authentication: &dremioSdk.Authentication{
 					Type: dremioSdk.AUTHENTICATIONTYPE_LOCAL_ONLY,
 				},
 				Description: utils.Ptr("test description"),
 				DisplayName: utils.Ptr("displayName"),
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"success-oauth",
-			&InstanceModel{
+			description: "success-oauth",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -452,7 +452,7 @@ func TestToUpdatePayload(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_OAUTH)),
 				},
 			},
-			&dremioSdk.UpdateDremioInstancePayload{
+			expected: &dremioSdk.UpdateDremioInstancePayload{
 				Authentication: &dremioSdk.Authentication{
 					Oauth: &dremioSdk.Oauth{
 						AuthorityUrl: "oauth-authority",
@@ -475,11 +475,11 @@ func TestToUpdatePayload(t *testing.T) {
 				Description: utils.Ptr("test description"),
 				DisplayName: utils.Ptr("displayName"),
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"success-azuread",
-			&InstanceModel{
+			description: "success-azuread",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -494,7 +494,7 @@ func TestToUpdatePayload(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_AZUREAD)),
 				},
 			},
-			&dremioSdk.UpdateDremioInstancePayload{
+			expected: &dremioSdk.UpdateDremioInstancePayload{
 				Authentication: &dremioSdk.Authentication{
 					Azuread: &dremioSdk.Azuread{
 						AuthorityUrl: "azure-authority",
@@ -507,11 +507,11 @@ func TestToUpdatePayload(t *testing.T) {
 				Description: utils.Ptr("test description"),
 				DisplayName: utils.Ptr("displayName"),
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"idp-config-mismatch-local",
-			&InstanceModel{
+			description: "idp-config-mismatch-local",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -526,12 +526,12 @@ func TestToUpdatePayload(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_LOCAL_ONLY)),
 				},
 			},
-			nil,
-			true,
+			expected: nil,
+			wantErr:  true,
 		},
 		{
-			"idp-config-mismatch-oauth",
-			&InstanceModel{
+			description: "idp-config-mismatch-oauth",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -546,12 +546,12 @@ func TestToUpdatePayload(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_OAUTH)),
 				},
 			},
-			nil,
-			true,
+			expected: nil,
+			wantErr:  true,
 		},
 		{
-			"idp-config-mismatch-azuread",
-			&InstanceModel{
+			description: "idp-config-mismatch-azuread",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -576,12 +576,12 @@ func TestToUpdatePayload(t *testing.T) {
 					},
 				},
 			},
-			nil,
-			true,
+			expected: nil,
+			wantErr:  true,
 		},
 		{
-			"missing-idp-config-oauth",
-			&InstanceModel{
+			description: "missing-idp-config-oauth",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
@@ -590,26 +590,26 @@ func TestToUpdatePayload(t *testing.T) {
 					Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_OAUTH)),
 				},
 			},
-			nil,
-			true,
+			expected: nil,
+			wantErr:  true,
 		},
 		{
-			"missing-idp-config-azuread",
-			&InstanceModel{
+			description: "missing-idp-config-azuread",
+			state: &InstanceModel{
 				Model: Model{
 					Description: types.StringValue("test description"),
 					DisplayName: types.StringValue("displayName"),
 				},
 				Authentication: &AuthenticationModel{Type: types.StringValue(string(dremioSdk.AUTHENTICATIONTYPE_AZUREAD))},
 			},
-			nil,
-			true,
+			expected: nil,
+			wantErr:  true,
 		},
 		{
-			"nil model",
-			nil,
-			nil,
-			true,
+			description: "nil model",
+			state:       nil,
+			expected:    nil,
+			wantErr:     true,
 		},
 	}
 

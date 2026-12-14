@@ -31,15 +31,15 @@ func TestMapFieldsCreate(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&mongodbflex.CreateUserResponse{
+			description: "default_values",
+			input: &mongodbflex.CreateUserResponse{
 				Item: &mongodbflex.User{
 					Id:       new(userId),
 					Password: new(""),
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                types.StringValue(fmt.Sprintf("%s,%s,%s,%s", projectId, testRegion, instanceId, userId)),
 				UserId:            types.StringValue(userId),
 				InstanceId:        types.StringValue(instanceId),
@@ -54,11 +54,11 @@ func TestMapFieldsCreate(t *testing.T) {
 				Region:            types.StringValue(testRegion),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&mongodbflex.CreateUserResponse{
+			description: "simple_values",
+			input: &mongodbflex.CreateUserResponse{
 				Item: &mongodbflex.User{
 					Id: new(userId),
 					Roles: []string{
@@ -74,8 +74,8 @@ func TestMapFieldsCreate(t *testing.T) {
 					Uri:      new("uri"),
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:         types.StringValue(fmt.Sprintf("%s,%s,%s,%s", projectId, testRegion, instanceId, userId)),
 				UserId:     types.StringValue(userId),
 				InstanceId: types.StringValue(instanceId),
@@ -94,11 +94,11 @@ func TestMapFieldsCreate(t *testing.T) {
 				Region:            types.StringValue(testRegion),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&mongodbflex.CreateUserResponse{
+			description: "null_fields_and_int_conversions",
+			input: &mongodbflex.CreateUserResponse{
 				Item: &mongodbflex.User{
 					Id:       new(userId),
 					Roles:    []string{},
@@ -110,8 +110,8 @@ func TestMapFieldsCreate(t *testing.T) {
 					Uri:      nil,
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                types.StringValue(fmt.Sprintf("%s,%s,%s,%s", projectId, testRegion, instanceId, userId)),
 				UserId:            types.StringValue(userId),
 				InstanceId:        types.StringValue(instanceId),
@@ -126,41 +126,41 @@ func TestMapFieldsCreate(t *testing.T) {
 				Region:            types.StringValue(testRegion),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			testRegion,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			region:      testRegion,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"nil_response_2",
-			&mongodbflex.CreateUserResponse{},
-			testRegion,
-			Model{},
-			false,
+			description: "nil_response_2",
+			input:       &mongodbflex.CreateUserResponse{},
+			region:      testRegion,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			&mongodbflex.CreateUserResponse{
+			description: "no_resource_id",
+			input: &mongodbflex.CreateUserResponse{
 				Item: &mongodbflex.User{},
 			},
-			testRegion,
-			Model{},
-			false,
+			region:   testRegion,
+			expected: Model{},
+			isValid:  false,
 		},
 		{
-			"no_password",
-			&mongodbflex.CreateUserResponse{
+			description: "no_password",
+			input: &mongodbflex.CreateUserResponse{
 				Item: &mongodbflex.User{
 					Id: new(userId),
 				},
 			},
-			testRegion,
-			Model{},
-			false,
+			region:   testRegion,
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -199,12 +199,12 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&mongodbflex.GetUserResponse{
+			description: "default_values",
+			input: &mongodbflex.GetUserResponse{
 				Item: &mongodbflex.InstanceResponseUser{},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                types.StringValue(fmt.Sprintf("%s,%s,%s,%s", projectId, testRegion, instanceId, userId)),
 				UserId:            types.StringValue(userId),
 				InstanceId:        types.StringValue(instanceId),
@@ -217,11 +217,11 @@ func TestMapFields(t *testing.T) {
 				Region:            types.StringValue(testRegion),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&mongodbflex.GetUserResponse{
+			description: "simple_values",
+			input: &mongodbflex.GetUserResponse{
 				Item: &mongodbflex.InstanceResponseUser{
 					Roles: []string{
 						"role_1",
@@ -234,8 +234,8 @@ func TestMapFields(t *testing.T) {
 					Port:     new(int64(1234)),
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:         types.StringValue(fmt.Sprintf("%s,%s,%s,%s", projectId, testRegion, instanceId, userId)),
 				UserId:     types.StringValue(userId),
 				InstanceId: types.StringValue(instanceId),
@@ -252,11 +252,11 @@ func TestMapFields(t *testing.T) {
 				Region:            types.StringValue(testRegion),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&mongodbflex.GetUserResponse{
+			description: "null_fields_and_int_conversions",
+			input: &mongodbflex.GetUserResponse{
 				Item: &mongodbflex.InstanceResponseUser{
 					Id:       new(userId),
 					Roles:    []string{},
@@ -266,8 +266,8 @@ func TestMapFields(t *testing.T) {
 					Port:     new(int64(2123456789)),
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                types.StringValue(fmt.Sprintf("%s,%s,%s,%s", projectId, testRegion, instanceId, userId)),
 				UserId:            types.StringValue(userId),
 				InstanceId:        types.StringValue(instanceId),
@@ -280,30 +280,30 @@ func TestMapFields(t *testing.T) {
 				Region:            types.StringValue(testRegion),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			testRegion,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			region:      testRegion,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"nil_response_2",
-			&mongodbflex.GetUserResponse{},
-			testRegion,
-			Model{},
-			false,
+			description: "nil_response_2",
+			input:       &mongodbflex.GetUserResponse{},
+			region:      testRegion,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			&mongodbflex.GetUserResponse{
+			description: "no_resource_id",
+			input: &mongodbflex.GetUserResponse{
 				Item: &mongodbflex.InstanceResponseUser{},
 			},
-			testRegion,
-			Model{},
-			false,
+			region:   testRegion,
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -343,27 +343,27 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			[]string{},
-			&mongodbflex.CreateUserPayload{
+			description: "default_values",
+			input:       &Model{},
+			inputRoles:  []string{},
+			expected: &mongodbflex.CreateUserPayload{
 				Roles:    []string{},
 				Username: nil,
 				Database: "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"default_values",
-			&Model{
+			description: "default_values",
+			input: &Model{
 				Username: types.StringValue("username"),
 				Database: types.StringValue("database"),
 			},
-			[]string{
+			inputRoles: []string{
 				"role_1",
 				"role_2",
 			},
-			&mongodbflex.CreateUserPayload{
+			expected: &mongodbflex.CreateUserPayload{
 				Roles: []string{
 					"role_1",
 					"role_2",
@@ -371,39 +371,39 @@ func TestToCreatePayload(t *testing.T) {
 				Username: new("username"),
 				Database: "database",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Username: types.StringNull(),
 				Database: types.StringNull(),
 			},
-			[]string{
+			inputRoles: []string{
 				"",
 			},
-			&mongodbflex.CreateUserPayload{
+			expected: &mongodbflex.CreateUserPayload{
 				Roles: []string{
 					"",
 				},
 				Username: nil,
 				Database: "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			[]string{},
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			inputRoles:  []string{},
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_roles",
-			&Model{},
-			nil,
-			nil,
-			false,
+			description: "nil_roles",
+			input:       &Model{},
+			inputRoles:  nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -436,64 +436,64 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			[]string{},
-			&mongodbflex.UpdateUserPayload{
+			description: "default_values",
+			input:       &Model{},
+			inputRoles:  []string{},
+			expected: &mongodbflex.UpdateUserPayload{
 				Roles:    []string{},
 				Database: "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple values",
-			&Model{
+			description: "simple values",
+			input: &Model{
 				Username: types.StringValue("username"),
 				Database: types.StringValue("database"),
 			},
-			[]string{
+			inputRoles: []string{
 				"role_1",
 				"role_2",
 			},
-			&mongodbflex.UpdateUserPayload{
+			expected: &mongodbflex.UpdateUserPayload{
 				Roles: []string{
 					"role_1",
 					"role_2",
 				},
 				Database: "database",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields",
-			&Model{
+			description: "null_fields",
+			input: &Model{
 				Username: types.StringNull(),
 				Database: types.StringNull(),
 			},
-			[]string{
+			inputRoles: []string{
 				"",
 			},
-			&mongodbflex.UpdateUserPayload{
+			expected: &mongodbflex.UpdateUserPayload{
 				Roles: []string{
 					"",
 				},
 				Database: "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			[]string{},
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			inputRoles:  []string{},
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_roles",
-			&Model{},
-			nil,
-			nil,
-			false,
+			description: "nil_roles",
+			input:       &Model{},
+			inputRoles:  nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

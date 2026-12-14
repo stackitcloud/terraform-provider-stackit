@@ -89,16 +89,16 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&sdk.GetDatabaseResponse{
+			description: "default_values",
+			input: &sdk.GetDatabaseResponse{
 				Id:                 123,
 				Name:               "test_db",
 				CollationName:      "test_collation",
 				CompatibilityLevel: 100,
 				Owner:              "test_owner",
 			},
-			testRegion,
-			SharedModel{
+			region: testRegion,
+			expected: SharedModel{
 				Id:            types.StringValue("pid,region,iid,test_db"),
 				ProjectId:     types.StringValue("pid"),
 				Region:        types.StringValue(testRegion),
@@ -109,14 +109,14 @@ func TestMapFields(t *testing.T) {
 				Owner:         types.StringValue("test_owner"),
 				DatabaseId:    types.Int64Value(123),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			testRegion,
-			SharedModel{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			region:      testRegion,
+			expected:    SharedModel{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

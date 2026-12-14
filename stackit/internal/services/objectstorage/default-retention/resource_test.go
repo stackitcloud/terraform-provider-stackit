@@ -25,14 +25,14 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"simple_values",
-			&defaultretention.DefaultRetentionResponse{
+			description: "simple_values",
+			input: &defaultretention.DefaultRetentionResponse{
 				Days:    2,
 				Bucket:  testBucketName,
 				Mode:    defaultretention.RETENTIONMODE_COMPLIANCE,
 				Project: testProjectId,
 			},
-			model{
+			expected: model{
 				Id:         types.StringValue(id),
 				Days:       types.Int32Value(2),
 				BucketName: types.StringValue(testBucketName),
@@ -40,13 +40,13 @@ func TestMapFields(t *testing.T) {
 				ProjectId:  types.StringValue(testProjectId),
 				Region:     types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

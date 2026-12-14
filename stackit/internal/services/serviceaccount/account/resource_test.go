@@ -16,20 +16,20 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{
+			description: "default_values",
+			input: &Model{
 				Name: types.StringValue("example-name1"),
 			},
-			&serviceaccount.CreateServiceAccountPayload{
+			expected: &serviceaccount.CreateServiceAccountPayload{
 				Name: "example-name1",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -61,25 +61,25 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&serviceaccount.ServiceAccount{
+			description: "default_values",
+			input: &serviceaccount.ServiceAccount{
 				Id:        "550e8400-e29b-41d4-a716-446655440000",
 				ProjectId: "pid",
 				Email:     "mail",
 			},
-			Model{
+			expected: Model{
 				Id:               types.StringValue("pid,mail"),
 				ProjectId:        types.StringValue("pid"),
 				ServiceAccountId: types.StringValue("550e8400-e29b-41d4-a716-446655440000"),
 				Email:            types.StringValue("mail"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

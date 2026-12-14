@@ -16,109 +16,109 @@ func TestLabelValidators(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"ok",
-			map[string]attr.Value{
+			description: "ok",
+			input: map[string]attr.Value{
 				"foo": types.StringValue("bar"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"all valid characters",
-			map[string]attr.Value{
+			description: "all valid characters",
+			input: map[string]attr.Value{
 				"abcdefghijklmnopqrstuvwxyz-_.0123456789": types.StringValue("abcdefghijklmnopqrstuvwxyz-_.0123456789"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"invalid character in key",
-			map[string]attr.Value{
+			description: "invalid character in key",
+			input: map[string]attr.Value{
 				"foo!1": types.StringValue("bar"),
 			},
-			false,
+			isValid: false,
 		},
 		{
-			"invalid start in key",
-			map[string]attr.Value{
+			description: "invalid start in key",
+			input: map[string]attr.Value{
 				"_foo": types.StringValue("bar"),
 			},
-			false,
+			isValid: false,
 		},
 		{
-			"invalid end in key",
-			map[string]attr.Value{
+			description: "invalid end in key",
+			input: map[string]attr.Value{
 				"foo_": types.StringValue("bar"),
 			},
-			false,
+			isValid: false,
 		},
 		{
-			"invalid character in value",
-			map[string]attr.Value{
+			description: "invalid character in value",
+			input: map[string]attr.Value{
 				"foo": types.StringValue("bar!1"),
 			},
-			false,
+			isValid: false,
 		},
 		{
-			"invalid start in value",
-			map[string]attr.Value{
+			description: "invalid start in value",
+			input: map[string]attr.Value{
 				"foo": types.StringValue("_bar"),
 			},
-			false,
+			isValid: false,
 		},
 		{
-			"invalid end in value",
-			map[string]attr.Value{
+			description: "invalid end in value",
+			input: map[string]attr.Value{
 				"foo": types.StringValue("bar_"),
 			},
-			false,
+			isValid: false,
 		},
 		{
-			"Max key length",
-			map[string]attr.Value{
+			description: "Max key length",
+			input: map[string]attr.Value{
 				"123456789012345678901234567890123456789012345678901234567890123": types.StringValue("bar"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"Min key length",
-			map[string]attr.Value{
+			description: "Min key length",
+			input: map[string]attr.Value{
 				"1": types.StringValue("bar"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"Key too long",
-			map[string]attr.Value{
+			description: "Key too long",
+			input: map[string]attr.Value{
 				"1234567890123456789012345678901234567890123456789012345678901234": types.StringValue("bar"),
 			},
-			false,
+			isValid: false,
 		},
 		{
-			"Key too short",
-			map[string]attr.Value{
+			description: "Key too short",
+			input: map[string]attr.Value{
 				"": types.StringValue("bar"),
 			},
-			false,
+			isValid: false,
 		},
 		{
-			"Max value length",
-			map[string]attr.Value{
+			description: "Max value length",
+			input: map[string]attr.Value{
 				"foo": types.StringValue("123456789012345678901234567890123456789012345678901234567890123"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"Empty value",
-			map[string]attr.Value{
+			description: "Empty value",
+			input: map[string]attr.Value{
 				"foo": types.StringValue(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"Value too long",
-			map[string]attr.Value{
+			description: "Value too long",
+			input: map[string]attr.Value{
 				"foo": types.StringValue("1234567890123456789012345678901234567890123456789012345678901234"),
 			},
-			false,
+			isValid: false,
 		},
 	}
 	for _, tt := range tests {

@@ -20,13 +20,13 @@ func TestMapFieldsCreate(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&sqlserverflex.CreateUserResponse{
+			description: "default_values",
+			input: &sqlserverflex.CreateUserResponse{
 				Id:       1,
 				Password: "secret",
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                types.StringValue("pid,region,iid,1"),
 				UserId:            types.StringValue("1"),
 				InstanceId:        types.StringValue("iid"),
@@ -39,11 +39,11 @@ func TestMapFieldsCreate(t *testing.T) {
 				Region:            types.StringValue(testRegion),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&sqlserverflex.CreateUserResponse{
+			description: "simple_values",
+			input: &sqlserverflex.CreateUserResponse{
 				Id: 1,
 				Roles: []string{
 					"role_1",
@@ -55,8 +55,8 @@ func TestMapFieldsCreate(t *testing.T) {
 				Host:     "host",
 				Port:     1234,
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:         types.StringValue("pid,region,iid,1"),
 				UserId:     types.StringValue("1"),
 				InstanceId: types.StringValue("iid"),
@@ -73,18 +73,18 @@ func TestMapFieldsCreate(t *testing.T) {
 				Region:            types.StringValue(testRegion),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&sqlserverflex.CreateUserResponse{
+			description: "null_fields_and_int_conversions",
+			input: &sqlserverflex.CreateUserResponse{
 				Id:       1,
 				Roles:    []string{},
 				Password: "",
 				Port:     2123456789,
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                types.StringValue("pid,region,iid,1"),
 				UserId:            types.StringValue("1"),
 				InstanceId:        types.StringValue("iid"),
@@ -97,35 +97,35 @@ func TestMapFieldsCreate(t *testing.T) {
 				Region:            types.StringValue(testRegion),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			testRegion,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			region:      testRegion,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"nil_response_2",
-			&sqlserverflex.CreateUserResponse{},
-			testRegion,
-			Model{},
-			false,
+			description: "nil_response_2",
+			input:       &sqlserverflex.CreateUserResponse{},
+			region:      testRegion,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			&sqlserverflex.CreateUserResponse{},
-			testRegion,
-			Model{},
-			false,
+			description: "no_resource_id",
+			input:       &sqlserverflex.CreateUserResponse{},
+			region:      testRegion,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_password",
-			&sqlserverflex.CreateUserResponse{},
-			testRegion,
-			Model{},
-			false,
+			description: "no_password",
+			input:       &sqlserverflex.CreateUserResponse{},
+			region:      testRegion,
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -166,10 +166,10 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&sqlserverflex.GetUserResponse{},
-			testRegion,
-			Model{
+			description: "default_values",
+			input:       &sqlserverflex.GetUserResponse{},
+			region:      testRegion,
+			expected: Model{
 				Id:                types.StringValue("pid,region,iid,uid"),
 				UserId:            types.StringValue("uid"),
 				InstanceId:        types.StringValue("iid"),
@@ -181,11 +181,11 @@ func TestMapFields(t *testing.T) {
 				Region:            types.StringValue(testRegion),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&sqlserverflex.GetUserResponse{
+			description: "simple_values",
+			input: &sqlserverflex.GetUserResponse{
 				Roles: []string{
 					"role_1",
 					"role_2",
@@ -195,8 +195,8 @@ func TestMapFields(t *testing.T) {
 				Host:     "host",
 				Port:     1234,
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:         types.StringValue("pid,region,iid,uid"),
 				UserId:     types.StringValue("uid"),
 				InstanceId: types.StringValue("iid"),
@@ -212,17 +212,17 @@ func TestMapFields(t *testing.T) {
 				Region:            types.StringValue(testRegion),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&sqlserverflex.GetUserResponse{
+			description: "null_fields_and_int_conversions",
+			input: &sqlserverflex.GetUserResponse{
 				Id:    1,
 				Roles: []string{},
 				Port:  2123456789,
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                types.StringValue("pid,region,iid,1"),
 				UserId:            types.StringValue("1"),
 				InstanceId:        types.StringValue("iid"),
@@ -234,28 +234,28 @@ func TestMapFields(t *testing.T) {
 				Region:            types.StringValue(testRegion),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			testRegion,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			region:      testRegion,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"nil_response_2",
-			&sqlserverflex.GetUserResponse{},
-			testRegion,
-			Model{},
-			false,
+			description: "nil_response_2",
+			input:       &sqlserverflex.GetUserResponse{},
+			region:      testRegion,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			&sqlserverflex.GetUserResponse{},
-			testRegion,
-			Model{},
-			false,
+			description: "no_resource_id",
+			input:       &sqlserverflex.GetUserResponse{},
+			region:      testRegion,
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -295,67 +295,67 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			[]string{},
-			&sqlserverflex.CreateUserPayload{
+			description: "default_values",
+			input:       &Model{},
+			inputRoles:  []string{},
+			expected: &sqlserverflex.CreateUserPayload{
 				Roles:    []string{},
 				Username: "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"default_values",
-			&Model{
+			description: "default_values",
+			input: &Model{
 				Username: types.StringValue("username"),
 			},
-			[]string{
+			inputRoles: []string{
 				"role_1",
 				"role_2",
 			},
-			&sqlserverflex.CreateUserPayload{
+			expected: &sqlserverflex.CreateUserPayload{
 				Roles: []string{
 					"role_1",
 					"role_2",
 				},
 				Username: "username",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Username: types.StringNull(),
 			},
-			[]string{
+			inputRoles: []string{
 				"",
 			},
-			&sqlserverflex.CreateUserPayload{
+			expected: &sqlserverflex.CreateUserPayload{
 				Roles: []string{
 					"",
 				},
 				Username: "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			[]string{},
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			inputRoles:  []string{},
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_roles",
-			&Model{
+			description: "nil_roles",
+			input: &Model{
 				Username: types.StringValue("username"),
 			},
-			[]string{},
-			&sqlserverflex.CreateUserPayload{
+			inputRoles: []string{},
+			expected: &sqlserverflex.CreateUserPayload{
 				Roles:    []string{},
 				Username: "username",
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

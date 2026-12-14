@@ -32,7 +32,7 @@ type MockDefaultAPIMockRecorder struct {
 // NewMockDefaultAPI creates a new mock instance.
 func NewMockDefaultAPI(ctrl *gomock.Controller) *MockDefaultAPI {
 	mock := &MockDefaultAPI{ctrl: ctrl}
-	mock.recorder = &MockDefaultAPIMockRecorder{mock}
+	mock.recorder = &MockDefaultAPIMockRecorder{mock: mock}
 	return mock
 }
 

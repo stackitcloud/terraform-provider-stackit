@@ -79,20 +79,20 @@ func TestMapFields(t *testing.T) {
 			isValid: true,
 		},
 		{
-			"response_nil_fail",
-			Model{},
-			nil,
-			Model{},
-			false,
+			description: "response_nil_fail",
+			state:       Model{},
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			Model{
+			description: "no_resource_id",
+			state: Model{
 				OrganizationId: types.StringValue("oid"),
 			},
-			&iaas.NetworkArea{},
-			Model{},
-			false,
+			input:    &iaas.NetworkArea{},
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -124,20 +124,20 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Name: types.StringValue("name"),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
 					"key": types.StringValue("value"),
 				}),
 			},
-			&iaas.CreateNetworkAreaPayload{
+			expected: &iaas.CreateNetworkAreaPayload{
 				Name: "name",
 				Labels: map[string]any{
 					"key": "value",
 				},
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -169,20 +169,20 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Name: types.StringValue("name"),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
 					"key": types.StringValue("value"),
 				}),
 			},
-			&iaas.PartialUpdateNetworkAreaPayload{
+			expected: &iaas.PartialUpdateNetworkAreaPayload{
 				Name: new("name"),
 				Labels: map[string]any{
 					"key": "value",
 				},
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

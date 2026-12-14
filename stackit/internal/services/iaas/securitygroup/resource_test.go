@@ -147,8 +147,8 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Name:     types.StringValue("name"),
 				Stateful: types.BoolValue(true),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
@@ -156,7 +156,7 @@ func TestToCreatePayload(t *testing.T) {
 				}),
 				Description: types.StringValue("desc"),
 			},
-			&iaas.CreateSecurityGroupPayload{
+			expected: &iaas.CreateSecurityGroupPayload{
 				Name:     "name",
 				Stateful: new(true),
 				Labels: map[string]any{
@@ -164,7 +164,7 @@ func TestToCreatePayload(t *testing.T) {
 				},
 				Description: new("desc"),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -196,22 +196,22 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Name: types.StringValue("name"),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
 					"key": types.StringValue("value"),
 				}),
 				Description: types.StringValue("desc"),
 			},
-			&iaas.UpdateSecurityGroupPayload{
+			expected: &iaas.UpdateSecurityGroupPayload{
 				Name: new("name"),
 				Labels: map[string]any{
 					"key": "value",
 				},
 				Description: new("desc"),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

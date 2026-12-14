@@ -18,11 +18,11 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&observabilitySdk.Job{
+			description: "default_ok",
+			input: &observabilitySdk.Job{
 				JobName: "name",
 			},
-			Model{
+			expected: Model{
 				Id:             types.StringValue("pid,iid,name"),
 				ProjectId:      types.StringValue("pid"),
 				InstanceId:     types.StringValue("iid"),
@@ -35,7 +35,7 @@ func TestMapFields(t *testing.T) {
 				BasicAuth:      types.ObjectNull(basicAuthTypes),
 				Targets:        types.ListNull(types.ObjectType{AttrTypes: targetTypes}),
 			},
-			true,
+			isValid: true,
 		},
 		{
 			description: "values_ok",
@@ -106,16 +106,16 @@ func TestMapFields(t *testing.T) {
 			isValid: true,
 		},
 		{
-			"response_nil_fail",
-			nil,
-			Model{},
-			false,
+			description: "response_nil_fail",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			&observabilitySdk.Job{},
-			Model{},
-			false,
+			description: "no_resource_id",
+			input:       &observabilitySdk.Job{},
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -155,14 +155,14 @@ func TestToCreatePayload(t *testing.T) {
 		isValid        bool
 	}{
 		{
-			"basic_ok",
-			&Model{
+			description: "basic_ok",
+			input: &Model{
 				MetricsPath: types.StringValue("/metrics"),
 			},
-			&saml2Model{},
-			&basicAuthModel{},
-			[]targetModel{},
-			&observabilitySdk.CreateScrapeConfigPayload{
+			inputSAML2:     &saml2Model{},
+			inputBasicAuth: &basicAuthModel{},
+			inputTargets:   []targetModel{},
+			expected: &observabilitySdk.CreateScrapeConfigPayload{
 				MetricsPath: new("/metrics"),
 				// Defaults
 				Scheme:         "http",
@@ -172,20 +172,20 @@ func TestToCreatePayload(t *testing.T) {
 				StaticConfigs:  []observabilitySdk.CreateScrapeConfigPayloadStaticConfigsInner{},
 				Params:         map[string]any{"saml2": []string{"enabled"}},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ok - false enable_url_parameters",
-			&Model{
+			description: "ok - false enable_url_parameters",
+			input: &Model{
 				MetricsPath: types.StringValue("/metrics"),
 				Name:        types.StringValue("Name"),
 			},
-			&saml2Model{
+			inputSAML2: &saml2Model{
 				EnableURLParameters: types.BoolValue(false),
 			},
-			&basicAuthModel{},
-			[]targetModel{},
-			&observabilitySdk.CreateScrapeConfigPayload{
+			inputBasicAuth: &basicAuthModel{},
+			inputTargets:   []targetModel{},
+			expected: &observabilitySdk.CreateScrapeConfigPayload{
 				MetricsPath: new("/metrics"),
 				JobName:     "Name",
 				Params:      map[string]any{"saml2": []string{"disabled"}},
@@ -196,20 +196,20 @@ func TestToCreatePayload(t *testing.T) {
 				SampleLimit:    new(float32(5000)),
 				StaticConfigs:  []observabilitySdk.CreateScrapeConfigPayloadStaticConfigsInner{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ok -  true enable_url_parameters",
-			&Model{
+			description: "ok -  true enable_url_parameters",
+			input: &Model{
 				MetricsPath: types.StringValue("/metrics"),
 				Name:        types.StringValue("Name"),
 			},
-			&saml2Model{
+			inputSAML2: &saml2Model{
 				EnableURLParameters: types.BoolValue(true),
 			},
-			&basicAuthModel{},
-			[]targetModel{},
-			&observabilitySdk.CreateScrapeConfigPayload{
+			inputBasicAuth: &basicAuthModel{},
+			inputTargets:   []targetModel{},
+			expected: &observabilitySdk.CreateScrapeConfigPayload{
 				MetricsPath: new("/metrics"),
 				JobName:     "Name",
 				Params:      map[string]any{"saml2": []string{"enabled"}},
@@ -220,21 +220,21 @@ func TestToCreatePayload(t *testing.T) {
 				SampleLimit:    new(float32(5000)),
 				StaticConfigs:  []observabilitySdk.CreateScrapeConfigPayloadStaticConfigsInner{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ok - with basic auth",
-			&Model{
+			description: "ok - with basic auth",
+			input: &Model{
 				MetricsPath: types.StringValue("/metrics"),
 				Name:        types.StringValue("Name"),
 			},
-			&saml2Model{},
-			&basicAuthModel{
+			inputSAML2: &saml2Model{},
+			inputBasicAuth: &basicAuthModel{
 				Username: types.StringValue("u"),
 				Password: types.StringValue("p"),
 			},
-			[]targetModel{},
-			&observabilitySdk.CreateScrapeConfigPayload{
+			inputTargets: []targetModel{},
+			expected: &observabilitySdk.CreateScrapeConfigPayload{
 				MetricsPath: new("/metrics"),
 				JobName:     "Name",
 				BasicAuth: &observabilitySdk.CreateScrapeConfigPayloadBasicAuth{
@@ -249,17 +249,17 @@ func TestToCreatePayload(t *testing.T) {
 				StaticConfigs:  []observabilitySdk.CreateScrapeConfigPayloadStaticConfigsInner{},
 				Params:         map[string]any{"saml2": []string{"enabled"}},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ok - with targets",
-			&Model{
+			description: "ok - with targets",
+			input: &Model{
 				MetricsPath: types.StringValue("/metrics"),
 				Name:        types.StringValue("Name"),
 			},
-			&saml2Model{},
-			&basicAuthModel{},
-			[]targetModel{
+			inputSAML2:     &saml2Model{},
+			inputBasicAuth: &basicAuthModel{},
+			inputTargets: []targetModel{
 				{
 					URLs:   types.ListValueMust(types.StringType, []attr.Value{types.StringValue("url1")}),
 					Labels: types.MapValueMust(types.StringType, map[string]attr.Value{"k1": types.StringValue("v1")}),
@@ -273,7 +273,7 @@ func TestToCreatePayload(t *testing.T) {
 					Labels: types.MapNull(types.StringType),
 				},
 			},
-			&observabilitySdk.CreateScrapeConfigPayload{
+			expected: &observabilitySdk.CreateScrapeConfigPayload{
 				MetricsPath: new("/metrics"),
 				JobName:     "Name",
 				StaticConfigs: []observabilitySdk.CreateScrapeConfigPayloadStaticConfigsInner{
@@ -297,16 +297,16 @@ func TestToCreatePayload(t *testing.T) {
 				SampleLimit:    new(float32(5000)),
 				Params:         map[string]any{"saml2": []string{"enabled"}},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			nil,
-			nil,
-			nil,
-			false,
+			description:    "nil_model",
+			input:          nil,
+			inputSAML2:     nil,
+			inputBasicAuth: nil,
+			inputTargets:   nil,
+			expected:       nil,
+			isValid:        false,
 		},
 	}
 	for _, tt := range tests {
@@ -341,14 +341,14 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid        bool
 	}{
 		{
-			"basic_ok",
-			&Model{
+			description: "basic_ok",
+			input: &Model{
 				MetricsPath: types.StringValue("/metrics"),
 			},
-			&saml2Model{},
-			&basicAuthModel{},
-			[]targetModel{},
-			&observabilitySdk.UpdateScrapeConfigPayload{
+			inputSAML2:     &saml2Model{},
+			basicAuthModel: &basicAuthModel{},
+			inputTargets:   []targetModel{},
+			expected: &observabilitySdk.UpdateScrapeConfigPayload{
 				MetricsPath: "/metrics",
 				// Defaults
 				Scheme:         "http",
@@ -357,20 +357,20 @@ func TestToUpdatePayload(t *testing.T) {
 				SampleLimit:    new(float32(5000)),
 				StaticConfigs:  []observabilitySdk.UpdateScrapeConfigPayloadStaticConfigsInner{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ok -  true enable_url_parameters",
-			&Model{
+			description: "ok -  true enable_url_parameters",
+			input: &Model{
 				MetricsPath: types.StringValue("/metrics"),
 				Scheme:      types.StringValue("http"),
 			},
-			&saml2Model{
+			inputSAML2: &saml2Model{
 				EnableURLParameters: types.BoolValue(true),
 			},
-			&basicAuthModel{},
-			[]targetModel{},
-			&observabilitySdk.UpdateScrapeConfigPayload{
+			basicAuthModel: &basicAuthModel{},
+			inputTargets:   []targetModel{},
+			expected: &observabilitySdk.UpdateScrapeConfigPayload{
 				MetricsPath: "/metrics",
 				// Defaults
 				Scheme:         "http",
@@ -380,20 +380,20 @@ func TestToUpdatePayload(t *testing.T) {
 				StaticConfigs:  []observabilitySdk.UpdateScrapeConfigPayloadStaticConfigsInner{},
 				Params:         map[string]any{"saml2": []string{"enabled"}},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ok -  false enable_url_parameters",
-			&Model{
+			description: "ok -  false enable_url_parameters",
+			input: &Model{
 				MetricsPath: types.StringValue("/metrics"),
 				Scheme:      types.StringValue("http"),
 			},
-			&saml2Model{
+			inputSAML2: &saml2Model{
 				EnableURLParameters: types.BoolValue(false),
 			},
-			&basicAuthModel{},
-			[]targetModel{},
-			&observabilitySdk.UpdateScrapeConfigPayload{
+			basicAuthModel: &basicAuthModel{},
+			inputTargets:   []targetModel{},
+			expected: &observabilitySdk.UpdateScrapeConfigPayload{
 				MetricsPath: "/metrics",
 				// Defaults
 				Scheme:         "http",
@@ -403,21 +403,21 @@ func TestToUpdatePayload(t *testing.T) {
 				StaticConfigs:  []observabilitySdk.UpdateScrapeConfigPayloadStaticConfigsInner{},
 				Params:         map[string]any{"saml2": []string{"disabled"}},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ok - with basic auth",
-			&Model{
+			description: "ok - with basic auth",
+			input: &Model{
 				MetricsPath: types.StringValue("/metrics"),
 				Name:        types.StringValue("Name"),
 			},
-			&saml2Model{},
-			&basicAuthModel{
+			inputSAML2: &saml2Model{},
+			basicAuthModel: &basicAuthModel{
 				Username: types.StringValue("u"),
 				Password: types.StringValue("p"),
 			},
-			[]targetModel{},
-			&observabilitySdk.UpdateScrapeConfigPayload{
+			inputTargets: []targetModel{},
+			expected: &observabilitySdk.UpdateScrapeConfigPayload{
 				MetricsPath: "/metrics",
 				BasicAuth: &observabilitySdk.UpdateScrapeConfigPayloadBasicAuth{
 					Username: new("u"),
@@ -430,17 +430,17 @@ func TestToUpdatePayload(t *testing.T) {
 				SampleLimit:    new(float32(5000)),
 				StaticConfigs:  []observabilitySdk.UpdateScrapeConfigPayloadStaticConfigsInner{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ok - with targets",
-			&Model{
+			description: "ok - with targets",
+			input: &Model{
 				MetricsPath: types.StringValue("/metrics"),
 				Name:        types.StringValue("Name"),
 			},
-			&saml2Model{},
-			&basicAuthModel{},
-			[]targetModel{
+			inputSAML2:     &saml2Model{},
+			basicAuthModel: &basicAuthModel{},
+			inputTargets: []targetModel{
 				{
 					URLs:   types.ListValueMust(types.StringType, []attr.Value{types.StringValue("url1")}),
 					Labels: types.MapValueMust(types.StringType, map[string]attr.Value{"k1": types.StringValue("v1")}),
@@ -454,7 +454,7 @@ func TestToUpdatePayload(t *testing.T) {
 					Labels: types.MapNull(types.StringType),
 				},
 			},
-			&observabilitySdk.UpdateScrapeConfigPayload{
+			expected: &observabilitySdk.UpdateScrapeConfigPayload{
 				MetricsPath: "/metrics",
 				StaticConfigs: []observabilitySdk.UpdateScrapeConfigPayloadStaticConfigsInner{
 					{
@@ -476,16 +476,16 @@ func TestToUpdatePayload(t *testing.T) {
 				ScrapeTimeout:  "2m",
 				SampleLimit:    new(float32(5000)),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			nil,
-			nil,
-			nil,
-			false,
+			description:    "nil_model",
+			input:          nil,
+			inputSAML2:     nil,
+			basicAuthModel: nil,
+			inputTargets:   nil,
+			expected:       nil,
+			isValid:        false,
 		},
 	}
 	for _, tt := range tests {

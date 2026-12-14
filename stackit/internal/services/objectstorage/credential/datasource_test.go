@@ -24,11 +24,11 @@ func TestMapDatasourceFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&objectstorage.AccessKey{
+			description: "default_values",
+			input: &objectstorage.AccessKey{
 				Expires: *objectstorage.NewNullableString(new(now.Format(time.RFC3339))),
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:                  types.StringValue(id),
 				ProjectId:           types.StringValue("pid"),
 				CredentialsGroupId:  types.StringValue("cgid"),
@@ -37,15 +37,15 @@ func TestMapDatasourceFields(t *testing.T) {
 				ExpirationTimestamp: types.StringValue(now.Format(time.RFC3339)),
 				Region:              types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&objectstorage.AccessKey{
+			description: "simple_values",
+			input: &objectstorage.AccessKey{
 				DisplayName: "name",
 				Expires:     *objectstorage.NewNullableString(new(now.Format(time.RFC3339))),
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:                  types.StringValue(id),
 				ProjectId:           types.StringValue("pid"),
 				CredentialsGroupId:  types.StringValue("cgid"),
@@ -54,15 +54,15 @@ func TestMapDatasourceFields(t *testing.T) {
 				ExpirationTimestamp: types.StringValue(now.Format(time.RFC3339)),
 				Region:              types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"empty_strings",
-			&objectstorage.AccessKey{
+			description: "empty_strings",
+			input: &objectstorage.AccessKey{
 				DisplayName: "",
 				Expires:     *objectstorage.NewNullableString(new(now.Format(time.RFC3339))),
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:                  types.StringValue(id),
 				ProjectId:           types.StringValue("pid"),
 				CredentialsGroupId:  types.StringValue("cgid"),
@@ -71,14 +71,14 @@ func TestMapDatasourceFields(t *testing.T) {
 				ExpirationTimestamp: types.StringValue(now.Format(time.RFC3339)),
 				Region:              types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"expiration_timestamp_with_fractional_seconds",
-			&objectstorage.AccessKey{
+			description: "expiration_timestamp_with_fractional_seconds",
+			input: &objectstorage.AccessKey{
 				Expires: *objectstorage.NewNullableString(new(now.Format(time.RFC3339))),
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:                  types.StringValue(id),
 				ProjectId:           types.StringValue("pid"),
 				CredentialsGroupId:  types.StringValue("cgid"),
@@ -87,21 +87,21 @@ func TestMapDatasourceFields(t *testing.T) {
 				ExpirationTimestamp: types.StringValue(now.Format(time.RFC3339)),
 				Region:              types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			DataSourceModel{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    DataSourceModel{},
+			isValid:     false,
 		},
 		{
-			"bad_time",
-			&objectstorage.AccessKey{
+			description: "bad_time",
+			input: &objectstorage.AccessKey{
 				Expires: *objectstorage.NewNullableString(new("foo-bar")),
 			},
-			DataSourceModel{},
-			false,
+			expected: DataSourceModel{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {

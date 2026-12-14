@@ -168,39 +168,39 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Ip: types.StringValue("ip"),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
 					"key": types.StringValue("value"),
 				}),
 				NetworkInterfaceId: types.StringValue("interface"),
 			},
-			&iaas.CreatePublicIPPayload{
+			expected: &iaas.CreatePublicIPPayload{
 				Ip: new("ip"),
 				Labels: map[string]any{
 					"key": "value",
 				},
 				NetworkInterface: *iaas.NewNullableString(new("interface")),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"network_interface_nil",
-			&Model{
+			description: "network_interface_nil",
+			input: &Model{
 				Ip: types.StringValue("ip"),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
 					"key": types.StringValue("value"),
 				}),
 			},
-			&iaas.CreatePublicIPPayload{
+			expected: &iaas.CreatePublicIPPayload{
 				Ip: new("ip"),
 				Labels: map[string]any{
 					"key": "value",
 				},
 				NetworkInterface: *iaas.NewNullableString(nil),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -232,37 +232,37 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Ip: types.StringValue("ip"),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
 					"key": types.StringValue("value"),
 				}),
 				NetworkInterfaceId: types.StringValue("interface"),
 			},
-			&iaas.UpdatePublicIPPayload{
+			expected: &iaas.UpdatePublicIPPayload{
 				Labels: map[string]any{
 					"key": "value",
 				},
 				NetworkInterface: *iaas.NewNullableString(new("interface")),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"network_interface_nil",
-			&Model{
+			description: "network_interface_nil",
+			input: &Model{
 				Ip: types.StringValue("ip"),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
 					"key": types.StringValue("value"),
 				}),
 			},
-			&iaas.UpdatePublicIPPayload{
+			expected: &iaas.UpdatePublicIPPayload{
 				Labels: map[string]any{
 					"key": "value",
 				},
 				NetworkInterface: *iaas.NewNullableString(nil),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

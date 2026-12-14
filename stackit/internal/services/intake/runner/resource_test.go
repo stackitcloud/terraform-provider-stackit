@@ -29,8 +29,8 @@ func TestMapFields(t *testing.T) {
 		wantErr     bool
 	}{
 		{
-			"success",
-			&intake.IntakeRunnerResponse{
+			description: "success",
+			input: &intake.IntakeRunnerResponse{
 				Id:                 runnerId,
 				DisplayName:        "name",
 				Description:        utils.Ptr("description"),
@@ -40,11 +40,11 @@ func TestMapFields(t *testing.T) {
 				Uri:                "c512e9ea-b086-4945-b8e1-8f9a4b592b06.intake.eu01.onstackit.cloud:9094",
 				CreateTime:         now,
 			},
-			&Model{
+			model: &Model{
 				ProjectId: types.StringValue("pid"),
 			},
-			"eu01",
-			&Model{
+			region: "eu01",
+			expected: &Model{
 				Id:                 types.StringValue(fmt.Sprintf("pid,eu01,%s", runnerId)),
 				ProjectId:          types.StringValue("pid"),
 				Region:             types.StringValue("eu01"),
@@ -57,35 +57,35 @@ func TestMapFields(t *testing.T) {
 				Uri:                types.StringValue("c512e9ea-b086-4945-b8e1-8f9a4b592b06.intake.eu01.onstackit.cloud:9094"),
 				CreateTime:         types.StringValue(now.String()),
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"nil input",
-			nil,
-			&Model{},
-			"eu01",
-			nil,
-			true,
+			description: "nil input",
+			input:       nil,
+			model:       &Model{},
+			region:      "eu01",
+			expected:    nil,
+			wantErr:     true,
 		},
 		{
-			"nil model",
-			&intake.IntakeRunnerResponse{},
-			nil,
-			"eu01",
-			nil,
-			true,
+			description: "nil model",
+			input:       &intake.IntakeRunnerResponse{},
+			model:       nil,
+			region:      "eu01",
+			expected:    nil,
+			wantErr:     true,
 		},
 		{
-			"empty response",
-			&intake.IntakeRunnerResponse{
+			description: "empty response",
+			input: &intake.IntakeRunnerResponse{
 				Id:     "",
 				Labels: map[string]string{},
 			},
-			&Model{
+			model: &Model{
 				ProjectId: types.StringValue("pid"),
 			},
-			"eu01",
-			&Model{
+			region: "eu01",
+			expected: &Model{
 				Id:                 types.StringValue("pid,eu01,"),
 				ProjectId:          types.StringValue("pid"),
 				Region:             types.StringValue("eu01"),
@@ -98,7 +98,7 @@ func TestMapFields(t *testing.T) {
 				Uri:                types.StringValue(""),
 				CreateTime:         types.StringValue(time.Time{}.String()),
 			},
-			false,
+			wantErr: false,
 		},
 	}
 	for _, tt := range tests {
@@ -126,40 +126,40 @@ func TestToCreatePayload(t *testing.T) {
 		wantErr     bool
 	}{
 		{
-			"success",
-			&Model{
+			description: "success",
+			model: &Model{
 				Name:               types.StringValue("name"),
 				Description:        types.StringValue("description"),
 				Labels:             types.MapValueMust(types.StringType, map[string]attr.Value{"key": types.StringValue("value")}),
 				MaxMessageSizeKiB:  types.Int32Value(1024),
 				MaxMessagesPerHour: types.Int32Value(100),
 			},
-			&intake.CreateIntakeRunnerPayload{
+			expected: &intake.CreateIntakeRunnerPayload{
 				DisplayName:        "name",
 				Description:        utils.Ptr("description"),
 				Labels:             map[string]string{"key": "value"},
 				MaxMessageSizeKiB:  int32(1024),
 				MaxMessagesPerHour: int32(100),
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"nil model",
-			nil,
-			nil,
-			true,
+			description: "nil model",
+			model:       nil,
+			expected:    nil,
+			wantErr:     true,
 		},
 		{
-			"empty model",
-			&Model{},
-			&intake.CreateIntakeRunnerPayload{
+			description: "empty model",
+			model:       &Model{},
+			expected: &intake.CreateIntakeRunnerPayload{
 				DisplayName:        "",
 				Description:        nil,
 				Labels:             map[string]string{},
 				MaxMessageSizeKiB:  0,
 				MaxMessagesPerHour: 0,
 			},
-			false,
+			wantErr: false,
 		},
 	}
 	for _, tt := range tests {
@@ -187,50 +187,50 @@ func TestToUpdatePayload(t *testing.T) {
 		wantErr     bool
 	}{
 		{
-			"success",
-			&Model{
+			description: "success",
+			model: &Model{
 				Name:               types.StringValue("name"),
 				Description:        types.StringValue("description"),
 				Labels:             types.MapValueMust(types.StringType, map[string]attr.Value{"key": types.StringValue("value")}),
 				MaxMessageSizeKiB:  types.Int32Value(1024),
 				MaxMessagesPerHour: types.Int32Value(100),
 			},
-			&intake.UpdateIntakeRunnerPayload{
+			expected: &intake.UpdateIntakeRunnerPayload{
 				DisplayName:        conversion.StringValueToPointer(types.StringValue("name")),
 				Description:        conversion.StringValueToPointer(types.StringValue("description")),
 				Labels:             map[string]string{"key": "value"},
 				MaxMessageSizeKiB:  utils.Ptr(int32(1024)),
 				MaxMessagesPerHour: utils.Ptr(int32(100)),
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"nil model",
-			nil,
-			nil,
-			true,
+			description: "nil model",
+			model:       nil,
+			expected:    nil,
+			wantErr:     true,
 		},
 		{
-			"empty model",
-			&Model{},
-			&intake.UpdateIntakeRunnerPayload{
+			description: "empty model",
+			model:       &Model{},
+			expected: &intake.UpdateIntakeRunnerPayload{
 				Labels: map[string]string{},
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"unknown values",
-			&Model{
+			description: "unknown values",
+			model: &Model{
 				Name:               types.StringUnknown(),
 				Description:        types.StringUnknown(),
 				Labels:             types.MapUnknown(types.StringType),
 				MaxMessageSizeKiB:  types.Int32Unknown(),
 				MaxMessagesPerHour: types.Int32Unknown(),
 			},
-			&intake.UpdateIntakeRunnerPayload{
+			expected: &intake.UpdateIntakeRunnerPayload{
 				Labels: map[string]string{},
 			},
-			false,
+			wantErr: false,
 		},
 	}
 	for _, tt := range tests {
