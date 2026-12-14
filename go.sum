@@ -159,8 +159,8 @@ github.com/skeema/knownhosts v1.3.1 h1:X2osQ+RAjK76shCbvhHHHVl3ZlgDm8apHEHFqRjnB
 github.com/skeema/knownhosts v1.3.1/go.mod h1:r7KTdC8l4uxWRyK2TpQZ/1o5HaSzh06ePQNxPwTcfiY=
 github.com/stackitcloud/stackit-sdk-go/core v0.27.2 h1:jfVARlOHwNVsycx8v9TAlL/+pzLwJOzV40UiE+HWHQA=
 github.com/stackitcloud/stackit-sdk-go/core v0.27.2/go.mod h1:SzK1EGzuBP/MUgUxLyR0mmqOO3h0RbDH6bst7eyqkXE=
-github.com/stackitcloud/stackit-sdk-go/services/alb v0.20.3 h1:Ijoz9vPZcDIszMxGO97zQ7YzlEsjRpE60yR2lFZCJM4=
-github.com/stackitcloud/stackit-sdk-go/services/alb v0.20.3/go.mod h1:mKDsKQbHyB90KrYROABzKMl+cVdOvTuAgLI/WXHjVUE=
+github.com/stackitcloud/stackit-sdk-go/services/alb v0.21.0 h1:0YYmt9NnH8fRRMf0NGqHJVAVplXXDy5kon4jHt6P4js=
+github.com/stackitcloud/stackit-sdk-go/services/alb v0.21.0/go.mod h1:mKDsKQbHyB90KrYROABzKMl+cVdOvTuAgLI/WXHjVUE=
 github.com/stackitcloud/stackit-sdk-go/services/albwaf v0.13.8 h1:H8qE2ixaKdWcYALjSlS+14cBec5pWRTfAmQ0Ax5hIwM=
 github.com/stackitcloud/stackit-sdk-go/services/albwaf v0.13.8/go.mod h1:TGYEnqrflcdv/Ms0UO+geCuqn2rTk3hXshwVz/L3SVA=
 github.com/stackitcloud/stackit-sdk-go/services/authorization v0.16.3 h1:bg/BhnDx9S2/kkVTPmJ25zoalMQPzUl9aUC28zPqWOg=
