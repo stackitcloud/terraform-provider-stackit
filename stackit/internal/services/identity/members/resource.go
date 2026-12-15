@@ -83,7 +83,7 @@ func (r *memberResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
-			"members": schema.ListNestedAttribute{
+			"members": schema.SetNestedAttribute{
 				Description: "List of members associated with the group.",
 				Required:    true,
 				NestedObject: schema.NestedAttributeObject{
@@ -256,21 +256,18 @@ func toUpdatePayload(members []MemberItem) identity.UpdateGroupMembersPayload {
 	}
 }
 
-func mapMembersResponse(resp *identity.MembersResponse, model *Model) {
-	var members []MemberItem
+func mapMembersResponse(resp *identity.ListMembersResponse, model *Model) {
+	if resp == nil {
+		return
+	}
+
+	members := make([]MemberItem, 0, len(resp.Members))
 	for _, m := range resp.Members {
-		id := ""
-		if m.Id != nil {
-			id = *m.Id
-		}
-		memType := ""
-		if m.Type != nil {
-			memType = string(*m.Type)
-		}
 		members = append(members, MemberItem{
-			Id:   types.StringValue(id),
-			Type: types.StringValue(memType),
+			Id:   types.StringPointerValue(m.Id),
+			Type: types.StringPointerValue((*string)(m.Type)),
 		})
 	}
+
 	model.Members = members
 }
