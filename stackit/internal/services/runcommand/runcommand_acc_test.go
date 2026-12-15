@@ -193,7 +193,7 @@ func testAccCheckProjectDestroy(s *terraform.State) error {
 			continue
 		}
 
-		if checkErr := checkNotFound(err, "project", containerId); checkErr != nil {
+		if checkErr := checkProjectDeleted(err, "project", containerId); checkErr != nil {
 			return checkErr
 		}
 	}
@@ -201,15 +201,16 @@ func testAccCheckProjectDestroy(s *terraform.State) error {
 	return nil
 }
 
-// checkNotFound returns nil only if err is an API error with status 404, which is the evidence that the
-// resource was actually deleted. Any other outcome (no error, other status codes, transport errors) fails the check.
-func checkNotFound(err error, resourceKind, id string) error {
+// checkProjectDeleted returns nil only if err is an API error with status 404 or 403, which is the evidence that the
+// project was actually deleted: once a project is deleted, the service account loses its access to it, so the API
+// responds with 403 instead of 404. Any other outcome (no error, other status codes, transport errors) fails the check.
+func checkProjectDeleted(err error, resourceKind, id string) error {
 	if err == nil {
 		return fmt.Errorf("%s %s still exists after destroy", resourceKind, id)
 	}
 
 	oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err)
-	if ok && oapiErr.StatusCode == http.StatusNotFound {
+	if ok && (oapiErr.StatusCode == http.StatusNotFound || oapiErr.StatusCode == http.StatusForbidden) {
 		return nil
 	}
 
