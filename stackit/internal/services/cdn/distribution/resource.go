@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -43,6 +44,13 @@ import (
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/utils"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/validate"
 )
+
+const (
+	originPathPattern           = `^/?[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*$`
+	originPathValidationMessage = "must be a relative origin path (e.g. 'index.html' or 'errors/404.html') containing only letters, digits, '.', '_', '~', '-', and single '/' separators (pattern: " + originPathPattern + ")"
+)
+
+var originPathRegex = regexp.MustCompile(originPathPattern)
 
 // Ensure the implementation satisfies the expected interfaces.
 var (
@@ -131,8 +139,8 @@ var schemaDescriptions = map[string]string{
 	"config_log_sink_credentials_token_wo":            "Write-only bearer token for OTLP log sink authentication. Never stored in state and never returned by the API. To rotate the token, update this value AND increment `token_wo_version`. Changing this field alone will NOT trigger an update.",
 	"config_log_sink_credentials_token_wo_version":    "User-managed rotation counter for `token_wo`. Must be incremented every time `token_wo` is changed. Note: the token is also automatically re-sent when `log_sink.type` or `credentials.type` changes, even without a version bump.",
 
-	"config_default_root_object":       "Configures the default root object served when a request targets the root path '/' of the distribution (e.g. index.html). Must not contain a URL scheme.",
-	"config_custom_404_error_response": "Configures a custom origin path to serve when the origin returns a 404 Not Found status (e.g. index.html or 404.html). Must not contain a URL scheme.",
+	"config_default_root_object":       "Configures the default root object served when a request targets the root path '/' of the distribution (e.g. index.html). Must be a non-empty relative origin path without a URL scheme, whitespace, or consecutive slashes, and must not be '/' only.",
+	"config_custom_404_error_response": "Configures a custom origin path to serve when the origin returns a 404 Not Found status (e.g. index.html or 404.html). Must be a non-empty relative origin path without a URL scheme, whitespace, or consecutive slashes, and must not be '/' only.",
 }
 
 type Model struct {
@@ -958,14 +966,14 @@ func (r *distributionResource) Schema(_ context.Context, _ resource.SchemaReques
 						Optional:    true,
 						Description: schemaDescriptions["config_default_root_object"],
 						Validators: []validator.String{
-							originPathValidator{},
+							stringvalidator.RegexMatches(originPathRegex, originPathValidationMessage),
 						},
 					},
 					"custom_404_error_response": schema.StringAttribute{
 						Optional:    true,
 						Description: schemaDescriptions["config_custom_404_error_response"],
 						Validators: []validator.String{
-							originPathValidator{},
+							stringvalidator.RegexMatches(originPathRegex, originPathValidationMessage),
 						},
 					},
 				},
@@ -3165,53 +3173,4 @@ func validateCountryCode(country string) (string, error) {
 	}
 
 	return upperCountry, nil
-}
-
-// originPathValidator validates origin path attributes such as
-// default_root_object and custom_404_error_response, matching the CDN API
-// validation rules (must not be empty/whitespace-only, must not be '/' only,
-// and must not contain a URL scheme).
-type originPathValidator struct{}
-
-func (v originPathValidator) Description(_ context.Context) string {
-	return "value must be a non-empty origin path, must not be '/' only, and must not contain a URL scheme"
-}
-
-func (v originPathValidator) MarkdownDescription(ctx context.Context) string {
-	return v.Description(ctx)
-}
-
-func (v originPathValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) { // nolint:gocritic // function signature required by Terraform
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-
-	val := req.ConfigValue.ValueString()
-	trimmed := strings.TrimSpace(val)
-
-	if trimmed == "" {
-		resp.Diagnostics.AddAttributeError(
-			req.Path,
-			"Invalid origin path",
-			fmt.Sprintf("%s must not be empty or whitespace only.", req.Path.String()),
-		)
-
-		return
-	}
-
-	if strings.TrimLeft(trimmed, "/") == "" {
-		resp.Diagnostics.AddAttributeError(
-			req.Path,
-			"Invalid origin path",
-			fmt.Sprintf("%s must not be '/' only.", req.Path.String()),
-		)
-	}
-
-	if strings.Contains(val, "://") {
-		resp.Diagnostics.AddAttributeError(
-			req.Path,
-			"Invalid origin path",
-			fmt.Sprintf("%s must not contain a URL scheme.", req.Path.String()),
-		)
-	}
 }

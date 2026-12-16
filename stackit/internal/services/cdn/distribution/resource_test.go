@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -4040,6 +4041,16 @@ func TestOriginPathValidator(t *testing.T) {
 			expectError: false,
 		},
 		{
+			name:        "valid_unreserved_characters",
+			val:         types.StringValue("assets/v1.2/404_page-en~1.html"),
+			expectError: false,
+		},
+		{
+			name:        "valid_dot_prefix_segment",
+			val:         types.StringValue(".well-known/status.json"),
+			expectError: false,
+		},
+		{
 			name:        "invalid_empty_string",
 			val:         types.StringValue(""),
 			expectError: true,
@@ -4065,6 +4076,21 @@ func TestOriginPathValidator(t *testing.T) {
 			expectError: true,
 		},
 		{
+			name:        "invalid_leading_colon",
+			val:         types.StringValue(":index.html"),
+			expectError: true,
+		},
+		{
+			name:        "invalid_slash_and_colon",
+			val:         types.StringValue("/:index.html"),
+			expectError: true,
+		},
+		{
+			name:        "invalid_colon_scheme_without_slashes",
+			val:         types.StringValue("http:index.html"),
+			expectError: true,
+		},
+		{
 			name:        "invalid_contains_url_scheme_https",
 			val:         types.StringValue("https://example.com/index.html"),
 			expectError: true,
@@ -4074,9 +4100,44 @@ func TestOriginPathValidator(t *testing.T) {
 			val:         types.StringValue("/https://example.com/404.html"),
 			expectError: true,
 		},
+		{
+			name:        "invalid_consecutive_slashes",
+			val:         types.StringValue("foo//bar.html"),
+			expectError: true,
+		},
+		{
+			name:        "invalid_double_leading_slash",
+			val:         types.StringValue("//index.html"),
+			expectError: true,
+		},
+		{
+			name:        "invalid_trailing_slash",
+			val:         types.StringValue("index.html/"),
+			expectError: true,
+		},
+		{
+			name:        "invalid_query_string",
+			val:         types.StringValue("index.html?a=1"),
+			expectError: true,
+		},
+		{
+			name:        "invalid_fragment",
+			val:         types.StringValue("index.html#frag"),
+			expectError: true,
+		},
+		{
+			name:        "invalid_space_in_path",
+			val:         types.StringValue("my file.html"),
+			expectError: true,
+		},
+		{
+			name:        "invalid_trailing_newline",
+			val:         types.StringValue("index.html\n"),
+			expectError: true,
+		},
 	}
 
-	v := originPathValidator{}
+	v := stringvalidator.RegexMatches(originPathRegex, originPathValidationMessage)
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
