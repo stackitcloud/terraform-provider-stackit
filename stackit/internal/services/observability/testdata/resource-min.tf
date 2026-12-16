@@ -13,7 +13,7 @@ variable "grafana_admin_enabled" {}
 variable "logalertgroup_name" {}
 variable "logalertgroup_alert" {}
 variable "logalertgroup_expression" {}
-
+variable "logalertgroup_record_rule_name" {}
 
 variable "scrapeconfig_name" {}
 variable "scrapeconfig_metrics_path" {}
@@ -56,6 +56,10 @@ resource "stackit_observability_logalertgroup" "logalertgroup" {
   rules = [
     {
       alert      = var.logalertgroup_alert
+      expression = var.logalertgroup_expression
+    },
+    {
+      record     = var.logalertgroup_record_rule_name
       expression = var.logalertgroup_expression
     }
   ]

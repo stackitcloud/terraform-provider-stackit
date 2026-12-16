@@ -71,6 +71,7 @@ func TestToCreatePayload(t *testing.T) {
 										"k": types.StringValue("v"),
 									},
 								),
+								"record": types.StringValue("record"),
 							},
 						),
 					},
@@ -90,6 +91,7 @@ func TestToCreatePayload(t *testing.T) {
 						Labels: map[string]any{
 							"k": "v",
 						},
+						Record: new("record"),
 					},
 				},
 			},
@@ -152,6 +154,7 @@ func TestToRulesPayload(t *testing.T) {
 						"annotations": types.MapValueMust(types.StringType, map[string]attr.Value{
 							"note": types.StringValue("important"),
 						}),
+						"record": types.StringValue("record"),
 					}),
 				}),
 			},
@@ -166,6 +169,7 @@ func TestToRulesPayload(t *testing.T) {
 					Annotations: map[string]any{
 						"note": "important",
 					},
+					Record: new("record"),
 				},
 			},
 			expectErr: false,
@@ -180,6 +184,7 @@ func TestToRulesPayload(t *testing.T) {
 						"for":         types.StringValue("5s"),
 						"labels":      types.MapNull(types.StringType),
 						"annotations": types.MapNull(types.StringType),
+						"record":      types.StringValue("record1"),
 					}),
 					types.ObjectValueMust(ruleTypes, map[string]attr.Value{
 						"alert":      types.StringValue("alert2"),
@@ -191,14 +196,16 @@ func TestToRulesPayload(t *testing.T) {
 						"annotations": types.MapValueMust(types.StringType, map[string]attr.Value{
 							"note": types.StringValue("important"),
 						}),
+						"record": types.StringValue("record2"),
 					}),
 				}),
 			},
 			expect: []observabilitySdk.CreateLogsAlertgroupsPayloadRulesInner{
 				{
-					Alert: new("alert1"),
-					Expr:  "expr1",
-					For:   new("5s"),
+					Alert:  new("alert1"),
+					Expr:   "expr1",
+					For:    new("5s"),
+					Record: new("record1"),
 				},
 				{
 					Alert: new("alert2"),
@@ -210,6 +217,7 @@ func TestToRulesPayload(t *testing.T) {
 					Annotations: map[string]any{
 						"note": "important",
 					},
+					Record: new("record2"),
 				},
 			},
 			expectErr: false,
