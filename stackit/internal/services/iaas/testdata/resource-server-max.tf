@@ -9,6 +9,7 @@ variable "availability_zone" {}
 variable "label" {}
 variable "user_data" {}
 variable "desired_status" {}
+variable "config_drive" {}
 
 variable "policy" {}
 variable "size" {}
@@ -87,6 +88,7 @@ resource "stackit_server" "server" {
   desired_status     = var.desired_status
   network_interfaces = [stackit_network_interface.network_interface_init.network_interface_id]
   user_data          = var.user_data
+  config_drive       = var.config_drive
   boot_volume = {
     source_type = "volume"
     source_id   = stackit_volume.base_volume.volume_id

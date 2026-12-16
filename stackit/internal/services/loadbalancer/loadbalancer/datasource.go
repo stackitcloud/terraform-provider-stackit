@@ -63,8 +63,12 @@ func (r *loadBalancerDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 		"main":                                  "Load Balancer data source schema. Must have a `region` specified in the provider configuration.",
 		"id":                                    "Terraform's internal resource ID. It is structured as \"`project_id`\",\"region\",\"`name`\".",
 		"project_id":                            "STACKIT project ID to which the Load Balancer is associated.",
+		"errors":                                "Reports all errors a Load Balancer has.",
+		"errors.description":                    "The error description contains additional helpful user information to fix the error state of the Load Balancer.",
+		"errors.type":                           "The error type specifies which part of the Load Balancer encountered the error.",
 		"external_address":                      "External Load Balancer IP address where this Load Balancer is exposed.",
 		"disable_security_group_assignment":     "If set to true, this will disable the automatic assignment of a security group to the load balancer's targets. This option is primarily used to allow targets that are not within the load balancer's own network or SNA (STACKIT Network area). When this is enabled, you are fully responsible for ensuring network connectivity to the targets, including managing all routing and security group rules manually. This setting cannot be changed after the load balancer is created.",
+		"labels":                                "Labels represent user-defined metadata as key-value pairs. Label count cannot exceed 64 per Load Balancer.",
 		"security_group_id":                     "The ID of the automatically created security group that allows the targets to receive traffic from the LoadBalancer. Useful when disableTargetSecurityGroupAssignment=true to manually assign this security groups to targets.",
 		"load_balancer_security_group_id":       "The ID of the egress security group assigned to the Load Balancer's internal machines. This ID is essential for allowing traffic from the Load Balancer to targets in different networks or STACKIT network areas (SNA). To enable this, create a security group rule for your target VMs and set the `remote_security_group_id` of that rule to this value. This is typically used when `disable_security_group_assignment` is set to `true`.",
 		"listeners":                             "List of all listeners which will accept traffic. Limited to 20.",
@@ -85,14 +89,25 @@ func (r *loadBalancerDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 		"observability_metrics_push_url":        "The ARGUS/Prometheus remote write Push URL to ship the metrics to.",
 		"options":                               "Defines any optional functionality you want to have enabled on your load balancer.",
 		"acl":                                   "Load Balancer is accessible only from an IP address in this range.",
+		"access_logs":                           "Enable per-request access logs on the Load Balancer.",
+		"ephemeral_address":                     "This option automates the handling of the external IP address for a Load Balancer. If set to true a new IP address will be automatically created. It will also be automatically deleted when the Load Balancer is deleted.",
 		"private_network_only":                  "If true, Load Balancer is accessible only via a private network IP address.",
 		"session_persistence":                   "Here you can setup various session persistence options, so far only \"`use_source_ip_address`\" is supported.",
 		"use_source_ip_address":                 "If true then all connections from one source IP address are redirected to the same target. This setting changes the load balancing algorithm to Maglev.",
 		"server_name_indicators":                "A list of domain names to match in order to pass TLS traffic to the target pool in the current listener",
 		"server_name_indicators.name":           "A domain name to match in order to pass TLS traffic to the target pool in the current listener",
 		"private_address":                       "Transient private Load Balancer IP address. It can change any time.",
+		"status":                                "Status of the Load Balancer.",
 		"target_pools":                          "List of all target pools which will be used in the Load Balancer. Limited to 20.",
+		"alt_port":                              "Overrides the default port used for health check probes.",
 		"healthy_threshold":                     "Healthy threshold of the health checking.",
+		"http_health_checks":                    "Options for the HTTP health checking.",
+		"http_health_checks.ok_status":          "List of HTTP status codes that indicate a healthy response.",
+		"http_health_checks.path":               "Path to send the health check request to.",
+		"tls":                                   "TLS configuration for HTTP health checks.",
+		"tls.custom_ca":                         "Specifies a custom Certificate Authority (CA).",
+		"tls.enabled":                           "Enable TLS for HTTP health checks.",
+		"tls.skip_certificate_validation":       "Bypass certificate validation for TLS HTTP health checks.",
 		"interval":                              "Interval duration of health checking in seconds.",
 		"interval_jitter":                       "Interval duration threshold of the health checking in seconds.",
 		"timeout":                               "Active health checking timeout duration in seconds.",
@@ -124,12 +139,33 @@ func (r *loadBalancerDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 					validate.UUID(),
 				},
 			},
+			"errors": schema.SetNestedAttribute{
+				Description: descriptions["errors"],
+				Computed:    true,
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"type": schema.StringAttribute{
+							Description: descriptions["errors.type"],
+							Computed:    true,
+						},
+						"description": schema.StringAttribute{
+							Description: descriptions["errors.description"],
+							Computed:    true,
+						},
+					},
+				},
+			},
 			"external_address": schema.StringAttribute{
 				Description: descriptions["external_address"],
 				Computed:    true,
 			},
 			"disable_security_group_assignment": schema.BoolAttribute{
 				Description: descriptions["disable_security_group_assignment"],
+				Computed:    true,
+			},
+			"labels": schema.MapAttribute{
+				Description: descriptions["labels"],
+				ElementType: types.StringType,
 				Computed:    true,
 			},
 			"plan_id": schema.StringAttribute{
@@ -242,6 +278,14 @@ func (r *loadBalancerDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 							),
 						},
 					},
+					"access_logs": schema.BoolAttribute{
+						Description: descriptions["access_logs"],
+						Computed:    true,
+					},
+					"ephemeral_address": schema.BoolAttribute{
+						Description: descriptions["ephemeral_address"],
+						Computed:    true,
+					},
 					"private_network_only": schema.BoolAttribute{
 						Description: descriptions["private_network_only"],
 						Computed:    true,
@@ -286,6 +330,10 @@ func (r *loadBalancerDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 				Description: descriptions["private_address"],
 				Computed:    true,
 			},
+			"status": schema.StringAttribute{
+				Description: descriptions["status"],
+				Computed:    true,
+			},
 			"target_pools": schema.ListNestedAttribute{
 				Description: descriptions["target_pools"],
 				Computed:    true,
@@ -298,9 +346,46 @@ func (r *loadBalancerDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 							Description: descriptions["active_health_check"],
 							Computed:    true,
 							Attributes: map[string]schema.Attribute{
-								"healthy_threshold": schema.Int64Attribute{
+								"alt_port": schema.Int32Attribute{
+									Description: descriptions["alt_port"],
+									Computed:    true,
+								},
+								"healthy_threshold": schema.Int32Attribute{
 									Description: descriptions["healthy_threshold"],
 									Computed:    true,
+								},
+								"http_health_checks": schema.SingleNestedAttribute{
+									Description: descriptions["http_health_checks"],
+									Computed:    true,
+									Attributes: map[string]schema.Attribute{
+										"path": schema.StringAttribute{
+											Description: descriptions["http_health_checks.path"],
+											Computed:    true,
+										},
+										"ok_status": schema.SetAttribute{
+											Description: descriptions["http_health_checks.ok_status"],
+											ElementType: types.StringType,
+											Computed:    true,
+										},
+										"tls": schema.SingleNestedAttribute{
+											Description: descriptions["tls"],
+											Computed:    true,
+											Attributes: map[string]schema.Attribute{
+												"enabled": schema.BoolAttribute{
+													Description: descriptions["tls.enabled"],
+													Computed:    true,
+												},
+												"skip_certificate_validation": schema.BoolAttribute{
+													Description: descriptions["tls.skip_certificate_validation"],
+													Computed:    true,
+												},
+												"custom_ca": schema.StringAttribute{
+													Description: descriptions["tls.custom_ca"],
+													Computed:    true,
+												},
+											},
+										},
+									},
 								},
 								"interval": schema.StringAttribute{
 									Description: descriptions["interval"],
@@ -314,7 +399,7 @@ func (r *loadBalancerDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 									Description: descriptions["timeout"],
 									Computed:    true,
 								},
-								"unhealthy_threshold": schema.Int64Attribute{
+								"unhealthy_threshold": schema.Int32Attribute{
 									Description: descriptions["unhealthy_threshold"],
 									Computed:    true,
 								},

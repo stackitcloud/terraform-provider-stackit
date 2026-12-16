@@ -42,6 +42,7 @@ data "stackit_logs_instance" "logs" {
 - `id` (String) Terraform's internal resource identifier. It is structured as "`project_id`,`region`,`instance_id`".
 - `ingest_otlp_url` (String) The Logs instance's ingest logs via OTLP URL
 - `ingest_url` (String) The logs instance's ingest logs URL
+- `labels` (Map of String) Resource labels as described in the [STACKIT documentation](https://docs.stackit.cloud/platform/cost-and-billing/labels/).
 - `query_range_url` (String) The Logs instance's query range URL
 - `query_url` (String) The Logs instance's query URL
 - `retention_days` (Number) The log retention time in days

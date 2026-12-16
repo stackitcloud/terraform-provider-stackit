@@ -36,6 +36,7 @@ import (
 	postgresflex "github.com/stackitcloud/stackit-sdk-go/services/postgresflex/v3api"
 	rabbitmq "github.com/stackitcloud/stackit-sdk-go/services/rabbitmq/v2api"
 	redis "github.com/stackitcloud/stackit-sdk-go/services/redis/v2api"
+	registry "github.com/stackitcloud/stackit-sdk-go/services/registry/v1api"
 	resourcemanager "github.com/stackitcloud/stackit-sdk-go/services/resourcemanager/v0api"
 	scf "github.com/stackitcloud/stackit-sdk-go/services/scf/v1api"
 	secretsmanagerV1Alpha "github.com/stackitcloud/stackit-sdk-go/services/secretsmanager/v1alphaapi"
@@ -211,9 +212,10 @@ func TestDefaultClientFactory_defaultConfigOptions(t *testing.T) {
 }
 
 type testHelper[T any] struct {
-	factoryMethod        func(*DefaultClientFactory) (T, error)
-	clientInitFunc       func(opts ...config.ConfigurationOption) T
-	customEndpointSetter func(endpointConfig *CustomEndpointConfig)
+	factoryMethod                      func(*DefaultClientFactory) (T, error)
+	clientInitFunc                     func(opts ...config.ConfigurationOption) T
+	customEndpointSetter               func(endpointConfig *CustomEndpointConfig)
+	expectedAdditionalRetryStatusCodes []int
 }
 
 func (h *testHelper[T]) run(t *testing.T) {
@@ -222,6 +224,9 @@ func (h *testHelper[T]) run(t *testing.T) {
 	var testRoundTripper http.RoundTripper = &http.Transport{
 		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13},
 	}
+
+	retryTransport := expectedRetryTransport(testRoundTripper)
+	retryTransport.AdditionalRetryStatusCodes = h.expectedAdditionalRetryStatusCodes
 
 	type fields struct {
 		RoundTripper          http.RoundTripper
@@ -248,7 +253,7 @@ func (h *testHelper[T]) run(t *testing.T) {
 			},
 			want: h.clientInitFunc(
 				config.WithUserAgent("stackit-terraform-provider/1.2.3"),
-				config.WithCustomAuth(expectedRetryTransport(testRoundTripper)),
+				config.WithCustomAuth(retryTransport),
 			),
 		},
 		{
@@ -266,7 +271,7 @@ func (h *testHelper[T]) run(t *testing.T) {
 			want: h.clientInitFunc(
 				config.WithUserAgent("stackit-terraform-provider/1.2.3"),
 				config.WithEndpoint(testCustomEndpoint),
-				config.WithCustomAuth(expectedRetryTransport(testRoundTripper)),
+				config.WithCustomAuth(retryTransport),
 			),
 		},
 	}
@@ -748,6 +753,25 @@ func TestDefaultClientFactory_newCdnV1Client(t *testing.T) {
 	test.run(t)
 }
 
+func TestDefaultClientFactory_newContainerRegistryV1Client(t *testing.T) {
+	test := testHelper[registry.DefaultAPI]{
+		factoryMethod: (*DefaultClientFactory).newContainerRegistryV1Client,
+		clientInitFunc: func(opts ...config.ConfigurationOption) registry.DefaultAPI {
+			client, err := registry.NewAPIClient(opts...)
+			if err != nil {
+				t.Fatalf("error creating client: %v", err)
+			}
+
+			return client.DefaultAPI
+		},
+		customEndpointSetter: func(cfg *CustomEndpointConfig) {
+			cfg.ContainerRegistryCustomEndpoint = testCustomEndpoint
+		},
+	}
+
+	test.run(t)
+}
+
 func TestDefaultClientFactory_newIaaSV2AlphaClient(t *testing.T) {
 	test := testHelper[iaasV2Alpha.DefaultAPI]{
 		factoryMethod: (*DefaultClientFactory).newIaaSV2AlphaClient,
@@ -837,6 +861,12 @@ func TestDefaultClientFactory_newDnsV1Client(t *testing.T) {
 		},
 		customEndpointSetter: func(cfg *CustomEndpointConfig) {
 			cfg.DnsCustomEndpoint = testCustomEndpoint
+		},
+		expectedAdditionalRetryStatusCodes: []int{
+			http.StatusRequestTimeout,
+			http.StatusBadGateway,
+			http.StatusServiceUnavailable,
+			http.StatusGatewayTimeout,
 		},
 	}
 

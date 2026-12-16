@@ -6,6 +6,7 @@ variable "acl" {}
 variable "description" {}
 variable "permissions" {}
 variable "lifetime" {}
+variable "labels" {}
 
 resource "stackit_logs_instance" "logs" {
   project_id     = var.project_id
@@ -28,4 +29,5 @@ resource "stackit_logs_access_token" "accessToken" {
   ]
   description = var.description
   lifetime    = var.lifetime
+  labels      = var.labels
 }

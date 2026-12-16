@@ -33,6 +33,9 @@ resource "stackit_logs_access_token" "accessToken2" {
     "write"
   ]
   description = "Example description"
+  labels = {
+    "key" = "value"
+  }
 }
 
 resource "time_rotating" "rotate" {
@@ -69,6 +72,7 @@ resource "stackit_logs_access_token" "accessToken_rotate" {
 ### Optional
 
 - `description` (String) The description of the access token
+- `labels` (Map of String) Resource labels as described in the [STACKIT documentation](https://docs.stackit.cloud/platform/cost-and-billing/labels/).
 - `lifetime` (Number) A lifetime period for an access token in days. If unset the token will not expire.
 - `region` (String) STACKIT region name the resource is located in. If not defined, the provider region is used.
 - `rotate_when_changed` (Map of String) A map of arbitrary key/value pairs that will force recreation of the resource when they change, enabling resource rotation based on external conditions such as a rotating timestamp. Changing this forces a new resource to be created.

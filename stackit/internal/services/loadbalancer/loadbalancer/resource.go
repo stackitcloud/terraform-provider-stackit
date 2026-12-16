@@ -2,9 +2,11 @@ package loadbalancer
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -13,7 +15,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int32planmodifier"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int32validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -51,19 +55,27 @@ var (
 type Model struct {
 	Id                             types.String `tfsdk:"id"` // needed by TF
 	ProjectId                      types.String `tfsdk:"project_id"`
+	Errors                         types.Set    `tfsdk:"errors"`
 	ExternalAddress                types.String `tfsdk:"external_address"`
 	DisableSecurityGroupAssignment types.Bool   `tfsdk:"disable_security_group_assignment"`
+	Labels                         types.Map    `tfsdk:"labels"`
 	Listeners                      types.List   `tfsdk:"listeners"`
 	Name                           types.String `tfsdk:"name"`
 	PlanId                         types.String `tfsdk:"plan_id"`
 	Networks                       types.List   `tfsdk:"networks"`
 	Options                        types.Object `tfsdk:"options"`
 	PrivateAddress                 types.String `tfsdk:"private_address"`
+	Status                         types.String `tfsdk:"status"`
 	TargetPools                    types.List   `tfsdk:"target_pools"`
 	Region                         types.String `tfsdk:"region"`
 	SecurityGroupId                types.String `tfsdk:"security_group_id"`
 	LoadBalancerSecurityGroupId    types.String `tfsdk:"load_balancer_security_group_id"`
 	Version                        types.String `tfsdk:"version"`
+}
+
+var errorsTypes = map[string]attr.Type{
+	"description": types.StringType,
+	"type":        types.StringType,
 }
 
 // Struct corresponding to Model.Listeners[i]
@@ -129,6 +141,8 @@ var networkTypes = map[string]attr.Type{
 // Struct corresponding to Model.Options
 type options struct {
 	ACL                types.Set    `tfsdk:"acl"`
+	AccessLogs         types.Bool   `tfsdk:"access_logs"`
+	EphemeralAddress   types.Bool   `tfsdk:"ephemeral_address"`
 	PrivateNetworkOnly types.Bool   `tfsdk:"private_network_only"`
 	Observability      types.Object `tfsdk:"observability"`
 }
@@ -136,6 +150,8 @@ type options struct {
 // Types corresponding to options
 var optionsTypes = map[string]attr.Type{
 	"acl":                  types.SetType{ElemType: types.StringType},
+	"access_logs":          types.BoolType,
+	"ephemeral_address":    types.BoolType,
 	"private_network_only": types.BoolType,
 	"observability":        types.ObjectType{AttrTypes: observabilityTypes},
 }
@@ -180,7 +196,9 @@ var targetPoolTypes = map[string]attr.Type{
 
 // Struct corresponding to targetPool.ActiveHealthCheck
 type activeHealthCheck struct {
+	AltPort            types.Int32  `tfsdk:"alt_port"`
 	HealthyThreshold   types.Int32  `tfsdk:"healthy_threshold"`
+	HttpHealthChecks   types.Object `tfsdk:"http_health_checks"`
 	Interval           types.String `tfsdk:"interval"`
 	IntervalJitter     types.String `tfsdk:"interval_jitter"`
 	Timeout            types.String `tfsdk:"timeout"`
@@ -189,11 +207,37 @@ type activeHealthCheck struct {
 
 // Types corresponding to activeHealthCheck
 var activeHealthCheckTypes = map[string]attr.Type{
+	"alt_port":            types.Int32Type,
 	"healthy_threshold":   types.Int32Type,
+	"http_health_checks":  types.ObjectType{AttrTypes: httpHealthChecksTypes},
 	"interval":            types.StringType,
 	"interval_jitter":     types.StringType,
 	"timeout":             types.StringType,
 	"unhealthy_threshold": types.Int32Type,
+}
+
+type httpHealthChecks struct {
+	OkStatus types.Set    `tfsdk:"ok_status"`
+	Path     types.String `tfsdk:"path"`
+	Tls      types.Object `tfsdk:"tls"`
+}
+
+var httpHealthChecksTypes = map[string]attr.Type{
+	"ok_status": types.SetType{ElemType: types.StringType},
+	"path":      types.StringType,
+	"tls":       types.ObjectType{AttrTypes: tlsConfigTypes},
+}
+
+type tlsConfig struct {
+	CustomCA           types.String `tfsdk:"custom_ca"`
+	Enabled            types.Bool   `tfsdk:"enabled"`
+	SkipCertValidation types.Bool   `tfsdk:"skip_certificate_validation"`
+}
+
+var tlsConfigTypes = map[string]attr.Type{
+	"custom_ca":                   types.StringType,
+	"enabled":                     types.BoolType,
+	"skip_certificate_validation": types.BoolType,
 }
 
 // Struct corresponding to targetPool.Targets[i]
@@ -278,28 +322,86 @@ func (r *loadBalancerResource) ValidateConfig(ctx context.Context, req resource.
 }
 
 func validateConfig(ctx context.Context, diags *diag.Diagnostics, model *Model) {
+	validateHealthCheckTLS(ctx, diags, model)
+
 	externalAddressIsSet := !model.ExternalAddress.IsNull()
 
 	lbOptions, err := toOptionsPayload(ctx, model)
 	if err != nil || lbOptions == nil {
-		// private_network_only is not set and external_address is not set
 		if !externalAddressIsSet {
-			core.LogAndAddError(ctx, diags, "Error configuring load balancer", fmt.Sprintf("You need to provide either the `options.private_network_only = true` or `external_address` field. %v", err))
+			core.LogAndAddError(ctx, diags, "Error configuring load balancer", fmt.Sprintf("You need to provide exactly one of `external_address`, `options.private_network_only = true`, or `options.ephemeral_address = true`. %v", err))
 		}
 		return
 	}
 
-	if lbOptions.PrivateNetworkOnly == nil || !*lbOptions.PrivateNetworkOnly {
-		// private_network_only is not set or false and external_address is not set
-		if !externalAddressIsSet {
-			core.LogAndAddError(ctx, diags, "Error configuring load balancer", "You need to provide either the `options.private_network_only = true` or `external_address` field.")
-		}
+	privateNetworkOnly := lbOptions.PrivateNetworkOnly != nil && *lbOptions.PrivateNetworkOnly
+	ephemeralAddress := lbOptions.EphemeralAddress != nil && *lbOptions.EphemeralAddress
+
+	count := 0
+	if externalAddressIsSet {
+		count++
+	}
+
+	if privateNetworkOnly {
+		count++
+	}
+
+	if ephemeralAddress {
+		count++
+	}
+
+	if count != 1 {
+		core.LogAndAddError(ctx, diags, "Error configuring load balancer", "You need to provide exactly one of `external_address`, `options.private_network_only = true`, or `options.ephemeral_address = true`.")
+	}
+}
+
+// validateHealthCheckTLS verifies prints an error to the user when custom_ca is used when the config does not allow it.
+// Logic is based on the description of the customCa attribute in the API docs.
+func validateHealthCheckTLS(ctx context.Context, diags *diag.Diagnostics, model *Model) {
+	if utils.IsUndefined(model.TargetPools) {
 		return
 	}
 
-	// Both are set
-	if *lbOptions.PrivateNetworkOnly && externalAddressIsSet {
-		core.LogAndAddError(ctx, diags, "Error configuring load balancer", "You need to provide either the `options.private_network_only = true` or `external_address` field.")
+	targetPools := []targetPool{}
+	diagnostics := model.TargetPools.ElementsAs(ctx, &targetPools, false)
+	diags.Append(diagnostics...)
+
+	if diagnostics.HasError() {
+		return
+	}
+
+	for i := range targetPools {
+		if utils.IsUndefined(targetPools[i].ActiveHealthCheck) {
+			continue
+		}
+
+		activeHealthCheckModel := activeHealthCheck{}
+		diagnostics = targetPools[i].ActiveHealthCheck.As(ctx, &activeHealthCheckModel, basetypes.ObjectAsOptions{})
+		diags.Append(diagnostics...)
+
+		if diagnostics.HasError() || utils.IsUndefined(activeHealthCheckModel.HttpHealthChecks) {
+			continue
+		}
+
+		httpHealthChecksModel := httpHealthChecks{}
+		diagnostics = activeHealthCheckModel.HttpHealthChecks.As(ctx, &httpHealthChecksModel, basetypes.ObjectAsOptions{})
+		diags.Append(diagnostics...)
+
+		if diagnostics.HasError() || utils.IsUndefined(httpHealthChecksModel.Tls) {
+			continue
+		}
+
+		tlsModel := tlsConfig{}
+		diagnostics = httpHealthChecksModel.Tls.As(ctx, &tlsModel, basetypes.ObjectAsOptions{})
+		diags.Append(diagnostics...)
+
+		if diagnostics.HasError() || utils.IsUndefined(tlsModel.CustomCA) {
+			continue
+		}
+
+		if utils.IsUndefined(tlsModel.Enabled) || !tlsModel.Enabled.ValueBool() || (!utils.IsUndefined(tlsModel.SkipCertValidation) && tlsModel.SkipCertValidation.ValueBool()) {
+			core.LogAndAddError(ctx, diags, "Invalid HTTP health check TLS configuration", fmt.Sprintf("target_pools[%d].active_health_check.http_health_checks.tls.custom_ca requires `enabled = true` and `skip_certificate_validation = false`", i))
+		}
 	}
 }
 
@@ -326,8 +428,12 @@ func (r *loadBalancerResource) Schema(_ context.Context, _ resource.SchemaReques
 		"main":                                  "Load Balancer resource schema.",
 		"id":                                    "Terraform's internal resource ID. It is structured as \"`project_id`\",\"region\",\"`name`\".",
 		"project_id":                            "STACKIT project ID to which the Load Balancer is associated.",
+		"errors":                                "Reports all errors a Load Balancer has.",
+		"errors.description":                    "The error description contains additional helpful user information to fix the error state of the Load Balancer.",
+		"errors.type":                           "The error type specifies which part of the Load Balancer encountered the error.",
 		"external_address":                      "External Load Balancer IP address where this Load Balancer is exposed.",
 		"disable_security_group_assignment":     "If set to true, this will disable the automatic assignment of a security group to the load balancer's targets. This option is primarily used to allow targets that are not within the load balancer's own network or SNA (STACKIT network area). When this is enabled, you are fully responsible for ensuring network connectivity to the targets, including managing all routing and security group rules manually. This setting cannot be changed after the load balancer is created.",
+		"labels":                                "Labels represent user-defined metadata as key-value pairs. Label count cannot exceed 64 per Load Balancer.",
 		"listeners":                             "List of all listeners which will accept traffic. Limited to 20.",
 		"port":                                  "Port number where we listen for traffic.",
 		"protocol":                              "Protocol is the highest network protocol we understand to load balance. " + utils.FormatPossibleValues(protocolOptions...),
@@ -346,14 +452,25 @@ func (r *loadBalancerResource) Schema(_ context.Context, _ resource.SchemaReques
 		"observability_metrics_push_url":        "The ARGUS/Prometheus remote write Push URL to ship the metrics to. Not changeable after creation.",
 		"options":                               "Defines any optional functionality you want to have enabled on your load balancer.",
 		"acl":                                   "Load Balancer is accessible only from an IP address in this range.",
+		"access_logs":                           "Enable per-request access logs on the Load Balancer. Defaults to false.",
+		"ephemeral_address":                     "This option automates the handling of the external IP address for a Load Balancer. If set to true a new IP address will be automatically created. It will also be automatically deleted when the Load Balancer is deleted.",
 		"private_network_only":                  "If true, Load Balancer is accessible only via a private network IP address.",
 		"session_persistence":                   "Here you can setup various session persistence options, so far only \"`use_source_ip_address`\" is supported.",
 		"use_source_ip_address":                 "If true then all connections from one source IP address are redirected to the same target. This setting changes the load balancing algorithm to Maglev.",
 		"server_name_indicators":                "A list of domain names to match in order to pass TLS traffic to the target pool in the current listener",
 		"server_name_indicators.name":           "A domain name to match in order to pass TLS traffic to the target pool in the current listener",
 		"private_address":                       "Transient private Load Balancer IP address. It can change any time.",
+		"status":                                "Status of the Load Balancer.",
 		"target_pools":                          "List of all target pools which will be used in the Load Balancer. Limited to 20.",
+		"alt_port":                              "Overrides the default port used for health check probes.",
 		"healthy_threshold":                     "Healthy threshold of the health checking.",
+		"http_health_checks":                    "Options for the HTTP health checking.",
+		"http_health_checks.ok_status":          "List of HTTP status codes that indicate a healthy response.",
+		"http_health_checks.path":               "Path to send the health check request to.",
+		"tls":                                   "TLS configuration for HTTP health checks.",
+		"tls.custom_ca":                         "Specifies a custom Certificate Authority (CA). When provided, the health check will trust certificates signed by this CA, in addition to any system-trusted CAs. `enabled` needs to be set to true and `skip_certificate_validation` to false for this option.",
+		"tls.enabled":                           "Enable TLS for HTTP health checks.",
+		"tls.skip_certificate_validation":       "Bypass certificate validation for TLS HTTP health checks. This option is insecure and meant for testing purposes only.",
 		"interval":                              "Interval duration of health checking in seconds.",
 		"interval_jitter":                       "Interval duration threshold of the health checking in seconds.",
 		"timeout":                               "Active health checking timeout duration in seconds.",
@@ -398,11 +515,29 @@ The example below creates the supporting infrastructure using the STACKIT Terraf
 					validate.UUID(),
 				},
 			},
+			"errors": schema.SetNestedAttribute{
+				Description: descriptions["errors"],
+				Computed:    true,
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"type": schema.StringAttribute{
+							Description: descriptions["errors.type"],
+							Computed:    true,
+						},
+						"description": schema.StringAttribute{
+							Description: descriptions["errors.description"],
+							Computed:    true,
+						},
+					},
+				},
+			},
 			"external_address": schema.StringAttribute{
 				Description: descriptions["external_address"],
 				Optional:    true,
+				Computed:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
+					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
 			"disable_security_group_assignment": schema.BoolAttribute{
@@ -413,6 +548,16 @@ The example below creates the supporting infrastructure using the STACKIT Terraf
 				PlanModifiers: []planmodifier.Bool{
 					boolplanmodifier.RequiresReplace(),
 					boolplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"labels": schema.MapAttribute{
+				Description: descriptions["labels"],
+				Optional:    true,
+				ElementType: types.StringType,
+				Validators: []validator.Map{
+					mapvalidator.SizeBetween(1, 64),
+					mapvalidator.KeysAre(stringvalidator.LengthBetween(1, 63)),
+					mapvalidator.ValueStringsAre(stringvalidator.LengthBetween(0, 63)),
 				},
 			},
 			"plan_id": schema.StringAttribute{
@@ -570,6 +715,31 @@ The example below creates the supporting infrastructure using the STACKIT Terraf
 							),
 						},
 					},
+					"access_logs": schema.BoolAttribute{
+						Description: descriptions["access_logs"],
+						Optional:    true,
+						Computed:    true,
+						PlanModifiers: []planmodifier.Bool{
+							boolplanmodifier.UseStateForUnknown(),
+						},
+					},
+					"ephemeral_address": schema.BoolAttribute{
+						Description: descriptions["ephemeral_address"],
+						Optional:    true,
+						Computed:    true,
+						PlanModifiers: []planmodifier.Bool{
+							boolplanmodifier.UseStateForUnknown(),
+							// The external address can't be updated in place. Treat null and false
+							// as equal so that only an actual switch forces a replacement.
+							boolplanmodifier.RequiresReplaceIf(
+								func(_ context.Context, req planmodifier.BoolRequest, resp *boolplanmodifier.RequiresReplaceIfFuncResponse) {
+									resp.RequiresReplace = req.PlanValue.IsUnknown() || req.PlanValue.ValueBool() != req.StateValue.ValueBool()
+								},
+								"requires replacement if `ephemeral_address` is switched on or off",
+								"requires replacement if `ephemeral_address` is switched on or off",
+							),
+						},
+					},
 					"private_network_only": schema.BoolAttribute{
 						Description: descriptions["private_network_only"],
 						Optional:    true,
@@ -632,6 +802,10 @@ The example below creates the supporting infrastructure using the STACKIT Terraf
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
+			"status": schema.StringAttribute{
+				Description: descriptions["status"],
+				Computed:    true,
+			},
 			"target_pools": schema.ListNestedAttribute{
 				Description: descriptions["target_pools"],
 				Required:    true,
@@ -645,10 +819,69 @@ The example below creates the supporting infrastructure using the STACKIT Terraf
 							Optional:    true,
 							Computed:    true,
 							Attributes: map[string]schema.Attribute{
+								"alt_port": schema.Int32Attribute{
+									Description: descriptions["alt_port"],
+									Optional:    true,
+									Validators: []validator.Int32{
+										int32validator.Between(1, 65535),
+									},
+								},
 								"healthy_threshold": schema.Int32Attribute{
 									Description: descriptions["healthy_threshold"],
 									Optional:    true,
 									Computed:    true,
+								},
+								"http_health_checks": schema.SingleNestedAttribute{
+									Description: descriptions["http_health_checks"],
+									Optional:    true,
+									Attributes: map[string]schema.Attribute{
+										"path": schema.StringAttribute{
+											Description: descriptions["http_health_checks.path"],
+											Required:    true,
+											Validators: []validator.String{
+												stringvalidator.LengthBetween(1, 253),
+											},
+										},
+										"ok_status": schema.SetAttribute{
+											Description: descriptions["http_health_checks.ok_status"],
+											Required:    true,
+											ElementType: types.StringType,
+											Validators: []validator.Set{
+												setvalidator.SizeBetween(1, 100),
+												setvalidator.ValueStringsAre(
+													stringvalidator.RegexMatches(
+														regexp.MustCompile(`^2\d{2}$`),
+														"must be a valid HTTP status code between 200 and 299",
+													),
+												),
+											},
+										},
+										"tls": schema.SingleNestedAttribute{
+											Description: descriptions["tls"],
+											Optional:    true,
+											Attributes: map[string]schema.Attribute{
+												"enabled": schema.BoolAttribute{
+													Description: descriptions["tls.enabled"],
+													Optional:    true,
+													Computed:    true,
+													Default:     booldefault.StaticBool(false),
+												},
+												"skip_certificate_validation": schema.BoolAttribute{
+													Description: descriptions["tls.skip_certificate_validation"],
+													Optional:    true,
+													Computed:    true,
+													Default:     booldefault.StaticBool(false),
+												},
+												"custom_ca": schema.StringAttribute{
+													Description: descriptions["tls.custom_ca"],
+													Optional:    true,
+													Validators: []validator.String{
+														stringvalidator.LengthBetween(1, 8192),
+													},
+												},
+											},
+										},
+									},
 								},
 								"interval": schema.StringAttribute{
 									Description: descriptions["interval"],
@@ -1003,6 +1236,11 @@ func toCreatePayload(ctx context.Context, model *Model) (*loadbalancer.CreateLoa
 		return nil, fmt.Errorf("nil model")
 	}
 
+	labelsPayload, err := toLabelPayload(ctx, model)
+	if err != nil {
+		return nil, fmt.Errorf("converting labels: %w", err)
+	}
+
 	listenersPayload, err := toListenersPayload(ctx, model)
 	if err != nil {
 		return nil, fmt.Errorf("converting listeners: %w", err)
@@ -1023,9 +1261,15 @@ func toCreatePayload(ctx context.Context, model *Model) (*loadbalancer.CreateLoa
 		return nil, fmt.Errorf("converting target_pools: %w", err)
 	}
 
+	externalAddress, err := toExternalAddress(ctx, model)
+	if err != nil {
+		return nil, fmt.Errorf("converting external_address: %w", err)
+	}
+
 	return &loadbalancer.CreateLoadBalancerPayload{
-		ExternalAddress:                      conversion.StringValueToPointer(model.ExternalAddress),
+		ExternalAddress:                      externalAddress,
 		DisableTargetSecurityGroupAssignment: conversion.BoolValueToPointer(model.DisableSecurityGroupAssignment),
+		Labels:                               labelsPayload,
 		Listeners:                            listenersPayload,
 		Name:                                 conversion.StringValueToPointer(model.Name),
 		PlanId:                               conversion.StringValueToPointer(model.PlanId),
@@ -1040,6 +1284,11 @@ func toUpdatePayload(ctx context.Context, model *Model) (*loadbalancer.UpdateLoa
 		return nil, fmt.Errorf("nil model")
 	}
 
+	labelsPayload, err := toLabelPayload(ctx, model)
+	if err != nil {
+		return nil, fmt.Errorf("converting labels: %w", err)
+	}
+
 	listenersPayload, err := toListenersPayload(ctx, model)
 	if err != nil {
 		return nil, fmt.Errorf("converting listeners: %w", err)
@@ -1060,7 +1309,13 @@ func toUpdatePayload(ctx context.Context, model *Model) (*loadbalancer.UpdateLoa
 		return nil, fmt.Errorf("converting target_pools: %w", err)
 	}
 
+	externalAddress, err := toExternalAddress(ctx, model)
+	if err != nil {
+		return nil, fmt.Errorf("converting external_address: %w", err)
+	}
+
 	return &loadbalancer.UpdateLoadBalancerPayload{
+		Labels:      labelsPayload,
 		Listeners:   listenersPayload,
 		PlanId:      conversion.StringValueToPointer(model.PlanId),
 		Options:     optionsPayload,
@@ -1068,10 +1323,53 @@ func toUpdatePayload(ctx context.Context, model *Model) (*loadbalancer.UpdateLoa
 		Version:     conversion.StringValueToPointer(model.Version),
 		// Not updatable but must be present
 		Name:                                 conversion.StringValueToPointer(model.Name),
-		ExternalAddress:                      conversion.StringValueToPointer(model.ExternalAddress),
+		ExternalAddress:                      externalAddress,
 		DisableTargetSecurityGroupAssignment: conversion.BoolValueToPointer(model.DisableSecurityGroupAssignment),
 		Networks:                             networksPayload,
 	}, nil
+}
+
+func toLabelPayload(ctx context.Context, model *Model) (*map[string]string, error) { //nolint:gocritic // pointer to map required by SDK
+	if utils.IsUndefined(model.Labels) {
+		return nil, nil
+	}
+
+	var payload map[string]string
+
+	diags := model.Labels.ElementsAs(ctx, &payload, false)
+	if diags.HasError() {
+		return nil, fmt.Errorf("converting labels: %w", core.DiagsToError(diags))
+	}
+
+	return &payload, nil
+}
+
+// toExternalAddress omits external_address when ephemeral_address or private_network_only is true,
+// since during updates the computed ephemeral IP is present in state.
+func toExternalAddress(ctx context.Context, m *Model) (*string, error) {
+	if utils.IsUndefined(m.Options) {
+		return conversion.StringValueToPointer(m.ExternalAddress), nil
+	}
+
+	o := &options{}
+
+	diags := m.Options.As(ctx, o, basetypes.ObjectAsOptions{})
+	if diags.HasError() {
+		return nil, fmt.Errorf("converting options: %w", core.DiagsToError(diags))
+	}
+
+	ephemeral := !utils.IsUndefined(o.EphemeralAddress) && o.EphemeralAddress.ValueBool()
+	privateOnly := !utils.IsUndefined(o.PrivateNetworkOnly) && o.PrivateNetworkOnly.ValueBool()
+
+	if ephemeral && privateOnly {
+		return nil, fmt.Errorf("ephemeral_address and private_network_only cannot both be true")
+	}
+
+	if ephemeral || privateOnly {
+		return nil, nil
+	}
+
+	return conversion.StringValueToPointer(m.ExternalAddress), nil
 }
 
 func toListenersPayload(ctx context.Context, model *Model) ([]loadbalancer.Listener, error) {
@@ -1291,6 +1589,8 @@ func toOptionsPayload(ctx context.Context, model *Model) (*loadbalancer.LoadBala
 
 	payload := loadbalancer.LoadBalancerOptions{
 		AccessControl:      accessControlPayload,
+		AccessLogs:         conversion.BoolValueToPointer(optionsModel.AccessLogs),
+		EphemeralAddress:   conversion.BoolValueToPointer(optionsModel.EphemeralAddress),
 		Observability:      observabilityPayload,
 		PrivateNetworkOnly: conversion.BoolValueToPointer(optionsModel.PrivateNetworkOnly),
 	}
@@ -1374,13 +1674,77 @@ func toActiveHealthCheckPayload(ctx context.Context, tp *targetPool) (*loadbalan
 		return nil, fmt.Errorf("converting active health check: %w", core.DiagsToError(diags))
 	}
 
+	httpHealthChecksPayload, err := toHttpHealthChecksPayload(ctx, &activeHealthCheckModel)
+	if err != nil {
+		return nil, fmt.Errorf("converting http health checks: %w", err)
+	}
+
 	return &loadbalancer.ActiveHealthCheck{
+		AltPort:            conversion.Int32ValueToPointer(activeHealthCheckModel.AltPort),
 		HealthyThreshold:   conversion.Int32ValueToPointer(activeHealthCheckModel.HealthyThreshold),
+		HttpHealthChecks:   httpHealthChecksPayload,
 		Interval:           conversion.StringValueToPointer(activeHealthCheckModel.Interval),
 		IntervalJitter:     conversion.StringValueToPointer(activeHealthCheckModel.IntervalJitter),
 		Timeout:            conversion.StringValueToPointer(activeHealthCheckModel.Timeout),
 		UnhealthyThreshold: conversion.Int32ValueToPointer(activeHealthCheckModel.UnhealthyThreshold),
 	}, nil
+}
+
+func toHttpHealthChecksPayload(ctx context.Context, check *activeHealthCheck) (*loadbalancer.HttpHealthChecks, error) {
+	if utils.IsUndefined(check.HttpHealthChecks) {
+		return nil, nil
+	}
+
+	httpHealthChecksModel := httpHealthChecks{}
+
+	diags := check.HttpHealthChecks.As(ctx, &httpHealthChecksModel, basetypes.ObjectAsOptions{})
+	if diags.HasError() {
+		return nil, fmt.Errorf("converting http health checks: %w", core.DiagsToError(diags))
+	}
+
+	var okStatuses []string
+	if !utils.IsUndefined(httpHealthChecksModel.OkStatus) {
+		diags = httpHealthChecksModel.OkStatus.ElementsAs(ctx, &okStatuses, false)
+		if diags.HasError() {
+			return nil, fmt.Errorf("converting ok_status: %w", core.DiagsToError(diags))
+		}
+	}
+
+	tlsPayload, err := toTlsConfigPayload(ctx, &httpHealthChecksModel)
+	if err != nil {
+		return nil, fmt.Errorf("converting tls config: %w", err)
+	}
+
+	return &loadbalancer.HttpHealthChecks{
+		OkStatuses: okStatuses,
+		Path:       conversion.StringValueToPointer(httpHealthChecksModel.Path),
+		Tls:        tlsPayload,
+	}, nil
+}
+
+func toTlsConfigPayload(ctx context.Context, hhc *httpHealthChecks) (*loadbalancer.TlsConfig, error) {
+	if utils.IsUndefined(hhc.Tls) {
+		return nil, nil
+	}
+
+	tlsConfigModel := tlsConfig{}
+
+	diags := hhc.Tls.As(ctx, &tlsConfigModel, basetypes.ObjectAsOptions{})
+	if diags.HasError() {
+		return nil, fmt.Errorf("converting tls config: %w", core.DiagsToError(diags))
+	}
+
+	payload := loadbalancer.TlsConfig{
+		Enabled:                   conversion.BoolValueToPointer(tlsConfigModel.Enabled),
+		SkipCertificateValidation: conversion.BoolValueToPointer(tlsConfigModel.SkipCertValidation),
+	}
+
+	if !utils.IsUndefined(tlsConfigModel.CustomCA) {
+		customCa := base64.StdEncoding.EncodeToString([]byte(tlsConfigModel.CustomCA.ValueString()))
+		payload.CustomCa = &customCa
+	}
+
+	return &payload, nil
 }
 
 func toTargetsPayload(ctx context.Context, tp *targetPool) ([]loadbalancer.Target, error) {
@@ -1438,6 +1802,7 @@ func mapFields(ctx context.Context, lb *loadbalancer.LoadBalancer, m *Model, reg
 	m.ExternalAddress = types.StringPointerValue(lb.ExternalAddress)
 	m.PrivateAddress = types.StringPointerValue(lb.PrivateAddress)
 	m.DisableSecurityGroupAssignment = types.BoolPointerValue(lb.DisableTargetSecurityGroupAssignment)
+	m.Status = types.StringPointerValue((*string)(lb.Status))
 	m.Version = types.StringPointerValue(lb.Version)
 
 	if lb.TargetSecurityGroup != nil {
@@ -1452,7 +1817,17 @@ func mapFields(ctx context.Context, lb *loadbalancer.LoadBalancer, m *Model, reg
 		m.LoadBalancerSecurityGroupId = types.StringNull()
 	}
 
-	err := mapListeners(lb, m)
+	err := mapErrors(lb, m)
+	if err != nil {
+		return fmt.Errorf("mapping errors: %w", err)
+	}
+
+	err = mapLabels(lb, m)
+	if err != nil {
+		return fmt.Errorf("mapping labels: %w", err)
+	}
+
+	err = mapListeners(lb, m)
 	if err != nil {
 		return fmt.Errorf("mapping listeners: %w", err)
 	}
@@ -1467,10 +1842,68 @@ func mapFields(ctx context.Context, lb *loadbalancer.LoadBalancer, m *Model, reg
 		return fmt.Errorf("mapping options: %w", err)
 	}
 
-	err = mapTargetPools(lb, m)
+	err = mapTargetPools(ctx, lb, m)
 	if err != nil {
 		return fmt.Errorf("mapping target pools: %w", err)
 	}
+
+	return nil
+}
+
+func mapErrors(loadBalancerResp *loadbalancer.LoadBalancer, m *Model) error {
+	if loadBalancerResp.Errors == nil {
+		m.Errors = types.SetNull(types.ObjectType{AttrTypes: errorsTypes})
+		return nil
+	}
+
+	errorsList := []attr.Value{}
+	for i, errorResp := range loadBalancerResp.Errors {
+		errorMap := map[string]attr.Value{
+			"description": types.StringPointerValue(errorResp.Description),
+			"type":        types.StringPointerValue((*string)(errorResp.Type)),
+		}
+
+		errorTF, diags := types.ObjectValue(errorsTypes, errorMap)
+		if diags.HasError() {
+			return fmt.Errorf("mapping index %d: %w", i, core.DiagsToError(diags))
+		}
+
+		errorsList = append(errorsList, errorTF)
+	}
+
+	errorsTF, diags := types.SetValue(
+		types.ObjectType{AttrTypes: errorsTypes},
+		errorsList,
+	)
+	if diags.HasError() {
+		return core.DiagsToError(diags)
+	}
+
+	m.Errors = errorsTF
+
+	return nil
+}
+
+func mapLabels(loadBalancerResp *loadbalancer.LoadBalancer, m *Model) error {
+	if loadBalancerResp.Labels == nil {
+		m.Labels = types.MapNull(types.StringType)
+		return nil
+	}
+
+	labelsMap := map[string]attr.Value{}
+	for key, value := range *loadBalancerResp.Labels {
+		labelsMap[key] = types.StringValue(value)
+	}
+
+	labelsTF, diags := types.MapValue(
+		types.StringType,
+		labelsMap,
+	)
+	if diags.HasError() {
+		return fmt.Errorf("mapping labels: %w", core.DiagsToError(diags))
+	}
+
+	m.Labels = labelsTF
 
 	return nil
 }
@@ -1635,10 +2068,12 @@ func mapOptions(ctx context.Context, loadBalancerResp *loadbalancer.LoadBalancer
 		return nil
 	}
 
+	accessLogsTF := types.BoolPointerValue(loadBalancerResp.Options.AccessLogs)
+	ephemeralAddressTF := types.BoolPointerValue(loadBalancerResp.Options.EphemeralAddress)
 	privateNetworkOnlyTF := types.BoolPointerValue(loadBalancerResp.Options.PrivateNetworkOnly)
 
-	// If the private_network_only field is nil in the response but is explicitly set to false in the model,
-	// we set it to false in the TF state to prevent an inconsistent result after apply error
+	// If boolean options are nil in the response but explicitly set to false in the model,
+	// set them to false in TF state to prevent an inconsistent result after apply error.
 	if !utils.IsUndefined(m.Options) {
 		optionsModel := options{}
 
@@ -1647,12 +2082,22 @@ func mapOptions(ctx context.Context, loadBalancerResp *loadbalancer.LoadBalancer
 			return fmt.Errorf("convert options: %w", core.DiagsToError(diags))
 		}
 
+		if loadBalancerResp.Options.AccessLogs == nil && !utils.IsUndefined(optionsModel.AccessLogs) && !optionsModel.AccessLogs.ValueBool() {
+			accessLogsTF = types.BoolValue(false)
+		}
+
+		if loadBalancerResp.Options.EphemeralAddress == nil && !utils.IsUndefined(optionsModel.EphemeralAddress) && !optionsModel.EphemeralAddress.ValueBool() {
+			ephemeralAddressTF = types.BoolValue(false)
+		}
+
 		if loadBalancerResp.Options.PrivateNetworkOnly == nil && !utils.IsUndefined(optionsModel.PrivateNetworkOnly) && !optionsModel.PrivateNetworkOnly.ValueBool() {
 			privateNetworkOnlyTF = types.BoolValue(false)
 		}
 	}
 
 	optionsMap := map[string]attr.Value{
+		"access_logs":          accessLogsTF,
+		"ephemeral_address":    ephemeralAddressTF,
 		"private_network_only": privateNetworkOnlyTF,
 	}
 
@@ -1737,7 +2182,7 @@ func mapACL(accessControlResp *loadbalancer.LoadbalancerOptionAccessControl, o m
 	return nil
 }
 
-func mapTargetPools(loadBalancerResp *loadbalancer.LoadBalancer, m *Model) error {
+func mapTargetPools(ctx context.Context, loadBalancerResp *loadbalancer.LoadBalancer, m *Model) error {
 	if loadBalancerResp.TargetPools == nil {
 		m.TargetPools = types.ListNull(types.ObjectType{AttrTypes: targetPoolTypes})
 		return nil
@@ -1750,7 +2195,7 @@ func mapTargetPools(loadBalancerResp *loadbalancer.LoadBalancer, m *Model) error
 			"target_port": types.Int32PointerValue(targetPoolResp.TargetPort),
 		}
 
-		err := mapActiveHealthCheck(targetPoolResp.ActiveHealthCheck, targetPoolMap)
+		err := mapActiveHealthCheck(ctx, targetPoolResp.ActiveHealthCheck, targetPoolMap)
 		if err != nil {
 			return fmt.Errorf("mapping index %d, field ActiveHealthCheck: %w", i, err)
 		}
@@ -1786,18 +2231,24 @@ func mapTargetPools(loadBalancerResp *loadbalancer.LoadBalancer, m *Model) error
 	return nil
 }
 
-func mapActiveHealthCheck(activeHealthCheckResp *loadbalancer.ActiveHealthCheck, tp map[string]attr.Value) error {
+func mapActiveHealthCheck(ctx context.Context, activeHealthCheckResp *loadbalancer.ActiveHealthCheck, tp map[string]attr.Value) error {
 	if activeHealthCheckResp == nil {
 		tp["active_health_check"] = types.ObjectNull(activeHealthCheckTypes)
 		return nil
 	}
 
 	activeHealthCheckMap := map[string]attr.Value{
+		"alt_port":            types.Int32PointerValue(activeHealthCheckResp.AltPort),
 		"healthy_threshold":   types.Int32PointerValue(activeHealthCheckResp.HealthyThreshold),
 		"interval":            types.StringPointerValue(activeHealthCheckResp.Interval),
 		"interval_jitter":     types.StringPointerValue(activeHealthCheckResp.IntervalJitter),
 		"timeout":             types.StringPointerValue(activeHealthCheckResp.Timeout),
 		"unhealthy_threshold": types.Int32PointerValue(activeHealthCheckResp.UnhealthyThreshold),
+	}
+
+	err := mapHttpHealthChecks(ctx, activeHealthCheckResp.HttpHealthChecks, activeHealthCheckMap)
+	if err != nil {
+		return fmt.Errorf("mapping http health checks: %w", err)
 	}
 
 	activeHealthCheckTF, diags := types.ObjectValue(activeHealthCheckTypes, activeHealthCheckMap)
@@ -1806,6 +2257,78 @@ func mapActiveHealthCheck(activeHealthCheckResp *loadbalancer.ActiveHealthCheck,
 	}
 
 	tp["active_health_check"] = activeHealthCheckTF
+
+	return nil
+}
+
+func mapHttpHealthChecks(ctx context.Context, httpHealthChecksResp *loadbalancer.HttpHealthChecks, ahc map[string]attr.Value) error {
+	if httpHealthChecksResp == nil {
+		ahc["http_health_checks"] = types.ObjectNull(httpHealthChecksTypes)
+		return nil
+	}
+
+	okStatusesTF, diags := types.SetValueFrom(ctx, types.StringType, httpHealthChecksResp.OkStatuses)
+	if diags.HasError() {
+		return fmt.Errorf("mapping ok_status: %w", core.DiagsToError(diags))
+	}
+
+	httpHealthChecksMap := map[string]attr.Value{
+		"ok_status": okStatusesTF,
+		"path":      types.StringPointerValue(httpHealthChecksResp.Path),
+	}
+
+	err := mapTlsConfig(httpHealthChecksResp.Tls, httpHealthChecksMap)
+	if err != nil {
+		return fmt.Errorf("mapping tls: %w", err)
+	}
+
+	httpHealthChecksTF, diags := types.ObjectValue(httpHealthChecksTypes, httpHealthChecksMap)
+	if diags.HasError() {
+		return core.DiagsToError(diags)
+	}
+
+	ahc["http_health_checks"] = httpHealthChecksTF
+
+	return nil
+}
+
+func mapTlsConfig(tlsResp *loadbalancer.TlsConfig, hhc map[string]attr.Value) error {
+	if tlsResp == nil {
+		hhc["tls"] = types.ObjectNull(tlsConfigTypes)
+		return nil
+	}
+
+	enabled := types.BoolValue(false)
+	if tlsResp.Enabled != nil && *tlsResp.Enabled {
+		enabled = types.BoolValue(true)
+	}
+
+	skipCertificateValidation := types.BoolValue(false)
+	if tlsResp.SkipCertificateValidation != nil && *tlsResp.SkipCertificateValidation {
+		skipCertificateValidation = types.BoolValue(true)
+	}
+
+	tlsConfigMap := map[string]attr.Value{
+		"custom_ca":                   types.StringNull(),
+		"enabled":                     enabled,
+		"skip_certificate_validation": skipCertificateValidation,
+	}
+
+	if tlsResp.CustomCa != nil {
+		pemBytes, err := base64.StdEncoding.DecodeString(*tlsResp.CustomCa)
+		if err != nil {
+			return fmt.Errorf("base64 decoding custom_ca: %w", err)
+		}
+
+		tlsConfigMap["custom_ca"] = types.StringValue(string(pemBytes))
+	}
+
+	tlsConfigTF, diags := types.ObjectValue(tlsConfigTypes, tlsConfigMap)
+	if diags.HasError() {
+		return core.DiagsToError(diags)
+	}
+
+	hhc["tls"] = tlsConfigTF
 
 	return nil
 }

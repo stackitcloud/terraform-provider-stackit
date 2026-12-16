@@ -34,8 +34,10 @@ data "stackit_loadbalancer" "example" {
 ### Read-Only
 
 - `disable_security_group_assignment` (Boolean) If set to true, this will disable the automatic assignment of a security group to the load balancer's targets. This option is primarily used to allow targets that are not within the load balancer's own network or SNA (STACKIT Network area). When this is enabled, you are fully responsible for ensuring network connectivity to the targets, including managing all routing and security group rules manually. This setting cannot be changed after the load balancer is created.
+- `errors` (Attributes Set) Reports all errors a Load Balancer has. (see [below for nested schema](#nestedatt--errors))
 - `external_address` (String) External Load Balancer IP address where this Load Balancer is exposed.
 - `id` (String) Terraform's internal resource ID. It is structured as "`project_id`","region","`name`".
+- `labels` (Map of String) Labels represent user-defined metadata as key-value pairs. Label count cannot exceed 64 per Load Balancer.
 - `listeners` (Attributes List) List of all listeners which will accept traffic. Limited to 20. (see [below for nested schema](#nestedatt--listeners))
 - `load_balancer_security_group_id` (String) The ID of the egress security group assigned to the Load Balancer's internal machines. This ID is essential for allowing traffic from the Load Balancer to targets in different networks or STACKIT network areas (SNA). To enable this, create a security group rule for your target VMs and set the `remote_security_group_id` of that rule to this value. This is typically used when `disable_security_group_assignment` is set to `true`.
 - `networks` (Attributes List) List of networks that listeners and targets reside in. (see [below for nested schema](#nestedatt--networks))
@@ -43,8 +45,18 @@ data "stackit_loadbalancer" "example" {
 - `plan_id` (String) The service plan ID. If not defined, the default service plan is `p10`. Possible values are: `p10`, `p50`, `p250`, `p750`.
 - `private_address` (String) Transient private Load Balancer IP address. It can change any time.
 - `security_group_id` (String) The ID of the automatically created security group that allows the targets to receive traffic from the LoadBalancer. Useful when disableTargetSecurityGroupAssignment=true to manually assign this security groups to targets.
+- `status` (String) Status of the Load Balancer.
 - `target_pools` (Attributes List) List of all target pools which will be used in the Load Balancer. Limited to 20. (see [below for nested schema](#nestedatt--target_pools))
 - `version` (String) Load balancer resource version.
+
+<a id="nestedatt--errors"></a>
+### Nested Schema for `errors`
+
+Read-Only:
+
+- `description` (String) The error description contains additional helpful user information to fix the error state of the Load Balancer.
+- `type` (String) The error type specifies which part of the Load Balancer encountered the error.
+
 
 <a id="nestedatt--listeners"></a>
 ### Nested Schema for `listeners`
@@ -101,7 +113,9 @@ Read-Only:
 
 Read-Only:
 
+- `access_logs` (Boolean) Enable per-request access logs on the Load Balancer.
 - `acl` (Set of String) Load Balancer is accessible only from an IP address in this range.
+- `ephemeral_address` (Boolean) This option automates the handling of the external IP address for a Load Balancer. If set to true a new IP address will be automatically created. It will also be automatically deleted when the Load Balancer is deleted.
 - `observability` (Attributes) We offer Load Balancer metrics observability via ARGUS or external solutions. (see [below for nested schema](#nestedatt--options--observability))
 - `private_network_only` (Boolean) If true, Load Balancer is accessible only via a private network IP address.
 
@@ -149,11 +163,33 @@ Read-Only:
 
 Read-Only:
 
+- `alt_port` (Number) Overrides the default port used for health check probes.
 - `healthy_threshold` (Number) Healthy threshold of the health checking.
+- `http_health_checks` (Attributes) Options for the HTTP health checking. (see [below for nested schema](#nestedatt--target_pools--active_health_check--http_health_checks))
 - `interval` (String) Interval duration of health checking in seconds.
 - `interval_jitter` (String) Interval duration threshold of the health checking in seconds.
 - `timeout` (String) Active health checking timeout duration in seconds.
 - `unhealthy_threshold` (Number) Unhealthy threshold of the health checking.
+
+<a id="nestedatt--target_pools--active_health_check--http_health_checks"></a>
+### Nested Schema for `target_pools.active_health_check.http_health_checks`
+
+Read-Only:
+
+- `ok_status` (Set of String) List of HTTP status codes that indicate a healthy response.
+- `path` (String) Path to send the health check request to.
+- `tls` (Attributes) TLS configuration for HTTP health checks. (see [below for nested schema](#nestedatt--target_pools--active_health_check--http_health_checks--tls))
+
+<a id="nestedatt--target_pools--active_health_check--http_health_checks--tls"></a>
+### Nested Schema for `target_pools.active_health_check.http_health_checks.tls`
+
+Read-Only:
+
+- `custom_ca` (String) Specifies a custom Certificate Authority (CA).
+- `enabled` (Boolean) Enable TLS for HTTP health checks.
+- `skip_certificate_validation` (Boolean) Bypass certificate validation for TLS HTTP health checks.
+
+
 
 
 <a id="nestedatt--target_pools--session_persistence"></a>

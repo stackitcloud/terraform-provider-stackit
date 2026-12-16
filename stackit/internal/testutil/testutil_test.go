@@ -735,3 +735,35 @@ func TestConfigBuilderClientOptionsEnvVar(t *testing.T) {
 		t.Errorf("ConfigBuilder.BuildClientOptions() = diff: %s", d)
 	}
 }
+
+func TestMetadata_Validate(t *testing.T) {
+	tests := []struct {
+		name     string
+		metadata AccTestMetadata
+		want     *string
+	}{
+		{
+			name: "default",
+			metadata: AccTestMetadata{
+				ProductId: "n/a",
+			},
+			want: nil,
+		},
+		{
+			name: "product id empty",
+			metadata: AccTestMetadata{
+				ProductId: "",
+			},
+			want: new("AccTestMetadata validation failed: product id is empty"),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := tt.metadata.Validate()
+
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("Validate() mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

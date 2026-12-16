@@ -38,7 +38,7 @@ func TestMapFields(t *testing.T) {
 								Version:        new("4230.2.1"),
 								State:          new("supported"),
 								ExpirationDate: &timestamp,
-								Cri: []ske.CRI{
+								Cri: []ske.MachineImageVersionCRI{
 									{
 										Name: new(ske.NAMEOFTHECRILIBRARY_CONTAINERD),
 									},
@@ -87,7 +87,7 @@ func TestMapFields(t *testing.T) {
 								Version:        new("4230.2.1"),
 								State:          new("supported"),
 								ExpirationDate: &timestamp,
-								Cri: []ske.CRI{
+								Cri: []ske.MachineImageVersionCRI{
 									{
 										Name: new(ske.NAMEOFTHECRILIBRARY_CONTAINERD),
 									},
@@ -153,7 +153,7 @@ func TestMapFields(t *testing.T) {
 								Version:        new("4230.2.1"),
 								State:          new("deprecated"),
 								ExpirationDate: &timestamp,
-								Cri: []ske.CRI{
+								Cri: []ske.MachineImageVersionCRI{
 									{
 										Name: new(ske.NAMEOFTHECRILIBRARY_CONTAINERD),
 									},
@@ -163,7 +163,7 @@ func TestMapFields(t *testing.T) {
 								Version:        new("4230.2.3"),
 								State:          new("supported"),
 								ExpirationDate: nil, // no expiration
-								Cri: []ske.CRI{
+								Cri: []ske.MachineImageVersionCRI{
 									{
 										Name: new(ske.NAMEOFTHECRILIBRARY_CONTAINERD),
 									},
@@ -173,7 +173,7 @@ func TestMapFields(t *testing.T) {
 								Version:        new("4459.2.1"),
 								State:          new("preview"),
 								ExpirationDate: nil,
-								Cri: []ske.CRI{
+								Cri: []ske.MachineImageVersionCRI{
 									{
 										Name: new(ske.NAMEOFTHECRILIBRARY_CONTAINERD),
 									},
@@ -189,7 +189,7 @@ func TestMapFields(t *testing.T) {
 								State:          new("supported"),
 								ExpirationDate: nil,
 								// empty CRI slice
-								Cri: []ske.CRI{},
+								Cri: []ske.MachineImageVersionCRI{},
 							},
 						},
 					},

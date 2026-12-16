@@ -14,4 +14,7 @@ resource "stackit_logs_instance" "logs2" {
     "0.0.0.0/0"
   ]
   description = "Example description"
+  labels = {
+    "key" = "value"
+  }
 }

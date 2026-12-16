@@ -47,6 +47,7 @@ var schemaDescriptions = map[string]string{
 	"query_range_url": "The Logs instance's query range URL",
 	"query_url":       "The Logs instance's query URL",
 	"retention_days":  "The log retention time in days",
+	"labels":          "Resource labels as described in the [STACKIT documentation](https://docs.stackit.cloud/platform/cost-and-billing/labels/).",
 	"status": fmt.Sprintf(
 		"The status of the Logs instance. %s",
 		tfutils.FormatPossibleValues("active", "deleting", "reconciling"),
@@ -69,6 +70,7 @@ type Model struct {
 	QueryURL      types.String `tfsdk:"query_url"`
 	RetentionDays types.Int32  `tfsdk:"retention_days"`
 	Status        types.String `tfsdk:"status"`
+	Labels        types.Map    `tfsdk:"labels"`
 }
 
 type logsInstanceResource struct {
@@ -211,6 +213,11 @@ func (r *logsInstanceResource) Schema(_ context.Context, _ resource.SchemaReques
 			"status": schema.StringAttribute{
 				Description: schemaDescriptions["status"],
 				Computed:    true,
+			},
+			"labels": schema.MapAttribute{
+				Description: schemaDescriptions["labels"],
+				ElementType: types.StringType,
+				Optional:    true,
 			},
 		},
 	}
@@ -457,10 +464,16 @@ func toCreatePayload(ctx context.Context, diagnostics diag.Diagnostics, model *M
 		return nil, fmt.Errorf("missing model")
 	}
 
+	labels, err := tfutils.LabelsToPayload(ctx, model.Labels)
+	if err != nil {
+		return nil, fmt.Errorf("converting labels: %w", err)
+	}
+
 	payload := &logs.CreateLogsInstancePayload{
 		Description:   conversion.StringValueToPointer(model.Description),
 		DisplayName:   model.DisplayName.ValueString(),
 		RetentionDays: model.RetentionDays.ValueInt32(),
+		Labels:        &labels,
 	}
 
 	if !(model.ACL.IsNull() || model.ACL.IsUnknown()) {
@@ -519,6 +532,13 @@ func mapFields(ctx context.Context, instance *logs.LogsInstance, model *Model) e
 	model.RetentionDays = types.Int32Value(instance.RetentionDays)
 	model.Status = types.StringValue(string(instance.Status))
 
+	labels, err := tfutils.MapLabels(ctx, instance.Labels, model.Labels)
+	if err != nil {
+		return fmt.Errorf("mapping labels: %w", err)
+	}
+
+	model.Labels = labels
+
 	return nil
 }
 
@@ -527,10 +547,16 @@ func toUpdatePayload(ctx context.Context, diagnostics diag.Diagnostics, model *M
 		return nil, fmt.Errorf("missing model")
 	}
 
+	labels, err := tfutils.LabelsToPayload(ctx, model.Labels)
+	if err != nil {
+		return nil, fmt.Errorf("converting labels: %w", err)
+	}
+
 	payload := &logs.UpdateLogsInstancePayload{
 		Description:   conversion.StringValueToPointer(model.Description),
 		DisplayName:   conversion.StringValueToPointer(model.DisplayName),
 		RetentionDays: model.RetentionDays.ValueInt32Pointer(),
+		Labels:        &labels,
 	}
 
 	if !(model.ACL.IsNull() || model.ACL.IsUnknown()) {

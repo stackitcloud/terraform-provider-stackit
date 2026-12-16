@@ -43,6 +43,7 @@ type DataSourceModel struct {
 	KeypairName       types.String `tfsdk:"keypair_name"`
 	Labels            types.Map    `tfsdk:"labels"`
 	AffinityGroup     types.String `tfsdk:"affinity_group"`
+	ConfigDrive       types.Bool   `tfsdk:"config_drive"`
 	UserData          types.String `tfsdk:"user_data"`
 	CreatedAt         types.String `tfsdk:"created_at"`
 	LaunchedAt        types.String `tfsdk:"launched_at"`
@@ -174,6 +175,10 @@ func (d *serverDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 			},
 			"affinity_group": schema.StringAttribute{
 				Description: "The affinity group the server is assigned to.",
+				Computed:    true,
+			},
+			"config_drive": schema.BoolAttribute{
+				Description: "Whether the server has a config drive mounted for metadata and user data.",
 				Computed:    true,
 			},
 			"user_data": schema.StringAttribute{
@@ -351,6 +356,7 @@ func mapDataSourceFields(ctx context.Context, serverResp *iaas.Server, model *Da
 	model.ImageId = types.StringPointerValue(serverResp.ImageId)
 	model.KeypairName = types.StringPointerValue(serverResp.KeypairName)
 	model.AffinityGroup = types.StringPointerValue(serverResp.AffinityGroup)
+	model.ConfigDrive = types.BoolValue(serverResp.ConfigDrive != nil && *serverResp.ConfigDrive)
 	model.CreatedAt = createdAt
 	model.UpdatedAt = updatedAt
 	model.LaunchedAt = launchedAt

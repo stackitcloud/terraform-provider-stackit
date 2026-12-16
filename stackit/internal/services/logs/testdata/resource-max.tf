@@ -5,6 +5,7 @@ variable "display_name" {}
 variable "retention_days" {}
 variable "acl" {}
 variable "description" {}
+variable "labels" {}
 
 resource "stackit_logs_instance" "logs" {
   project_id     = var.project_id
@@ -15,4 +16,5 @@ resource "stackit_logs_instance" "logs" {
     var.acl
   ]
   description = var.description
+  labels      = var.labels
 }

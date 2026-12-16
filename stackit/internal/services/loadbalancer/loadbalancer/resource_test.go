@@ -2,6 +2,7 @@ package loadbalancer
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"testing"
 
@@ -46,6 +47,9 @@ func TestToCreatePayload(t *testing.T) {
 			"simple_values_ok",
 			&Model{
 				ExternalAddress: types.StringValue("external_address"),
+				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
+					"env": types.StringValue("prod"),
+				}),
 				Listeners: types.ListValueMust(types.ObjectType{AttrTypes: listenerTypes}, []attr.Value{
 					types.ObjectValueMust(listenerTypes, map[string]attr.Value{
 						"display_name": types.StringValue("display_name"),
@@ -86,7 +90,9 @@ func TestToCreatePayload(t *testing.T) {
 						"acl": types.SetValueMust(
 							types.StringType,
 							[]attr.Value{types.StringValue("cidr")}),
-						"private_network_only": types.BoolValue(true),
+						"access_logs":          types.BoolValue(true),
+						"ephemeral_address":    types.BoolValue(false),
+						"private_network_only": types.BoolValue(false),
 						"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 							"logs": types.ObjectValueMust(observabilityOptionTypes, map[string]attr.Value{
 								"credentials_ref": types.StringValue("logs-credentials_ref"),
@@ -102,7 +108,17 @@ func TestToCreatePayload(t *testing.T) {
 				TargetPools: types.ListValueMust(types.ObjectType{AttrTypes: targetPoolTypes}, []attr.Value{
 					types.ObjectValueMust(targetPoolTypes, map[string]attr.Value{
 						"active_health_check": types.ObjectValueMust(activeHealthCheckTypes, map[string]attr.Value{
-							"healthy_threshold":   types.Int32Value(1),
+							"alt_port":          types.Int32Value(8080),
+							"healthy_threshold": types.Int32Value(1),
+							"http_health_checks": types.ObjectValueMust(httpHealthChecksTypes, map[string]attr.Value{
+								"ok_status": types.SetValueMust(types.StringType, []attr.Value{types.StringValue("200")}),
+								"path":      types.StringValue("/health"),
+								"tls": types.ObjectValueMust(tlsConfigTypes, map[string]attr.Value{
+									"custom_ca":                   types.StringValue("pem-cert"),
+									"enabled":                     types.BoolValue(true),
+									"skip_certificate_validation": types.BoolValue(false),
+								}),
+							}),
 							"interval":            types.StringValue("2s"),
 							"interval_jitter":     types.StringValue("3s"),
 							"timeout":             types.StringValue("4s"),
@@ -124,6 +140,7 @@ func TestToCreatePayload(t *testing.T) {
 			},
 			&loadbalancer.CreateLoadBalancerPayload{
 				ExternalAddress: new("external_address"),
+				Labels:          new(map[string]string{"env": "prod"}),
 				Listeners: []loadbalancer.Listener{
 					{
 						DisplayName: new("display_name"),
@@ -158,7 +175,9 @@ func TestToCreatePayload(t *testing.T) {
 					AccessControl: &loadbalancer.LoadbalancerOptionAccessControl{
 						AllowedSourceRanges: []string{"cidr"},
 					},
-					PrivateNetworkOnly: new(true),
+					AccessLogs:         new(true),
+					EphemeralAddress:   new(false),
+					PrivateNetworkOnly: new(false),
 					Observability: &loadbalancer.LoadbalancerOptionObservability{
 						Logs: &loadbalancer.LoadbalancerOptionLogs{
 							CredentialsRef: new("logs-credentials_ref"),
@@ -173,7 +192,17 @@ func TestToCreatePayload(t *testing.T) {
 				TargetPools: []loadbalancer.TargetPool{
 					{
 						ActiveHealthCheck: &loadbalancer.ActiveHealthCheck{
-							HealthyThreshold:   new(int32(1)),
+							AltPort:          new(int32(8080)),
+							HealthyThreshold: new(int32(1)),
+							HttpHealthChecks: &loadbalancer.HttpHealthChecks{
+								OkStatuses: []string{"200"},
+								Path:       new("/health"),
+								Tls: &loadbalancer.TlsConfig{
+									CustomCa:                  new(base64.StdEncoding.EncodeToString([]byte("pem-cert"))),
+									Enabled:                   new(true),
+									SkipCertificateValidation: new(false),
+								},
+							},
 							Interval:           new("2s"),
 							IntervalJitter:     new("3s"),
 							Timeout:            new("4s"),
@@ -191,6 +220,30 @@ func TestToCreatePayload(t *testing.T) {
 							UseSourceIpAddress: new(true),
 						},
 					},
+				},
+			},
+			true,
+		},
+		{
+			"ephemeral_address_omits_external_address",
+			&Model{
+				ExternalAddress: types.StringValue("external_address"),
+				Options: types.ObjectValueMust(
+					optionsTypes,
+					map[string]attr.Value{
+						"acl":                  types.SetNull(types.StringType),
+						"access_logs":          types.BoolNull(),
+						"ephemeral_address":    types.BoolValue(true),
+						"private_network_only": types.BoolNull(),
+						"observability":        types.ObjectNull(observabilityTypes),
+					},
+				),
+			},
+			&loadbalancer.CreateLoadBalancerPayload{
+				ExternalAddress: nil,
+				Options: &loadbalancer.LoadBalancerOptions{
+					AccessControl:    &loadbalancer.LoadbalancerOptionAccessControl{},
+					EphemeralAddress: new(true),
 				},
 			},
 			true,
@@ -236,6 +289,8 @@ func TestToCreatePayload(t *testing.T) {
 						"acl": types.SetValueMust(
 							types.StringType,
 							[]attr.Value{types.StringValue("cidr")}),
+						"access_logs":          types.BoolNull(),
+						"ephemeral_address":    types.BoolNull(),
 						"private_network_only": types.BoolValue(true),
 						"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 							"logs": types.ObjectValueMust(observabilityOptionTypes, map[string]attr.Value{
@@ -252,7 +307,9 @@ func TestToCreatePayload(t *testing.T) {
 				TargetPools: types.ListValueMust(types.ObjectType{AttrTypes: targetPoolTypes}, []attr.Value{
 					types.ObjectValueMust(targetPoolTypes, map[string]attr.Value{
 						"active_health_check": types.ObjectValueMust(activeHealthCheckTypes, map[string]attr.Value{
+							"alt_port":            types.Int32Null(),
 							"healthy_threshold":   types.Int32Value(1),
+							"http_health_checks":  types.ObjectNull(httpHealthChecksTypes),
 							"interval":            types.StringValue("2s"),
 							"interval_jitter":     types.StringValue("3s"),
 							"timeout":             types.StringValue("4s"),
@@ -274,7 +331,7 @@ func TestToCreatePayload(t *testing.T) {
 			},
 			&loadbalancer.CreateLoadBalancerPayload{
 				PlanId:          new("p10"),
-				ExternalAddress: new("external_address"),
+				ExternalAddress: nil,
 				Listeners: []loadbalancer.Listener{
 					{
 						DisplayName: new("display_name"),
@@ -405,12 +462,16 @@ func TestMapFields(t *testing.T) {
 			&Model{
 				Id:              types.StringValue(id),
 				ProjectId:       types.StringValue("pid"),
+				Errors:          types.SetNull(types.ObjectType{AttrTypes: errorsTypes}),
 				ExternalAddress: types.StringNull(),
+				Labels:          types.MapNull(types.StringType),
 				Listeners:       types.ListNull(types.ObjectType{AttrTypes: listenerTypes}),
 				Name:            types.StringValue("name"),
 				Networks:        types.ListNull(types.ObjectType{AttrTypes: networkTypes}),
 				Options: types.ObjectValueMust(optionsTypes, map[string]attr.Value{
 					"acl":                  types.SetNull(types.StringType),
+					"access_logs":          types.BoolNull(),
+					"ephemeral_address":    types.BoolNull(),
 					"private_network_only": types.BoolNull(),
 					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 						"logs": types.ObjectValueMust(observabilityOptionTypes, map[string]attr.Value{
@@ -426,6 +487,7 @@ func TestMapFields(t *testing.T) {
 				PrivateAddress:              types.StringNull(),
 				SecurityGroupId:             types.StringNull(),
 				LoadBalancerSecurityGroupId: types.StringNull(),
+				Status:                      types.StringNull(),
 				TargetPools:                 types.ListNull(types.ObjectType{AttrTypes: targetPoolTypes}),
 				Region:                      types.StringValue(testRegion),
 			},
@@ -435,6 +497,7 @@ func TestMapFields(t *testing.T) {
 			"simple_values_ok",
 			&loadbalancer.LoadBalancer{
 				ExternalAddress: new("external_address"),
+				Labels:          new(map[string]string{"env": "prod"}),
 				Listeners: []loadbalancer.Listener{
 					{
 						DisplayName: new("display_name"),
@@ -466,6 +529,8 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 				Options: new(loadbalancer.LoadBalancerOptions{
+					AccessLogs:         new(true),
+					EphemeralAddress:   new(false),
 					PrivateNetworkOnly: new(true),
 					Observability: &loadbalancer.LoadbalancerOptionObservability{
 						Logs: &loadbalancer.LoadbalancerOptionLogs{
@@ -478,6 +543,7 @@ func TestMapFields(t *testing.T) {
 						},
 					},
 				}),
+				Status: new(loadbalancer.LOADBALANCERSTATUS_STATUS_READY),
 				TargetSecurityGroup: new(loadbalancer.SecurityGroup{
 					Id:   new("sg-id-12345"),
 					Name: new("sg-name-abcde"),
@@ -489,7 +555,17 @@ func TestMapFields(t *testing.T) {
 				TargetPools: []loadbalancer.TargetPool{
 					{
 						ActiveHealthCheck: new(loadbalancer.ActiveHealthCheck{
-							HealthyThreshold:   new(int32(1)),
+							AltPort:          new(int32(8080)),
+							HealthyThreshold: new(int32(1)),
+							HttpHealthChecks: &loadbalancer.HttpHealthChecks{
+								OkStatuses: []string{"200"},
+								Path:       new("/health"),
+								Tls: &loadbalancer.TlsConfig{
+									CustomCa:                  new(base64.StdEncoding.EncodeToString([]byte("pem-cert"))),
+									Enabled:                   new(true),
+									SkipCertificateValidation: new(false),
+								},
+							},
 							Interval:           new("2s"),
 							IntervalJitter:     new("3s"),
 							Timeout:            new("4s"),
@@ -512,11 +588,16 @@ func TestMapFields(t *testing.T) {
 			nil,
 			testRegion,
 			&Model{
-				Id:                          types.StringValue(id),
-				ProjectId:                   types.StringValue("pid"),
-				ExternalAddress:             types.StringValue("external_address"),
+				Id:              types.StringValue(id),
+				ProjectId:       types.StringValue("pid"),
+				Errors:          types.SetNull(types.ObjectType{AttrTypes: errorsTypes}),
+				ExternalAddress: types.StringValue("external_address"),
+				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
+					"env": types.StringValue("prod"),
+				}),
 				SecurityGroupId:             types.StringValue("sg-id-12345"),
 				LoadBalancerSecurityGroupId: types.StringValue("lb-sg-id-12345"),
+				Status:                      types.StringValue(string(loadbalancer.LOADBALANCERSTATUS_STATUS_READY)),
 				Listeners: types.ListValueMust(types.ObjectType{AttrTypes: listenerTypes}, []attr.Value{
 					types.ObjectValueMust(listenerTypes, map[string]attr.Value{
 						"display_name": types.StringValue("display_name"),
@@ -554,6 +635,8 @@ func TestMapFields(t *testing.T) {
 				Options: types.ObjectValueMust(
 					optionsTypes,
 					map[string]attr.Value{
+						"access_logs":          types.BoolValue(true),
+						"ephemeral_address":    types.BoolValue(false),
 						"private_network_only": types.BoolValue(true),
 						"acl":                  types.SetNull(types.StringType),
 						"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
@@ -571,7 +654,17 @@ func TestMapFields(t *testing.T) {
 				TargetPools: types.ListValueMust(types.ObjectType{AttrTypes: targetPoolTypes}, []attr.Value{
 					types.ObjectValueMust(targetPoolTypes, map[string]attr.Value{
 						"active_health_check": types.ObjectValueMust(activeHealthCheckTypes, map[string]attr.Value{
-							"healthy_threshold":   types.Int32Value(1),
+							"alt_port":          types.Int32Value(8080),
+							"healthy_threshold": types.Int32Value(1),
+							"http_health_checks": types.ObjectValueMust(httpHealthChecksTypes, map[string]attr.Value{
+								"ok_status": types.SetValueMust(types.StringType, []attr.Value{types.StringValue("200")}),
+								"path":      types.StringValue("/health"),
+								"tls": types.ObjectValueMust(tlsConfigTypes, map[string]attr.Value{
+									"custom_ca":                   types.StringValue("pem-cert"),
+									"enabled":                     types.BoolValue(true),
+									"skip_certificate_validation": types.BoolValue(false),
+								}),
+							}),
 							"interval":            types.StringValue("2s"),
 							"interval_jitter":     types.StringValue("3s"),
 							"timeout":             types.StringValue("4s"),
@@ -591,6 +684,62 @@ func TestMapFields(t *testing.T) {
 					}),
 				}),
 				Region: types.StringValue(testRegion),
+			},
+			true,
+		},
+		{
+			"errors_mapped_ok",
+			&loadbalancer.LoadBalancer{
+				Errors: []loadbalancer.LoadBalancerError{
+					{
+						Description: new("floating ip missing"),
+						Type:        new(loadbalancer.LOADBALANCERERRORTYPE_TYPE_FIP_NOT_FOUND),
+					},
+				},
+				Name: new("name"),
+				Options: &loadbalancer.LoadBalancerOptions{
+					AccessControl: &loadbalancer.LoadbalancerOptionAccessControl{},
+					Observability: &loadbalancer.LoadbalancerOptionObservability{},
+				},
+			},
+			nil,
+			testRegion,
+			&Model{
+				Id:        types.StringValue(id),
+				ProjectId: types.StringValue("pid"),
+				Errors: types.SetValueMust(types.ObjectType{AttrTypes: errorsTypes}, []attr.Value{
+					types.ObjectValueMust(errorsTypes, map[string]attr.Value{
+						"description": types.StringValue("floating ip missing"),
+						"type":        types.StringValue(string(loadbalancer.LOADBALANCERERRORTYPE_TYPE_FIP_NOT_FOUND)),
+					}),
+				}),
+				ExternalAddress:             types.StringNull(),
+				Labels:                      types.MapNull(types.StringType),
+				Listeners:                   types.ListNull(types.ObjectType{AttrTypes: listenerTypes}),
+				Name:                        types.StringValue("name"),
+				Networks:                    types.ListNull(types.ObjectType{AttrTypes: networkTypes}),
+				PrivateAddress:              types.StringNull(),
+				SecurityGroupId:             types.StringNull(),
+				LoadBalancerSecurityGroupId: types.StringNull(),
+				Status:                      types.StringNull(),
+				TargetPools:                 types.ListNull(types.ObjectType{AttrTypes: targetPoolTypes}),
+				Region:                      types.StringValue(testRegion),
+				Options: types.ObjectValueMust(optionsTypes, map[string]attr.Value{
+					"acl":                  types.SetNull(types.StringType),
+					"access_logs":          types.BoolNull(),
+					"ephemeral_address":    types.BoolNull(),
+					"private_network_only": types.BoolNull(),
+					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
+						"logs": types.ObjectValueMust(observabilityOptionTypes, map[string]attr.Value{
+							"credentials_ref": types.StringNull(),
+							"push_url":        types.StringNull(),
+						}),
+						"metrics": types.ObjectValueMust(observabilityOptionTypes, map[string]attr.Value{
+							"credentials_ref": types.StringNull(),
+							"push_url":        types.StringNull(),
+						}),
+					}),
+				}),
 			},
 			true,
 		},
@@ -666,7 +815,9 @@ func TestMapFields(t *testing.T) {
 			&Model{
 				Id:              types.StringValue(id),
 				ProjectId:       types.StringValue("pid"),
+				Errors:          types.SetNull(types.ObjectType{AttrTypes: errorsTypes}),
 				ExternalAddress: types.StringValue("external_address"),
+				Labels:          types.MapNull(types.StringType),
 				Listeners: types.ListValueMust(types.ObjectType{AttrTypes: listenerTypes}, []attr.Value{
 					types.ObjectValueMust(listenerTypes, map[string]attr.Value{
 						"display_name": types.StringValue("display_name"),
@@ -703,6 +854,8 @@ func TestMapFields(t *testing.T) {
 						"acl": types.SetValueMust(
 							types.StringType,
 							[]attr.Value{types.StringValue("cidr")}),
+						"access_logs":          types.BoolValue(false),
+						"ephemeral_address":    types.BoolValue(false),
 						"private_network_only": types.BoolValue(false),
 						"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 							"logs": types.ObjectValueMust(observabilityOptionTypes, map[string]attr.Value{
@@ -716,10 +869,13 @@ func TestMapFields(t *testing.T) {
 						}),
 					},
 				),
+				Status: types.StringNull(),
 				TargetPools: types.ListValueMust(types.ObjectType{AttrTypes: targetPoolTypes}, []attr.Value{
 					types.ObjectValueMust(targetPoolTypes, map[string]attr.Value{
 						"active_health_check": types.ObjectValueMust(activeHealthCheckTypes, map[string]attr.Value{
+							"alt_port":            types.Int32Null(),
 							"healthy_threshold":   types.Int32Value(1),
+							"http_health_checks":  types.ObjectNull(httpHealthChecksTypes),
 							"interval":            types.StringValue("2s"),
 							"interval_jitter":     types.StringValue("3s"),
 							"timeout":             types.StringValue("4s"),
@@ -766,6 +922,8 @@ func TestMapFields(t *testing.T) {
 			}
 			if tt.modelPrivateNetworkOnly != nil {
 				model.Options = types.ObjectValueMust(optionsTypes, map[string]attr.Value{
+					"access_logs":          types.BoolValue(false),
+					"ephemeral_address":    types.BoolValue(false),
 					"private_network_only": types.BoolValue(*tt.modelPrivateNetworkOnly),
 					"acl":                  types.SetNull(types.StringType),
 					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
@@ -804,6 +962,7 @@ func Test_validateConfig(t *testing.T) {
 	type args struct {
 		ExternalAddress    *string
 		PrivateNetworkOnly *bool
+		EphemeralAddress   *bool
 	}
 
 	tests := []struct {
@@ -836,6 +995,15 @@ func Test_validateConfig(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			name: "happy case 4: ephemeral_address is set to true and others are not set",
+			args: args{
+				ExternalAddress:    nil,
+				PrivateNetworkOnly: nil,
+				EphemeralAddress:   new(true),
+			},
+			wantErr: false,
+		},
+		{
 			name: "error case 1: private_network_only and external_address are set",
 			args: args{
 				ExternalAddress:    new(testExternalAddress),
@@ -859,6 +1027,22 @@ func Test_validateConfig(t *testing.T) {
 			},
 			wantErr: true,
 		},
+		{
+			name: "error case 4: ephemeral_address and external_address are set",
+			args: args{
+				ExternalAddress:  new(testExternalAddress),
+				EphemeralAddress: new(true),
+			},
+			wantErr: true,
+		},
+		{
+			name: "error case 5: ephemeral_address and private_network_only are set",
+			args: args{
+				PrivateNetworkOnly: new(true),
+				EphemeralAddress:   new(true),
+			},
+			wantErr: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -868,6 +1052,8 @@ func Test_validateConfig(t *testing.T) {
 				ExternalAddress: types.StringPointerValue(tt.args.ExternalAddress),
 				Options: types.ObjectValueMust(optionsTypes, map[string]attr.Value{
 					"acl":                  types.SetNull(types.StringType),
+					"access_logs":          types.BoolNull(),
+					"ephemeral_address":    types.BoolPointerValue(tt.args.EphemeralAddress),
 					"observability":        types.ObjectNull(observabilityTypes),
 					"private_network_only": types.BoolPointerValue(tt.args.PrivateNetworkOnly),
 				}),
@@ -877,6 +1063,64 @@ func Test_validateConfig(t *testing.T) {
 
 			if diags.HasError() != tt.wantErr {
 				t.Errorf("validateConfig() = %v, want %v", diags.HasError(), tt.wantErr)
+			}
+		})
+	}
+}
+
+func Test_validateConfigHealthCheckTLS(t *testing.T) {
+	tests := []struct {
+		name     string
+		customCA *string
+		enabled  bool
+		skip     bool
+		wantErr  bool
+	}{
+		{name: "custom CA requires TLS", customCA: new("pem"), wantErr: true},
+		{name: "custom CA cannot skip validation", customCA: new("pem"), enabled: true, skip: true, wantErr: true},
+		{name: "custom CA with verified TLS", customCA: new("pem"), enabled: true},
+		{name: "no custom CA", enabled: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			customCA := types.StringPointerValue(tt.customCA)
+			tls := types.ObjectValueMust(tlsConfigTypes, map[string]attr.Value{
+				"custom_ca":                   customCA,
+				"enabled":                     types.BoolValue(tt.enabled),
+				"skip_certificate_validation": types.BoolValue(tt.skip),
+			})
+			httpHealthChecks := types.ObjectValueMust(httpHealthChecksTypes, map[string]attr.Value{
+				"ok_status": types.SetValueMust(types.StringType, []attr.Value{types.StringValue("200")}),
+				"path":      types.StringValue("/health"),
+				"tls":       tls,
+			})
+			activeHealthCheck := types.ObjectValueMust(activeHealthCheckTypes, map[string]attr.Value{
+				"alt_port":            types.Int32Null(),
+				"healthy_threshold":   types.Int32Null(),
+				"http_health_checks":  httpHealthChecks,
+				"interval":            types.StringNull(),
+				"interval_jitter":     types.StringNull(),
+				"timeout":             types.StringNull(),
+				"unhealthy_threshold": types.Int32Null(),
+			})
+			targetPool := types.ObjectValueMust(targetPoolTypes, map[string]attr.Value{
+				"active_health_check": activeHealthCheck,
+				"name":                types.StringValue("pool"),
+				"target_port":         types.Int32Value(8080),
+				"targets":             types.ListNull(types.ObjectType{AttrTypes: targetTypes}),
+				"session_persistence": types.ObjectNull(sessionPersistenceTypes),
+			})
+			model := &Model{
+				ExternalAddress: types.StringValue(testExternalAddress),
+				TargetPools:     types.ListValueMust(types.ObjectType{AttrTypes: targetPoolTypes}, []attr.Value{targetPool}),
+			}
+			diags := diag.Diagnostics{}
+
+			validateConfig(context.Background(), &diags, model)
+
+			if diags.HasError() != tt.wantErr {
+				t.Errorf("validateConfig() error = %v, wantErr %v", diags.HasError(), tt.wantErr)
 			}
 		})
 	}
@@ -934,6 +1178,9 @@ func Test_toUpdatePayload(t *testing.T) {
 			"simple_values_ok",
 			&Model{
 				ExternalAddress: types.StringValue("external_address"),
+				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
+					"env": types.StringValue("prod"),
+				}),
 				Listeners: types.ListValueMust(types.ObjectType{AttrTypes: listenerTypes}, []attr.Value{
 					types.ObjectValueMust(listenerTypes, map[string]attr.Value{
 						"display_name": types.StringValue("display_name"),
@@ -974,7 +1221,9 @@ func Test_toUpdatePayload(t *testing.T) {
 						"acl": types.SetValueMust(
 							types.StringType,
 							[]attr.Value{types.StringValue("cidr")}),
-						"private_network_only": types.BoolValue(true),
+						"access_logs":          types.BoolValue(true),
+						"ephemeral_address":    types.BoolValue(false),
+						"private_network_only": types.BoolValue(false),
 						"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 							"logs": types.ObjectValueMust(observabilityOptionTypes, map[string]attr.Value{
 								"credentials_ref": types.StringValue("logs-credentials_ref"),
@@ -990,7 +1239,17 @@ func Test_toUpdatePayload(t *testing.T) {
 				TargetPools: types.ListValueMust(types.ObjectType{AttrTypes: targetPoolTypes}, []attr.Value{
 					types.ObjectValueMust(targetPoolTypes, map[string]attr.Value{
 						"active_health_check": types.ObjectValueMust(activeHealthCheckTypes, map[string]attr.Value{
-							"healthy_threshold":   types.Int32Value(1),
+							"alt_port":          types.Int32Value(8080),
+							"healthy_threshold": types.Int32Value(1),
+							"http_health_checks": types.ObjectValueMust(httpHealthChecksTypes, map[string]attr.Value{
+								"ok_status": types.SetValueMust(types.StringType, []attr.Value{types.StringValue("200")}),
+								"path":      types.StringValue("/health"),
+								"tls": types.ObjectValueMust(tlsConfigTypes, map[string]attr.Value{
+									"custom_ca":                   types.StringValue("pem-cert"),
+									"enabled":                     types.BoolValue(true),
+									"skip_certificate_validation": types.BoolValue(false),
+								}),
+							}),
 							"interval":            types.StringValue("2s"),
 							"interval_jitter":     types.StringValue("3s"),
 							"timeout":             types.StringValue("4s"),
@@ -1012,6 +1271,7 @@ func Test_toUpdatePayload(t *testing.T) {
 			},
 			&loadbalancer.UpdateLoadBalancerPayload{
 				ExternalAddress: new("external_address"),
+				Labels:          new(map[string]string{"env": "prod"}),
 				Listeners: []loadbalancer.Listener{
 					{
 						DisplayName: new("display_name"),
@@ -1046,7 +1306,9 @@ func Test_toUpdatePayload(t *testing.T) {
 					AccessControl: &loadbalancer.LoadbalancerOptionAccessControl{
 						AllowedSourceRanges: []string{"cidr"},
 					},
-					PrivateNetworkOnly: new(true),
+					AccessLogs:         new(true),
+					EphemeralAddress:   new(false),
+					PrivateNetworkOnly: new(false),
 					Observability: &loadbalancer.LoadbalancerOptionObservability{
 						Logs: &loadbalancer.LoadbalancerOptionLogs{
 							CredentialsRef: new("logs-credentials_ref"),
@@ -1061,7 +1323,17 @@ func Test_toUpdatePayload(t *testing.T) {
 				TargetPools: []loadbalancer.TargetPool{
 					{
 						ActiveHealthCheck: &loadbalancer.ActiveHealthCheck{
-							HealthyThreshold:   new(int32(1)),
+							AltPort:          new(int32(8080)),
+							HealthyThreshold: new(int32(1)),
+							HttpHealthChecks: &loadbalancer.HttpHealthChecks{
+								OkStatuses: []string{"200"},
+								Path:       new("/health"),
+								Tls: &loadbalancer.TlsConfig{
+									CustomCa:                  new(base64.StdEncoding.EncodeToString([]byte("pem-cert"))),
+									Enabled:                   new(true),
+									SkipCertificateValidation: new(false),
+								},
+							},
 							Interval:           new("2s"),
 							IntervalJitter:     new("3s"),
 							Timeout:            new("4s"),
@@ -1082,6 +1354,47 @@ func Test_toUpdatePayload(t *testing.T) {
 				},
 			},
 			true,
+		},
+		{
+			"ephemeral_address_omits_external_address_on_update",
+			&Model{
+				ExternalAddress: types.StringValue("1.2.3.4"),
+				Options: types.ObjectValueMust(
+					optionsTypes,
+					map[string]attr.Value{
+						"acl":                  types.SetNull(types.StringType),
+						"access_logs":          types.BoolNull(),
+						"ephemeral_address":    types.BoolValue(true),
+						"private_network_only": types.BoolNull(),
+						"observability":        types.ObjectNull(observabilityTypes),
+					},
+				),
+			},
+			&loadbalancer.UpdateLoadBalancerPayload{
+				ExternalAddress: nil,
+				Options: &loadbalancer.LoadBalancerOptions{
+					AccessControl:    &loadbalancer.LoadbalancerOptionAccessControl{},
+					EphemeralAddress: new(true),
+				},
+			},
+			true,
+		},
+		{
+			"ephemeral_and_private_network_only_fails",
+			&Model{
+				Options: types.ObjectValueMust(
+					optionsTypes,
+					map[string]attr.Value{
+						"acl":                  types.SetNull(types.StringType),
+						"access_logs":          types.BoolNull(),
+						"ephemeral_address":    types.BoolValue(true),
+						"private_network_only": types.BoolValue(true),
+						"observability":        types.ObjectNull(observabilityTypes),
+					},
+				),
+			},
+			nil,
+			false,
 		},
 		{
 			"service_plan_ok",
@@ -1124,6 +1437,8 @@ func Test_toUpdatePayload(t *testing.T) {
 						"acl": types.SetValueMust(
 							types.StringType,
 							[]attr.Value{types.StringValue("cidr")}),
+						"access_logs":          types.BoolNull(),
+						"ephemeral_address":    types.BoolNull(),
 						"private_network_only": types.BoolValue(true),
 						"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 							"logs": types.ObjectValueMust(observabilityOptionTypes, map[string]attr.Value{
@@ -1140,7 +1455,9 @@ func Test_toUpdatePayload(t *testing.T) {
 				TargetPools: types.ListValueMust(types.ObjectType{AttrTypes: targetPoolTypes}, []attr.Value{
 					types.ObjectValueMust(targetPoolTypes, map[string]attr.Value{
 						"active_health_check": types.ObjectValueMust(activeHealthCheckTypes, map[string]attr.Value{
+							"alt_port":            types.Int32Null(),
 							"healthy_threshold":   types.Int32Value(1),
+							"http_health_checks":  types.ObjectNull(httpHealthChecksTypes),
 							"interval":            types.StringValue("2s"),
 							"interval_jitter":     types.StringValue("3s"),
 							"timeout":             types.StringValue("4s"),
@@ -1162,7 +1479,7 @@ func Test_toUpdatePayload(t *testing.T) {
 			},
 			&loadbalancer.UpdateLoadBalancerPayload{
 				PlanId:          new("p10"),
-				ExternalAddress: new("external_address"),
+				ExternalAddress: nil,
 				Listeners: []loadbalancer.Listener{
 					{
 						DisplayName: new("display_name"),
