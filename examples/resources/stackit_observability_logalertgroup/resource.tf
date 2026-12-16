@@ -17,16 +17,11 @@ resource "stackit_observability_logalertgroup" "example" {
       }
     },
     {
-      alert      = "example-log-alert-name-2"
-      expression = "sum(rate({namespace=\"example\", pod=\"logger\"} |= \"Another error message\" [1m])) > 0"
-      for        = "60s"
+      expression = "sum(rate({namespace=\"example\", pod=\"logger\"} |= \"Simulated error message\" [1m])) > 0"
       labels = {
         severity = "critical"
       },
-      annotations = {
-        summary : "example summary"
-        description : "example description"
-      }
+      record = "example_record_name"
     },
   ]
 }
