@@ -129,22 +129,7 @@ func (r *memberDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 
 	model.Id = types.StringValue(fmt.Sprintf("%s,%s", orgId, groupId))
 
-	var members []MemberItem
-	for _, m := range membersResp.Members {
-		id := ""
-		if m.Id != nil {
-			id = *m.Id
-		}
-		memType := ""
-		if m.Type != nil {
-			memType = string(*m.Type)
-		}
-		members = append(members, MemberItem{
-			Id:   types.StringValue(id),
-			Type: types.StringValue(memType),
-		})
-	}
-	model.Members = members
+	mapMembersResponse(membersResp, &model)
 
 	diags = resp.State.Set(ctx, &model)
 	resp.Diagnostics.Append(diags...)
