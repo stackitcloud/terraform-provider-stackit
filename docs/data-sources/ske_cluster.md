@@ -44,7 +44,7 @@ data "stackit_ske_cluster" "example" {
 - `maintenance` (Attributes) A single maintenance block as defined below (see [below for nested schema](#nestedatt--maintenance))
 - `network` (Attributes) Network block as defined below. (see [below for nested schema](#nestedatt--network))
 - `node_pools` (Attributes List) One or more `node_pool` block as defined below. (see [below for nested schema](#nestedatt--node_pools))
-- `pod_address_ranges` (List of String) The network ranges (in CIDR notation) used by pods of the cluster.
+- `pod_address_ranges` (List of String) The network ranges (in CIDR notation) currently used by pods of the cluster, as reported by the cluster status. Also set if `network.pod_address_ranges` is not configured.
 - `service_account_issuer` (String) Service Account Issuer of the cluster.
 
 <a id="nestedatt--access"></a>
@@ -157,6 +157,8 @@ Read-Only:
 
 - `control_plane` (Attributes) Control plane for the cluster. (see [below for nested schema](#nestedatt--network--control_plane))
 - `id` (String) ID of the STACKIT Network Area (SNA) network into which the cluster will be deployed.
+- `pod_address_ranges` (List of String) The network ranges (in CIDR notation) from which pod IPs are allocated, as configured on cluster creation. The ranges actually in use are exposed in the top-level `pod_address_ranges` attribute.
+- `service_address_ranges` (List of String) The network ranges (in CIDR notation) from which the ClusterIPs of Kubernetes services are allocated.
 
 <a id="nestedatt--network--control_plane"></a>
 ### Nested Schema for `network.control_plane`

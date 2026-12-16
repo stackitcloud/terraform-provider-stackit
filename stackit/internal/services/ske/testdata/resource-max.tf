@@ -38,6 +38,8 @@ variable "refresh_before" {}
 variable "dns_zone_name" {}
 variable "dns_name" {}
 variable "network_control_plane_access_scope" {}
+variable "network_pod_address_range" {}
+variable "network_service_address_range" {}
 variable "access_idp_enabled" {}
 variable "audit_enabled" {}
 
@@ -106,6 +108,8 @@ resource "stackit_ske_cluster" "cluster" {
     control_plane = {
       access_scope = var.network_control_plane_access_scope
     }
+    pod_address_ranges     = [var.network_pod_address_range]
+    service_address_ranges = [var.network_service_address_range]
   }
   access = {
     idp = {

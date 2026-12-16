@@ -20,6 +20,9 @@ resource "stackit_ske_cluster" "example" {
     control_plane = {
       access_scope = "PUBLIC"
     }
+    # Optional: custom pod and service CIDRs. Immutable after creation, changing them recreates the cluster.
+    pod_address_ranges     = ["100.80.0.0/15"]
+    service_address_ranges = ["100.96.0.0/16"]
   }
   # Cluster audit log forwarding to a Telemetry Router.
   # Private preview: only configurable for enabled accounts.

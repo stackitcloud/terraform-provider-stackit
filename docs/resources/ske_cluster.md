@@ -38,6 +38,9 @@ resource "stackit_ske_cluster" "example" {
     control_plane = {
       access_scope = "PUBLIC"
     }
+    # Optional: custom pod and service CIDRs. Immutable after creation, changing them recreates the cluster.
+    pod_address_ranges     = ["100.80.0.0/15"]
+    service_address_ranges = ["100.96.0.0/16"]
   }
   # Cluster audit log forwarding to a Telemetry Router.
   # Private preview: only configurable for enabled accounts.
@@ -73,7 +76,7 @@ To keep your Terraform plans clean and readable, always append new node pools to
 - `egress_address_ranges` (List of String) The outgoing network ranges (in CIDR notation) of traffic originating from workload on the cluster.
 - `id` (String) Terraform's internal resource ID. It is structured as "`project_id`,`region`,`name`".
 - `kubernetes_version_used` (String) Full Kubernetes version used. For example, if 1.22 was set in `kubernetes_version_min`, this value may result to 1.22.15. SKE automatically updates the cluster Kubernetes version if you have set `maintenance.enable_kubernetes_version_updates` to true or if there is a mandatory update, as described in [General information for Kubernetes & OS updates](https://docs.stackit.cloud/products/runtime/kubernetes-engine/basics/operations/version-updates/).
-- `pod_address_ranges` (List of String) The network ranges (in CIDR notation) used by pods of the cluster.
+- `pod_address_ranges` (List of String) The network ranges (in CIDR notation) currently used by pods of the cluster, as reported by the cluster status. Also set if `network.pod_address_ranges` is not configured.
 - `service_account_issuer` (String) Service Account Issuer of the cluster.
 
 <a id="nestedatt--node_pools"></a>
@@ -242,6 +245,8 @@ Optional:
 
 - `control_plane` (Attributes) Control plane for the cluster. (see [below for nested schema](#nestedatt--network--control_plane))
 - `id` (String) ID of the STACKIT Network Area (SNA) network into which the cluster will be deployed.
+- `pod_address_ranges` (List of String) The network ranges (in CIDR notation) from which pod IPs are allocated. Currently only one range is supported. If not set, the SKE default is used. See [Network ranges](https://docs.stackit.cloud/products/runtime/kubernetes-engine/basics/networking/network-ranges/) for constraints and defaults. The ranges in use are exposed in the top-level `pod_address_ranges` attribute. The field is immutable!
+- `service_address_ranges` (List of String) The network ranges (in CIDR notation) from which the ClusterIPs of Kubernetes services are allocated. Currently only one range is supported. If not set, the SKE default is used. See [Network ranges](https://docs.stackit.cloud/products/runtime/kubernetes-engine/basics/networking/network-ranges/) for constraints and defaults. The field is immutable!
 
 <a id="nestedatt--network--control_plane"></a>
 ### Nested Schema for `network.control_plane`

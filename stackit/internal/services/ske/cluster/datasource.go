@@ -86,7 +86,7 @@ func (r *clusterDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				ElementType: types.StringType,
 			},
 			"pod_address_ranges": schema.ListAttribute{
-				Description: "The network ranges (in CIDR notation) used by pods of the cluster.",
+				Description: podAddressRangesDescription,
 				Computed:    true,
 				ElementType: types.StringType,
 			},
@@ -237,6 +237,17 @@ func (r *clusterDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 								Computed:    true,
 							},
 						},
+					},
+					"pod_address_ranges": schema.ListAttribute{
+						Description: "The network ranges (in CIDR notation) from which pod IPs are allocated, as configured on cluster creation. " +
+							"The ranges actually in use are exposed in the top-level `pod_address_ranges` attribute.",
+						Computed:    true,
+						ElementType: types.StringType,
+					},
+					"service_address_ranges": schema.ListAttribute{
+						Description: "The network ranges (in CIDR notation) from which the ClusterIPs of Kubernetes services are allocated.",
+						Computed:    true,
+						ElementType: types.StringType,
 					},
 				},
 			},

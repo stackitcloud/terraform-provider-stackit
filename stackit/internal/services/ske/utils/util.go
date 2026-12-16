@@ -5,10 +5,8 @@ import (
 )
 
 func IsEmptyNetwork(network *ske.Network) bool {
-	if !network.HasId() && !network.HasControlPlane() {
-		return true
-	}
-	return false
+	return !network.HasId() && !network.HasControlPlane() &&
+		len(network.GetPodAddressRanges()) == 0 && len(network.GetServiceAddressRanges()) == 0
 }
 
 func IsEmptyExtension(extension *ske.Extension) bool {

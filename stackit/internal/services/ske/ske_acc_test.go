@@ -106,6 +106,8 @@ var testConfigVarsMax = config.Variables{
 	"dns_zone_name":                                    config.StringVariable("acc-" + acctest.RandStringFromCharSet(6, acctest.CharSetAlpha)),
 	"dns_name":                                         config.StringVariable("acc-" + acctest.RandStringFromCharSet(6, acctest.CharSetAlpha) + ".runs.onstackit.cloud"),
 	"network_control_plane_access_scope":               config.StringVariable("PUBLIC"),
+	"network_pod_address_range":                        config.StringVariable("100.80.0.0/15"),
+	"network_service_address_range":                    config.StringVariable("100.96.0.0/16"),
 	"access_idp_enabled":                               config.BoolVariable(true),
 	"audit_enabled":                                    config.BoolVariable(true),
 }
@@ -388,11 +390,15 @@ func TestAccSKEMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "egress_address_ranges.#", "1"),
 					resource.TestCheckResourceAttrSet("stackit_ske_cluster.cluster", "egress_address_ranges.0"),
 					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "pod_address_ranges.#", "1"),
-					resource.TestCheckResourceAttrSet("stackit_ske_cluster.cluster", "pod_address_ranges.0"),
+					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "pod_address_ranges.0", testutil.ConvertConfigVariable(testConfigVarsMax["network_pod_address_range"])),
 					resource.TestCheckResourceAttrSet("stackit_ske_cluster.cluster", "service_account_issuer"),
 					resource.TestCheckResourceAttrSet("stackit_ske_cluster.cluster", "kubernetes_version_used"),
 
 					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "network.control_plane.access_scope", testutil.ConvertConfigVariable(testConfigVarsMax["network_control_plane_access_scope"])),
+					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "network.pod_address_ranges.#", "1"),
+					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "network.pod_address_ranges.0", testutil.ConvertConfigVariable(testConfigVarsMax["network_pod_address_range"])),
+					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "network.service_address_ranges.#", "1"),
+					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "network.service_address_ranges.0", testutil.ConvertConfigVariable(testConfigVarsMax["network_service_address_range"])),
 					// Access
 					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "access.idp.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["access_idp_enabled"])),
 					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "access.idp.type", "stackit"),
@@ -486,8 +492,10 @@ func TestAccSKEMax(t *testing.T) {
 					resource.TestCheckResourceAttr("data.stackit_ske_cluster.cluster", "egress_address_ranges.#", "1"),
 					resource.TestCheckResourceAttrSet("data.stackit_ske_cluster.cluster", "egress_address_ranges.0"),
 					resource.TestCheckResourceAttr("data.stackit_ske_cluster.cluster", "pod_address_ranges.#", "1"),
-					resource.TestCheckResourceAttrSet("data.stackit_ske_cluster.cluster", "pod_address_ranges.0"),
+					resource.TestCheckResourceAttr("data.stackit_ske_cluster.cluster", "pod_address_ranges.0", testutil.ConvertConfigVariable(testConfigVarsMax["network_pod_address_range"])),
 					resource.TestCheckResourceAttr("data.stackit_ske_cluster.cluster", "network.control_plane.access_scope", testutil.ConvertConfigVariable(testConfigVarsMax["network_control_plane_access_scope"])),
+					resource.TestCheckResourceAttr("data.stackit_ske_cluster.cluster", "network.pod_address_ranges.0", testutil.ConvertConfigVariable(testConfigVarsMax["network_pod_address_range"])),
+					resource.TestCheckResourceAttr("data.stackit_ske_cluster.cluster", "network.service_address_ranges.0", testutil.ConvertConfigVariable(testConfigVarsMax["network_service_address_range"])),
 					resource.TestCheckResourceAttrSet("data.stackit_ske_cluster.cluster", "service_account_issuer"),
 					// Access
 					resource.TestCheckResourceAttr("data.stackit_ske_cluster.cluster", "access.idp.enabled", testutil.ConvertConfigVariable(testConfigVarsMax["access_idp_enabled"])),
@@ -589,7 +597,9 @@ func TestAccSKEMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "egress_address_ranges.#", "1"),
 					resource.TestCheckResourceAttrSet("stackit_ske_cluster.cluster", "egress_address_ranges.0"),
 					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "pod_address_ranges.#", "1"),
-					resource.TestCheckResourceAttrSet("stackit_ske_cluster.cluster", "pod_address_ranges.0"),
+					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "pod_address_ranges.0", testutil.ConvertConfigVariable(configVarsMaxUpdated()["network_pod_address_range"])),
+					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "network.pod_address_ranges.0", testutil.ConvertConfigVariable(configVarsMaxUpdated()["network_pod_address_range"])),
+					resource.TestCheckResourceAttr("stackit_ske_cluster.cluster", "network.service_address_ranges.0", testutil.ConvertConfigVariable(configVarsMaxUpdated()["network_service_address_range"])),
 					resource.TestCheckResourceAttrSet("stackit_ske_cluster.cluster", "kubernetes_version_used"),
 					resource.TestCheckResourceAttrSet("stackit_ske_cluster.cluster", "service_account_issuer"),
 					// Access

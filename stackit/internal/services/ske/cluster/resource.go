@@ -71,6 +71,16 @@ const (
 		"However, the SKE API correctly identifies node pools by name and applies the intended changes safely. " +
 		"Please review your changes carefully to ensure the correct configuration will be applied.\n\n" +
 		"Always append new node pools to the end of the node_pools list, to prevent index shifting and keep your Terraform plans clean."
+
+	networkRangesDoc                   = "Currently only one range is supported. If not set, the SKE default is used. See [Network ranges](https://docs.stackit.cloud/products/runtime/kubernetes-engine/basics/networking/network-ranges/) for constraints and defaults."
+	networkPodAddressRangesDescription = "The network ranges (in CIDR notation) from which pod IPs are allocated. " +
+		networkRangesDoc + " The ranges in use are exposed in the top-level `pod_address_ranges` attribute. The field is immutable!"
+	networkServiceAddressRangesDescription = "The network ranges (in CIDR notation) from which the ClusterIPs of Kubernetes services are allocated. " +
+		networkRangesDoc + " The field is immutable!"
+
+	// Description of the read-only top-level attribute, which is filled from the cluster status (shared by resource and datasource)
+	podAddressRangesDescription = "The network ranges (in CIDR notation) currently used by pods of the cluster, as reported by the cluster status. " +
+		"Also set if `network.pod_address_ranges` is not configured."
 )
 
 // Ensure the implementation satisfies the expected interfaces.
@@ -177,14 +187,18 @@ var maintenanceTypes = map[string]attr.Type{
 
 // Struct corresponding to Model.Network
 type network struct {
-	ID           types.String `tfsdk:"id"`
-	ControlPlane types.Object `tfsdk:"control_plane"`
+	ID                   types.String `tfsdk:"id"`
+	ControlPlane         types.Object `tfsdk:"control_plane"`
+	PodAddressRanges     types.List   `tfsdk:"pod_address_ranges"`
+	ServiceAddressRanges types.List   `tfsdk:"service_address_ranges"`
 }
 
 // Types corresponding to network
 var networkTypes = map[string]attr.Type{
-	"id":            basetypes.StringType{},
-	"control_plane": types.ObjectType{AttrTypes: controlPlaneTypes},
+	"id":                     basetypes.StringType{},
+	"control_plane":          types.ObjectType{AttrTypes: controlPlaneTypes},
+	"pod_address_ranges":     basetypes.ListType{ElemType: types.StringType},
+	"service_address_ranges": basetypes.ListType{ElemType: types.StringType},
 }
 
 type controlPlane struct {
@@ -501,7 +515,7 @@ func (r *clusterResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"pod_address_ranges": schema.ListAttribute{
-				Description: "The network ranges (in CIDR notation) used by pods of the cluster.",
+				Description: podAddressRangesDescription,
 				Computed:    true,
 				ElementType: types.StringType,
 				PlanModifiers: []planmodifier.List{
@@ -752,6 +766,34 @@ func (r *clusterResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 									stringplanmodifier.UseStateForUnknown(),
 								},
 							},
+						},
+					},
+					"pod_address_ranges": schema.ListAttribute{
+						Description: networkPodAddressRangesDescription,
+						Optional:    true,
+						Computed:    true,
+						ElementType: types.StringType,
+						Validators: []validator.List{
+							listvalidator.SizeAtLeast(1),
+							listvalidator.ValueStringsAre(validate.CIDR()),
+						},
+						PlanModifiers: []planmodifier.List{
+							listplanmodifier.RequiresReplaceIfConfigured(),
+							listplanmodifier.UseStateForUnknown(),
+						},
+					},
+					"service_address_ranges": schema.ListAttribute{
+						Description: networkServiceAddressRangesDescription,
+						Optional:    true,
+						Computed:    true,
+						ElementType: types.StringType,
+						Validators: []validator.List{
+							listvalidator.SizeAtLeast(1),
+							listvalidator.ValueStringsAre(validate.CIDR()),
+						},
+						PlanModifiers: []planmodifier.List{
+							listplanmodifier.RequiresReplaceIfConfigured(),
+							listplanmodifier.UseStateForUnknown(),
 						},
 					},
 				},
@@ -1644,9 +1686,27 @@ func toNetworkPayload(ctx context.Context, m *Model) (*ske.Network, error) {
 		}
 	}
 
+	var podAddressRanges []string
+	if !utils.IsUndefined(network.PodAddressRanges) {
+		diags = network.PodAddressRanges.ElementsAs(ctx, &podAddressRanges, false)
+		if diags.HasError() {
+			return nil, fmt.Errorf("converting network pod_address_ranges: %w", core.DiagsToError(diags))
+		}
+	}
+
+	var serviceAddressRanges []string
+	if !utils.IsUndefined(network.ServiceAddressRanges) {
+		diags = network.ServiceAddressRanges.ElementsAs(ctx, &serviceAddressRanges, false)
+		if diags.HasError() {
+			return nil, fmt.Errorf("converting network service_address_ranges: %w", core.DiagsToError(diags))
+		}
+	}
+
 	return &ske.Network{
-		Id:           conversion.StringValueToPointer(network.ID),
-		ControlPlane: networkControlPlane,
+		Id:                   conversion.StringValueToPointer(network.ID),
+		ControlPlane:         networkControlPlane,
+		PodAddressRanges:     podAddressRanges,
+		ServiceAddressRanges: serviceAddressRanges,
 	}, nil
 }
 
@@ -1710,7 +1770,7 @@ func mapFields(ctx context.Context, cl *ske.Cluster, m *Model, region string) er
 		return fmt.Errorf("map maintenance: %w", err)
 	}
 
-	err = mapNetwork(cl, m)
+	err = mapNetwork(ctx, cl, m)
 	if err != nil {
 		return fmt.Errorf("map network: %w", err)
 	}
@@ -1985,7 +2045,7 @@ func mapMaintenance(ctx context.Context, cl *ske.Cluster, m *Model) error {
 	return nil
 }
 
-func mapNetwork(cl *ske.Cluster, m *Model) error {
+func mapNetwork(ctx context.Context, cl *ske.Cluster, m *Model) error {
 	if cl.Network == nil {
 		m.Network = types.ObjectNull(networkTypes)
 		return nil
@@ -2025,9 +2085,27 @@ func mapNetwork(cl *ske.Cluster, m *Model) error {
 		}
 	}
 
+	podAddressRanges := types.ListNull(types.StringType)
+	if len(cl.Network.PodAddressRanges) > 0 {
+		podAddressRanges, diags = types.ListValueFrom(ctx, types.StringType, cl.Network.PodAddressRanges)
+		if diags.HasError() {
+			return fmt.Errorf("creating network pod_address_ranges: %w", core.DiagsToError(diags))
+		}
+	}
+
+	serviceAddressRanges := types.ListNull(types.StringType)
+	if len(cl.Network.ServiceAddressRanges) > 0 {
+		serviceAddressRanges, diags = types.ListValueFrom(ctx, types.StringType, cl.Network.ServiceAddressRanges)
+		if diags.HasError() {
+			return fmt.Errorf("creating network service_address_ranges: %w", core.DiagsToError(diags))
+		}
+	}
+
 	networkValues := map[string]attr.Value{
-		"id":            id,
-		"control_plane": networkControlPlane,
+		"id":                     id,
+		"control_plane":          networkControlPlane,
+		"pod_address_ranges":     podAddressRanges,
+		"service_address_ranges": serviceAddressRanges,
 	}
 
 	networkObject, diags := types.ObjectValue(networkTypes, networkValues)
