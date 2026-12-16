@@ -4,38 +4,39 @@ page_title: "stackit_key_pair Resource - stackit"
 subcategory: ""
 description: |-
   Key pair resource schema. Must have a region specified in the provider configuration. Allows uploading an SSH public key to be used for server authentication.
-  Usage with server
-  
-  resource "stackit_key_pair" "keypair" {
-    name       = "example-key-pair"
-    public_key = chomp(file("path/to/id_rsa.pub"))
-  }
-  
-  resource "stackit_server" "example-server" {
-    project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    name       = "example-server"
-    boot_volume = {
-      size        = 64
-      source_type = "image"
-      source_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    }
-    availability_zone = "eu01-1"
-    machine_type      = "g2i.1"
-    keypair_name      = "example-key-pair"
-  }
 ---
 
 # stackit_key_pair (Resource)
 
 Key pair resource schema. Must have a `region` specified in the provider configuration. Allows uploading an SSH public key to be used for server authentication.
 
+## Example Usage
 
-
-### Usage with server
 ```terraform
+# Create a key pair
 resource "stackit_key_pair" "keypair" {
   name       = "example-key-pair"
   public_key = chomp(file("path/to/id_rsa.pub"))
+}
+```
+
+```terraform
+# Usage with server
+resource "stackit_key_pair" "keypair" {
+  name       = "example-key-pair"
+  public_key = chomp(file("path/to/id_rsa.pub"))
+}
+
+resource "stackit_network" "network" {
+  project_id         = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  name               = "example-network"
+  ipv4_nameservers   = ["192.0.2.0", "198.51.100.0", "203.0.113.0"]
+  ipv4_prefix_length = 24
+}
+
+resource "stackit_network_interface" "nic" {
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  network_id = stackit_network.network.network_id
 }
 
 resource "stackit_server" "example-server" {
@@ -48,18 +49,10 @@ resource "stackit_server" "example-server" {
   }
   availability_zone = "eu01-1"
   machine_type      = "g2i.1"
-  keypair_name      = "example-key-pair"
-}
-
-```
-
-## Example Usage
-
-```terraform
-# Create a key pair
-resource "stackit_key_pair" "keypair" {
-  name       = "example-key-pair"
-  public_key = chomp(file("path/to/id_rsa.pub"))
+  keypair_name      = stackit_key_pair.keypair.name
+  network_interfaces = [
+    stackit_network_interface.nic.network_interface_id
+  ]
 }
 ```
 

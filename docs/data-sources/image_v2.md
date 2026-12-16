@@ -12,11 +12,11 @@ description: |-
     boot_volume = {
       size        = 64
       source_type = "image"
-      source_id   = data.stackit_image.latest.id
+      source_id   = data.stackit_image_v2.latest.image_id
     }
   
     lifecycle {
-      ignore_changes = [boot_volume[0].source_id]
+      ignore_changes = [boot_volume.source_id]
     }
   }
   
@@ -42,11 +42,11 @@ resource "stackit_server" "example" {
   boot_volume = {
     size        = 64
     source_type = "image"
-    source_id   = data.stackit_image.latest.id
+    source_id   = data.stackit_image_v2.latest.image_id
   }
 
   lifecycle {
-    ignore_changes = [boot_volume[0].source_id]
+    ignore_changes = [boot_volume.source_id]
   }
 }
 ```

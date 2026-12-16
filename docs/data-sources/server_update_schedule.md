@@ -16,7 +16,7 @@ Server update schedule datasource schema. Must have a `region` specified in the 
 data "stackit_server_update_schedule" "example" {
   project_id         = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
   server_id          = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-  update_schedule_id = xxxxx
+  update_schedule_id = 12345
 }
 ```
 
