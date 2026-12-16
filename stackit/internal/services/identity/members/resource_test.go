@@ -15,8 +15,8 @@ func TestToUpdatePayload(t *testing.T) {
 		expected    identity.UpdateGroupMembersPayload
 	}{
 		{
-			"default_values",
-			[]MemberItem{
+			description: "default_values",
+			input: []MemberItem{
 				{
 					Id:   types.StringValue("user-id-123"),
 					Type: types.StringValue("user"),
@@ -26,7 +26,7 @@ func TestToUpdatePayload(t *testing.T) {
 					Type: types.StringValue("service_account"),
 				},
 			},
-			identity.UpdateGroupMembersPayload{
+			expected: identity.UpdateGroupMembersPayload{
 				Members: []identity.UpdateMemberRequest{
 					{
 						Id:   "user-id-123",
@@ -40,16 +40,16 @@ func TestToUpdatePayload(t *testing.T) {
 			},
 		},
 		{
-			"empty_members",
-			[]MemberItem{},
-			identity.UpdateGroupMembersPayload{
+			description: "empty_members",
+			input:       []MemberItem{},
+			expected: identity.UpdateGroupMembersPayload{
 				Members: []identity.UpdateMemberRequest{},
 			},
 		},
 		{
-			"nil_input",
-			nil,
-			identity.UpdateGroupMembersPayload{
+			description: "nil_input",
+			input:       nil,
+			expected: identity.UpdateGroupMembersPayload{
 				Members: []identity.UpdateMemberRequest{},
 			},
 		},
@@ -74,14 +74,14 @@ func TestMapMembersResponse(t *testing.T) {
 
 	tests := []struct {
 		description string
-		input       *identity.MembersResponse
+		input       *identity.ListMembersResponse
 		expected    Model
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&identity.MembersResponse{
-				Members: []identity.MemberResponse{
+			description: "default_values",
+			input: &identity.ListMembersResponse{
+				Members: []identity.Member{
 					{
 						Id:   &userId,
 						Type: &userType,
@@ -92,7 +92,7 @@ func TestMapMembersResponse(t *testing.T) {
 					},
 				},
 			},
-			Model{
+			expected: Model{
 				Members: []MemberItem{
 					{
 						Id:   types.StringValue(userId),
@@ -104,23 +104,23 @@ func TestMapMembersResponse(t *testing.T) {
 					},
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"empty_members",
-			&identity.MembersResponse{
-				Members: []identity.MemberResponse{},
+			description: "empty_members",
+			input: &identity.ListMembersResponse{
+				Members: []identity.Member{},
 			},
-			Model{
+			expected: Model{
 				Members: []MemberItem{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
