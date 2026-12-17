@@ -120,18 +120,8 @@ func (r *userDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	ctx = core.LogResponse(ctx)
 
 	model.Id = types.StringValue(fmt.Sprintf("%s,%s", orgId, userId))
-
-	if userResp.Email != nil {
-		model.Email = types.StringValue(*userResp.Email)
-	} else {
-		model.Email = types.StringNull()
-	}
-
-	if userResp.DisplayName != nil {
-		model.DisplayName = types.StringValue(*userResp.DisplayName)
-	} else {
-		model.DisplayName = types.StringNull()
-	}
+	model.Email = types.StringValue(userResp.Email)
+	model.DisplayName = types.StringValue(userResp.DisplayName)
 
 	diags = resp.State.Set(ctx, &model)
 	resp.Diagnostics.Append(diags...)
