@@ -212,7 +212,6 @@ var hibernationTypes = map[string]attr.Type{
 
 // Struct corresponding to Model.Extensions
 type extensions struct {
-	Argus                   types.Object `tfsdk:"argus"`
 	Observability           types.Object `tfsdk:"observability"`
 	ApplicationLoadBalancer types.Object `tfsdk:"application_load_balancer"`
 	ACL                     types.Object `tfsdk:"acl"`
@@ -221,7 +220,6 @@ type extensions struct {
 
 // Types corresponding to extensions
 var extensionsTypes = map[string]attr.Type{
-	"argus":                     basetypes.ObjectType{AttrTypes: argusTypes},
 	"observability":             basetypes.ObjectType{AttrTypes: observabilityTypes},
 	"application_load_balancer": basetypes.ObjectType{AttrTypes: applicationLoadBalancerTypes},
 	"acl":                       basetypes.ObjectType{AttrTypes: aclTypes},
@@ -238,18 +236,6 @@ type acl struct {
 var aclTypes = map[string]attr.Type{
 	"enabled":       basetypes.BoolType{},
 	"allowed_cidrs": basetypes.ListType{ElemType: types.StringType},
-}
-
-// Struct corresponding to extensions.Argus
-type argus struct {
-	Enabled         types.Bool   `tfsdk:"enabled"`
-	ArgusInstanceId types.String `tfsdk:"argus_instance_id"`
-}
-
-// Types corresponding to argus
-var argusTypes = map[string]attr.Type{
-	"enabled":           basetypes.BoolType{},
-	"argus_instance_id": basetypes.StringType{},
 }
 
 // Struct corresponding to extensions.applicationLoadBalancer
@@ -785,28 +771,12 @@ func (r *clusterResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Optional:    true,
 				Computed:    true,
 				Default: objectdefault.StaticValue(types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"argus":                     types.ObjectNull(argusTypes),
 					"observability":             types.ObjectNull(observabilityTypes),
 					"application_load_balancer": extensionApplicationLoadbalancerDefault,
 					"acl":                       types.ObjectNull(aclTypes),
 					"dns":                       types.ObjectNull(dnsTypes),
 				})),
 				Attributes: map[string]schema.Attribute{
-					"argus": schema.SingleNestedAttribute{
-						Description:        "A single argus block as defined below. This field is deprecated and will be removed 06 January 2026.",
-						DeprecationMessage: "Use observability instead.",
-						Optional:           true,
-						Attributes: map[string]schema.Attribute{
-							"enabled": schema.BoolAttribute{
-								Description: "Flag to enable/disable Argus extensions.",
-								Required:    true,
-							},
-							"argus_instance_id": schema.StringAttribute{
-								Description: "Argus instance ID to choose which Argus instance is used. Required when enabled is set to `true`.",
-								Optional:    true,
-							},
-						},
-					},
 					"observability": schema.SingleNestedAttribute{
 						Description: "A single observability block as defined below.",
 						Optional:    true,
@@ -954,7 +924,6 @@ func (r *clusterResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 	}
 }
 
-// The argus extension is deprecated but can still be used until it is removed on 06 January 2026.
 func (r *clusterResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var resourceModel Model
 	resp.Diagnostics.Append(req.Config.Get(ctx, &resourceModel)...)
@@ -978,10 +947,6 @@ func validateConfig(ctx context.Context, respDiags *diag.Diagnostics, model *Mod
 
 	if respDiags.HasError() {
 		return
-	}
-
-	if !utils.IsUndefined(extensions.Argus) && !utils.IsUndefined(extensions.Observability) {
-		core.LogAndAddError(ctx, respDiags, "Error configuring cluster", "You cannot provide both the `argus` and `observability` extension fields simultaneously. Please remove the deprecated `argus` field, and use `observability`.")
 	}
 }
 
@@ -1476,20 +1441,6 @@ func toExtensionsPayload(ctx context.Context, m *Model) (*ske.Extension, error) 
 		skeObservability = &ske.Observability{
 			Enabled:    observabilityEnabled,
 			InstanceId: observabilityInstanceId,
-		}
-	} else if !utils.IsUndefined(ex.Argus) { // Fallback to deprecated argus
-		argus := argus{}
-
-		diags = ex.Argus.As(ctx, &argus, basetypes.ObjectAsOptions{})
-		if diags.HasError() {
-			return nil, fmt.Errorf("converting extensions.argus object: %v", diags.Errors())
-		}
-
-		argusEnabled := argus.Enabled.ValueBool()
-		argusInstanceId := argus.ArgusInstanceId.ValueString()
-		skeObservability = &ske.Observability{
-			Enabled:    argusEnabled,
-			InstanceId: argusInstanceId,
 		}
 	}
 
@@ -2121,18 +2072,8 @@ func checkDisabledExtensions(ctx context.Context, ex *extensions) (aclDisabled, 
 	}
 
 	observability := observability{}
-	if ex.Argus.IsNull() && ex.Observability.IsNull() {
+	if ex.Observability.IsNull() {
 		observability.Enabled = types.BoolValue(false)
-	} else if !ex.Argus.IsNull() {
-		argus := argus{}
-
-		diags = ex.Argus.As(ctx, &argus, basetypes.ObjectAsOptions{})
-		if diags.HasError() {
-			return false, false, false, false, fmt.Errorf("converting extensions.argus object: %v", diags.Errors())
-		}
-
-		observability.Enabled = argus.Enabled
-		observability.InstanceId = argus.ArgusInstanceId
 	} else {
 		diags = ex.Observability.As(ctx, &observability, basetypes.ObjectAsOptions{})
 		if diags.HasError() {
@@ -2215,9 +2156,6 @@ func mapExtensions(ctx context.Context, cl *ske.Cluster, m *Model) error {
 		aclExtension = ex.ACL
 	}
 
-	// Deprecated: argus won't be received from backend. Use observabilty instead.
-	argusExtension := types.ObjectNull(argusTypes)
-
 	observabilityExtension := types.ObjectNull(observabilityTypes)
 	if cl.Extensions.Observability != nil {
 		enabled := types.BoolValue(cl.Extensions.Observability.Enabled)
@@ -2228,40 +2166,12 @@ func mapExtensions(ctx context.Context, cl *ske.Cluster, m *Model) error {
 			"instance_id": observabilityInstanceId,
 		}
 
-		argusExtensionValues := map[string]attr.Value{
-			"enabled":           enabled,
-			"argus_instance_id": observabilityInstanceId,
-		}
-
 		observabilityExtension, diags = types.ObjectValue(observabilityTypes, observabilityExtensionValues)
 		if diags.HasError() {
 			return fmt.Errorf("creating observability extension: %w", core.DiagsToError(diags))
 		}
-
-		argusExtension, diags = types.ObjectValue(argusTypes, argusExtensionValues)
-		if diags.HasError() {
-			return fmt.Errorf("creating argus extension: %w", core.DiagsToError(diags))
-		}
 	} else if observabilityDisabled && !ex.Observability.IsNull() {
 		observabilityExtension = ex.Observability
-
-		// set deprecated argus extension
-		observability := observability{}
-
-		diags = ex.Observability.As(ctx, &observability, basetypes.ObjectAsOptions{})
-		if diags.HasError() {
-			return fmt.Errorf("converting extensions.observability object: %v", diags.Errors())
-		}
-
-		argusExtensionValues := map[string]attr.Value{
-			"enabled":           observability.Enabled,
-			"argus_instance_id": observability.InstanceId,
-		}
-
-		argusExtension, diags = types.ObjectValue(argusTypes, argusExtensionValues)
-		if diags.HasError() {
-			return fmt.Errorf("creating argus extension: %w", core.DiagsToError(diags))
-		}
 	}
 
 	applicationLoadBalancerExtension := types.ObjectNull(applicationLoadBalancerTypes)
@@ -2302,25 +2212,11 @@ func mapExtensions(ctx context.Context, cl *ske.Cluster, m *Model) error {
 		dnsExtension = ex.DNS
 	}
 
-	// Deprecation: Argus was renamed to observability. Depending on which attribute was used in the terraform config the
-	// according one has to be set here.
-	var extensionsValues map[string]attr.Value
-	if utils.IsUndefined(ex.Argus) {
-		extensionsValues = map[string]attr.Value{
-			"acl":                       aclExtension,
-			"argus":                     types.ObjectNull(argusTypes),
-			"observability":             observabilityExtension,
-			"application_load_balancer": applicationLoadBalancerExtension,
-			"dns":                       dnsExtension,
-		}
-	} else {
-		extensionsValues = map[string]attr.Value{
-			"acl":                       aclExtension,
-			"argus":                     argusExtension,
-			"observability":             types.ObjectNull(observabilityTypes),
-			"application_load_balancer": applicationLoadBalancerExtension,
-			"dns":                       dnsExtension,
-		}
+	extensionsValues := map[string]attr.Value{
+		"acl":                       aclExtension,
+		"observability":             observabilityExtension,
+		"application_load_balancer": applicationLoadBalancerExtension,
+		"dns":                       dnsExtension,
 	}
 
 	extensions, diags := types.ObjectValue(extensionsTypes, extensionsValues)

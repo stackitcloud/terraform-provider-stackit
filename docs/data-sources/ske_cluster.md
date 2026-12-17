@@ -79,7 +79,6 @@ Read-Only:
 
 - `acl` (Attributes) Cluster access control configuration (see [below for nested schema](#nestedatt--extensions--acl))
 - `application_load_balancer` (Attributes) Application Load Balancer extension. (see [below for nested schema](#nestedatt--extensions--application_load_balancer))
-- `argus` (Attributes, Deprecated) A single argus block as defined below. This field is deprecated and will be removed 06 January 2026. (see [below for nested schema](#nestedatt--extensions--argus))
 - `dns` (Attributes) DNS extension configuration (see [below for nested schema](#nestedatt--extensions--dns))
 - `observability` (Attributes) A single observability block as defined below. (see [below for nested schema](#nestedatt--extensions--observability))
 
@@ -98,15 +97,6 @@ Read-Only:
 Read-Only:
 
 - `enabled` (Boolean) Enables the application load balancer extension.
-
-
-<a id="nestedatt--extensions--argus"></a>
-### Nested Schema for `extensions.argus`
-
-Read-Only:
-
-- `argus_instance_id` (String) Instance ID of argus
-- `enabled` (Boolean) Flag to enable/disable argus extensions.
 
 
 <a id="nestedatt--extensions--dns"></a>

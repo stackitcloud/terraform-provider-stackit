@@ -269,7 +269,6 @@ func TestMapFields(t *testing.T) {
 							types.StringValue("cidr1"),
 						}),
 					}),
-					"argus": types.ObjectNull(argusTypes),
 					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 						"enabled":     types.BoolValue(true),
 						"instance_id": types.StringValue("aid"),
@@ -374,7 +373,6 @@ func TestMapFields(t *testing.T) {
 						"enabled":       types.BoolValue(true),
 						"allowed_cidrs": types.ListNull(types.StringType),
 					}),
-					"argus": types.ObjectNull(argusTypes),
 					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 						"enabled":     types.BoolValue(true),
 						"instance_id": types.StringValue(""),
@@ -401,7 +399,6 @@ func TestMapFields(t *testing.T) {
 					"enabled":       types.BoolValue(false),
 					"allowed_cidrs": types.ListNull(types.StringType),
 				}),
-				"argus": types.ObjectNull(argusTypes),
 				"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 					"enabled":     types.BoolValue(false),
 					"instance_id": types.StringNull(),
@@ -442,7 +439,6 @@ func TestMapFields(t *testing.T) {
 						"enabled":       types.BoolValue(false),
 						"allowed_cidrs": types.ListNull(types.StringType),
 					}),
-					"argus": types.ObjectNull(argusTypes),
 					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 						"enabled":     types.BoolValue(false),
 						"instance_id": types.StringNull(),
@@ -471,7 +467,6 @@ func TestMapFields(t *testing.T) {
 						types.StringValue("cidr1"),
 					}),
 				}),
-				"argus": types.ObjectNull(argusTypes),
 				"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 					"enabled":     types.BoolValue(false),
 					"instance_id": types.StringValue("id"),
@@ -527,7 +522,6 @@ func TestMapFields(t *testing.T) {
 							types.StringValue("cidr1"),
 						}),
 					}),
-					"argus": types.ObjectNull(argusTypes),
 					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 						"enabled":     types.BoolValue(false),
 						"instance_id": types.StringValue("id"),
@@ -570,7 +564,6 @@ func TestMapFields(t *testing.T) {
 				Maintenance:  types.ObjectNull(maintenanceTypes),
 				Hibernations: types.ListNull(types.ObjectType{AttrTypes: hibernationTypes}),
 				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"argus":                     types.ObjectNull(argusTypes),
 					"observability":             types.ObjectNull(observabilityTypes),
 					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
 					"acl":                       types.ObjectNull(aclTypes),
@@ -796,7 +789,6 @@ func TestMapFields(t *testing.T) {
 							types.StringValue("cidr1"),
 						}),
 					}),
-					"argus": types.ObjectNull(argusTypes),
 					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 						"enabled":     types.BoolValue(true),
 						"instance_id": types.StringValue("aid"),
@@ -2729,175 +2721,6 @@ func TestSortK8sVersion(t *testing.T) {
 			})
 			if diff := cmp.Diff(expectedVersions, versions); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
-			}
-		})
-	}
-}
-
-func TestValidateConfig(t *testing.T) {
-	tests := []struct {
-		name    string
-		model   *Model
-		wantErr bool
-	}{
-		{
-			name: "argus and observability null",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":                       types.ObjectNull(aclTypes),
-					"dns":                       types.ObjectNull(dnsTypes),
-					"argus":                     types.ObjectNull(argusTypes),
-					"observability":             types.ObjectNull(observabilityTypes),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus and observability unknown",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":                       types.ObjectNull(aclTypes),
-					"dns":                       types.ObjectNull(dnsTypes),
-					"argus":                     types.ObjectUnknown(argusTypes),
-					"observability":             types.ObjectUnknown(observabilityTypes),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus null and observability set",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":   types.ObjectNull(aclTypes),
-					"dns":   types.ObjectNull(dnsTypes),
-					"argus": types.ObjectNull(argusTypes),
-					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
-						"enabled":     types.BoolValue(true),
-						"instance_id": types.StringValue("aid"),
-					}),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus null and observability unknown",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":                       types.ObjectNull(aclTypes),
-					"dns":                       types.ObjectNull(dnsTypes),
-					"argus":                     types.ObjectNull(argusTypes),
-					"observability":             types.ObjectUnknown(observabilityTypes),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus set and observability null",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl": types.ObjectNull(aclTypes),
-					"dns": types.ObjectNull(dnsTypes),
-					"argus": types.ObjectValueMust(argusTypes, map[string]attr.Value{
-						"enabled":           types.BoolValue(true),
-						"argus_instance_id": types.StringValue("aid"),
-					}),
-					"observability":             types.ObjectNull(observabilityTypes),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus set and observability unknown",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl": types.ObjectNull(aclTypes),
-					"dns": types.ObjectNull(dnsTypes),
-					"argus": types.ObjectValueMust(argusTypes, map[string]attr.Value{
-						"enabled":           types.BoolValue(true),
-						"argus_instance_id": types.StringValue("aid"),
-					}),
-					"observability":             types.ObjectUnknown(observabilityTypes),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus and observability both set",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl": types.ObjectNull(aclTypes),
-					"dns": types.ObjectNull(dnsTypes),
-					"argus": types.ObjectValueMust(argusTypes, map[string]attr.Value{
-						"enabled":           types.BoolValue(true),
-						"argus_instance_id": types.StringValue("aid"),
-					}),
-					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
-						"enabled":     types.BoolValue(true),
-						"instance_id": types.StringValue("aid"),
-					}),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: true,
-		},
-		{
-			name: "argus unknown observability null",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":                       types.ObjectNull(aclTypes),
-					"dns":                       types.ObjectNull(dnsTypes),
-					"argus":                     types.ObjectUnknown(argusTypes),
-					"observability":             types.ObjectNull(observabilityTypes),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus unknown observability set",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":   types.ObjectNull(aclTypes),
-					"dns":   types.ObjectNull(dnsTypes),
-					"argus": types.ObjectUnknown(argusTypes),
-					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
-						"enabled":     types.BoolValue(true),
-						"instance_id": types.StringValue("aid"),
-					}),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "application_load_balancer unknown",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":                       types.ObjectNull(aclTypes),
-					"dns":                       types.ObjectNull(dnsTypes),
-					"argus":                     types.ObjectNull(argusTypes),
-					"observability":             types.ObjectNull(observabilityTypes),
-					"application_load_balancer": types.ObjectUnknown(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			diags := diag.Diagnostics{}
-
-			validateConfig(ctx, &diags, tt.model)
-
-			if diags.HasError() != tt.wantErr {
-				t.Errorf("validateConfig() = %v, want %v", diags.HasError(), tt.wantErr)
 			}
 		})
 	}

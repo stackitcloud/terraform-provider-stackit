@@ -176,7 +176,6 @@ func (r *scheduleResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				},
 				Validators: []validator.String{
 					validate.Rrule(),
-					validate.NoSeparator(),
 				},
 			},
 			"enabled": schema.BoolAttribute{
