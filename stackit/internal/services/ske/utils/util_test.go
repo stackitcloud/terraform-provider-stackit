@@ -55,6 +55,28 @@ func TestIsEmptyNetwork(t *testing.T) {
 			},
 			want: false,
 		},
+		{
+			name: "only pod address ranges set",
+			input: &ske.Network{
+				PodAddressRanges: []string{"100.80.0.0/15"},
+			},
+			want: false,
+		},
+		{
+			name: "only service address ranges set",
+			input: &ske.Network{
+				ServiceAddressRanges: []string{"100.82.0.0/16"},
+			},
+			want: false,
+		},
+		{
+			name: "empty address ranges",
+			input: &ske.Network{
+				PodAddressRanges:     []string{},
+				ServiceAddressRanges: []string{},
+			},
+			want: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

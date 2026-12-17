@@ -115,6 +115,8 @@ func TestMapFields(t *testing.T) {
 					ControlPlane: &ske.V2ControlPlaneNetwork{
 						AccessScope: ske.ACCESSSCOPE_SNA.Ptr(),
 					},
+					PodAddressRanges:     []string{"100.80.0.0/15"},
+					ServiceAddressRanges: []string{"100.82.0.0/16"},
 				},
 				Name: new("name"),
 				Nodepools: []ske.Nodepool{
@@ -248,6 +250,12 @@ func TestMapFields(t *testing.T) {
 					"control_plane": types.ObjectValueMust(controlPlaneTypes, map[string]attr.Value{
 						"access_scope": types.StringValue("SNA"),
 					}),
+					"pod_address_ranges": types.ListValueMust(types.StringType, []attr.Value{
+						types.StringValue("100.80.0.0/15"),
+					}),
+					"service_address_ranges": types.ListValueMust(types.StringType, []attr.Value{
+						types.StringValue("100.82.0.0/16"),
+					}),
 				}),
 				Hibernations: types.ListValueMust(
 					types.ObjectType{AttrTypes: hibernationTypes},
@@ -321,6 +329,56 @@ func TestMapFields(t *testing.T) {
 				Extensions:            types.ObjectNull(extensionsTypes),
 				EgressAddressRanges:   types.ListNull(types.StringType),
 				PodAddressRanges:      types.ListNull(types.StringType),
+				ServiceAccountIssuer:  types.StringNull(),
+				KubernetesVersionUsed: types.StringValue(""),
+				Region:                types.StringValue(testRegion),
+				Access:                defaultAccess,
+			},
+			true,
+		},
+		{
+			"network_only_address_ranges",
+			types.ObjectNull(extensionsTypes),
+			types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
+			&ske.Cluster{
+				Name: new("name"),
+				Network: &ske.Network{
+					PodAddressRanges:     []string{"100.80.0.0/15"},
+					ServiceAddressRanges: []string{"100.82.0.0/16"},
+				},
+				Status: &ske.ClusterStatus{
+					PodAddressRanges: []string{"100.80.0.0/15"},
+				},
+				Access: &ske.Access{
+					Idp: &ske.IDP{
+						Enabled: false,
+						Type:    "stackit",
+					},
+				},
+			},
+			testRegion,
+			Model{
+				Id:          types.StringValue("pid,region,name"),
+				ProjectId:   types.StringValue("pid"),
+				Name:        types.StringValue("name"),
+				NodePools:   types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
+				Maintenance: types.ObjectNull(maintenanceTypes),
+				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
+					"id":            types.StringNull(),
+					"control_plane": types.ObjectNull(controlPlaneTypes),
+					"pod_address_ranges": types.ListValueMust(types.StringType, []attr.Value{
+						types.StringValue("100.80.0.0/15"),
+					}),
+					"service_address_ranges": types.ListValueMust(types.StringType, []attr.Value{
+						types.StringValue("100.82.0.0/16"),
+					}),
+				}),
+				Hibernations:        types.ListNull(types.ObjectType{AttrTypes: hibernationTypes}),
+				Extensions:          types.ObjectNull(extensionsTypes),
+				EgressAddressRanges: types.ListNull(types.StringType),
+				PodAddressRanges: types.ListValueMust(types.StringType, []attr.Value{
+					types.StringValue("100.80.0.0/15"),
+				}),
 				ServiceAccountIssuer:  types.StringNull(),
 				KubernetesVersionUsed: types.StringValue(""),
 				Region:                types.StringValue(testRegion),
@@ -775,6 +833,8 @@ func TestMapFields(t *testing.T) {
 					"control_plane": types.ObjectValueMust(controlPlaneTypes, map[string]attr.Value{
 						"access_scope": types.StringValue("SNA"),
 					}),
+					"pod_address_ranges":     types.ListNull(types.StringType),
+					"service_address_ranges": types.ListNull(types.StringType),
 				}),
 				Hibernations: types.ListValueMust(
 					types.ObjectType{AttrTypes: hibernationTypes},
@@ -2391,6 +2451,12 @@ func TestToNetworkPayload(t *testing.T) {
 					"control_plane": types.ObjectValueMust(controlPlaneTypes, map[string]attr.Value{
 						"access_scope": types.StringValue("SNA"),
 					}),
+					"pod_address_ranges": types.ListValueMust(types.StringType, []attr.Value{
+						types.StringValue("100.80.0.0/15"),
+					}),
+					"service_address_ranges": types.ListValueMust(types.StringType, []attr.Value{
+						types.StringValue("100.82.0.0/16"),
+					}),
 				}),
 			},
 			&ske.Network{
@@ -2398,6 +2464,8 @@ func TestToNetworkPayload(t *testing.T) {
 				ControlPlane: &ske.V2ControlPlaneNetwork{
 					AccessScope: ske.ACCESSSCOPE_SNA.Ptr(),
 				},
+				PodAddressRanges:     []string{"100.80.0.0/15"},
+				ServiceAddressRanges: []string{"100.82.0.0/16"},
 			},
 			true,
 		},
@@ -2407,8 +2475,10 @@ func TestToNetworkPayload(t *testing.T) {
 				ProjectId: types.StringValue("pid"),
 				Name:      types.StringValue("name"),
 				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
-					"id":            types.StringNull(),
-					"control_plane": types.ObjectNull(controlPlaneTypes),
+					"id":                     types.StringNull(),
+					"control_plane":          types.ObjectNull(controlPlaneTypes),
+					"pod_address_ranges":     types.ListNull(types.StringType),
+					"service_address_ranges": types.ListNull(types.StringType),
 				}),
 			},
 			&ske.Network{},
@@ -2420,13 +2490,54 @@ func TestToNetworkPayload(t *testing.T) {
 				ProjectId: types.StringValue("pid"),
 				Name:      types.StringValue("name"),
 				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
-					"id":            types.StringValue("nid"),
-					"control_plane": types.ObjectNull(controlPlaneTypes),
+					"id":                     types.StringValue("nid"),
+					"control_plane":          types.ObjectNull(controlPlaneTypes),
+					"pod_address_ranges":     types.ListNull(types.StringType),
+					"service_address_ranges": types.ListNull(types.StringType),
 				}),
 			},
 			&ske.Network{
 				Id:           new("nid"),
 				ControlPlane: nil,
+			},
+			true,
+		},
+		{
+			"only_address_ranges",
+			&Model{
+				ProjectId: types.StringValue("pid"),
+				Name:      types.StringValue("name"),
+				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
+					"id":            types.StringNull(),
+					"control_plane": types.ObjectNull(controlPlaneTypes),
+					"pod_address_ranges": types.ListValueMust(types.StringType, []attr.Value{
+						types.StringValue("10.96.0.0/12"),
+					}),
+					"service_address_ranges": types.ListValueMust(types.StringType, []attr.Value{
+						types.StringValue("10.112.0.0/16"),
+					}),
+				}),
+			},
+			&ske.Network{
+				PodAddressRanges:     []string{"10.96.0.0/12"},
+				ServiceAddressRanges: []string{"10.112.0.0/16"},
+			},
+			true,
+		},
+		{
+			"unknown_address_ranges",
+			&Model{
+				ProjectId: types.StringValue("pid"),
+				Name:      types.StringValue("name"),
+				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
+					"id":                     types.StringValue("nid"),
+					"control_plane":          types.ObjectNull(controlPlaneTypes),
+					"pod_address_ranges":     types.ListUnknown(types.StringType),
+					"service_address_ranges": types.ListUnknown(types.StringType),
+				}),
+			},
+			&ske.Network{
+				Id: new("nid"),
 			},
 			true,
 		},
