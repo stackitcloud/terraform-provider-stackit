@@ -164,6 +164,7 @@ func TestMapFields(t *testing.T) {
 						Type:    "stackit",
 					},
 				},
+				Labels: &map[string]string{"cluster-key": "cluster-val"},
 			},
 			region: testRegion,
 			expected: Model{
@@ -290,6 +291,9 @@ func TestMapFields(t *testing.T) {
 						"enabled": types.BoolValue(true),
 						"type":    types.StringValue("stackit"),
 					}),
+				}),
+				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
+					"cluster-key": types.StringValue("cluster-val"),
 				}),
 			},
 			isValid: true,
@@ -848,6 +852,10 @@ func TestMapFields(t *testing.T) {
 			if tt.isValid {
 				if tt.expected.Audit.Attributes() == nil {
 					tt.expected.Audit = types.ObjectNull(auditTypes)
+				}
+
+				if tt.expected.Labels.ElementType(context.Background()) == nil {
+					tt.expected.Labels = types.MapNull(types.StringType)
 				}
 
 				diff := cmp.Diff(state, &tt.expected)
