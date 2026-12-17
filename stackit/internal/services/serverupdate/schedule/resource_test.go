@@ -19,12 +19,12 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&serverupdate.UpdateSchedule{
+			description: "default_values",
+			input: &serverupdate.UpdateSchedule{
 				Id: 5,
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				ID:                types.StringValue("project_uid,region,server_uid,5"),
 				ProjectId:         types.StringValue("project_uid"),
 				ServerId:          types.StringValue("server_uid"),
@@ -35,19 +35,19 @@ func TestMapFields(t *testing.T) {
 				Enabled:           types.BoolValue(false),
 				MaintenanceWindow: types.Int32Value(0),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&serverupdate.UpdateSchedule{
+			description: "simple_values",
+			input: &serverupdate.UpdateSchedule{
 				Id:                5,
 				Enabled:           true,
 				Name:              "update_schedule_name_1",
 				Rrule:             "DTSTART;TZID=Europe/Sofia:20200803T023000 RRULE:FREQ=DAILY;INTERVAL=1",
 				MaintenanceWindow: 1,
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				ServerId:          types.StringValue("server_uid"),
 				ProjectId:         types.StringValue("project_uid"),
 				UpdateScheduleId:  types.Int32Value(5),
@@ -58,14 +58,14 @@ func TestMapFields(t *testing.T) {
 				MaintenanceWindow: types.Int32Value(1),
 				Region:            types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			testRegion,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			region:      testRegion,
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -102,44 +102,44 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&serverupdate.CreateUpdateSchedulePayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &serverupdate.CreateUpdateSchedulePayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Name:              types.StringValue("name"),
 				Enabled:           types.BoolValue(true),
 				Rrule:             types.StringValue("DTSTART;TZID=Europe/Sofia:20200803T023000 RRULE:FREQ=DAILY;INTERVAL=1"),
 				MaintenanceWindow: types.Int32Value(1),
 			},
-			&serverupdate.CreateUpdateSchedulePayload{
+			expected: &serverupdate.CreateUpdateSchedulePayload{
 				Name:              "name",
 				Enabled:           true,
 				Rrule:             "DTSTART;TZID=Europe/Sofia:20200803T023000 RRULE:FREQ=DAILY;INTERVAL=1",
 				MaintenanceWindow: 1,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Name:  types.StringValue(""),
 				Rrule: types.StringValue(""),
 			},
-			&serverupdate.CreateUpdateSchedulePayload{
+			expected: &serverupdate.CreateUpdateSchedulePayload{
 				Name:  "",
 				Rrule: "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -171,44 +171,44 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&serverupdate.UpdateUpdateSchedulePayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &serverupdate.UpdateUpdateSchedulePayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Name:              types.StringValue("name"),
 				Enabled:           types.BoolValue(true),
 				Rrule:             types.StringValue("DTSTART;TZID=Europe/Sofia:20200803T023000 RRULE:FREQ=DAILY;INTERVAL=1"),
 				MaintenanceWindow: types.Int32Value(1),
 			},
-			&serverupdate.UpdateUpdateSchedulePayload{
+			expected: &serverupdate.UpdateUpdateSchedulePayload{
 				Name:              "name",
 				Enabled:           true,
 				Rrule:             "DTSTART;TZID=Europe/Sofia:20200803T023000 RRULE:FREQ=DAILY;INTERVAL=1",
 				MaintenanceWindow: 1,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Name:  types.StringValue(""),
 				Rrule: types.StringValue(""),
 			},
-			&serverupdate.UpdateUpdateSchedulePayload{
+			expected: &serverupdate.UpdateUpdateSchedulePayload{
 				Name:  "",
 				Rrule: "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

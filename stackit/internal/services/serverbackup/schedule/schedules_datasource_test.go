@@ -23,22 +23,22 @@ func TestMapSchedulesDataSourceFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"empty response",
-			&serverbackup.GetBackupSchedulesResponse{
+			description: "empty response",
+			input: &serverbackup.GetBackupSchedulesResponse{
 				Items: []serverbackup.BackupSchedule{},
 			},
-			schedulesDataSourceModel{
+			expected: schedulesDataSourceModel{
 				ID:        types.StringValue("project_uid,eu01,server_uid"),
 				ProjectId: types.StringValue("project_uid"),
 				ServerId:  types.StringValue("server_uid"),
 				Items:     nil,
 				Region:    types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&serverbackup.GetBackupSchedulesResponse{
+			description: "simple_values",
+			input: &serverbackup.GetBackupSchedulesResponse{
 				Items: []serverbackup.BackupSchedule{
 					{
 						Id:      int32(5),
@@ -53,7 +53,7 @@ func TestMapSchedulesDataSourceFields(t *testing.T) {
 					},
 				},
 			},
-			schedulesDataSourceModel{
+			expected: schedulesDataSourceModel{
 				ID:        types.StringValue("project_uid,eu01,server_uid"),
 				ServerId:  types.StringValue("server_uid"),
 				ProjectId: types.StringValue("project_uid"),
@@ -72,13 +72,13 @@ func TestMapSchedulesDataSourceFields(t *testing.T) {
 				},
 				Region: types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			schedulesDataSourceModel{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    schedulesDataSourceModel{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

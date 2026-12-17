@@ -19,14 +19,14 @@ func TestEnableProject(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			false,
-			true,
+			description: "default_values",
+			enableFails: false,
+			isValid:     true,
 		},
 		{
-			"error_response",
-			true,
-			false,
+			description: "error_response",
+			enableFails: true,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -63,9 +63,9 @@ func TestEnableProjectRetriesOnConflict(t *testing.T) {
 		isValid      bool
 		wantAttempts int
 	}{
-		{"succeeds immediately", 0, true, 1},
-		{"one conflict, then success", 1, true, 2},
-		{"conflicts until the attempts are used up", enableProjectAttempts, false, enableProjectAttempts},
+		{description: "succeeds immediately", conflicts: 0, isValid: true, wantAttempts: 1},
+		{description: "one conflict, then success", conflicts: 1, isValid: true, wantAttempts: 2},
+		{description: "conflicts until the attempts are used up", conflicts: enableProjectAttempts, isValid: false, wantAttempts: enableProjectAttempts},
 	}
 
 	for _, tt := range tests {

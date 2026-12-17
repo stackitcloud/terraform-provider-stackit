@@ -22,24 +22,24 @@ func TestTimeoutHint(t *testing.T) {
 		expected    string
 	}{
 		{
-			"deadline exceeded",
-			deadlineExceeded,
-			"\nThe wait gave up after the configured `timeouts.create` of 20m0s; raise it if the operation regularly needs longer.",
+			description: "deadline exceeded",
+			ctx:         deadlineExceeded,
+			expected:    "\nThe wait gave up after the configured `timeouts.create` of 20m0s; raise it if the operation regularly needs longer.",
 		},
 		{
-			"wait failed before the deadline",
-			deadlineAhead,
-			"",
+			description: "wait failed before the deadline",
+			ctx:         deadlineAhead,
+			expected:    "",
 		},
 		{
-			"canceled",
-			canceled,
-			"",
+			description: "canceled",
+			ctx:         canceled,
+			expected:    "",
 		},
 		{
-			"no deadline",
-			context.Background(),
-			"",
+			description: "no deadline",
+			ctx:         context.Background(),
+			expected:    "",
 		},
 	}
 	for _, tt := range tests {

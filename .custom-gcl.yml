@@ -24,5 +24,8 @@ plugins:
   - module: 'github.com/stackitcloud/terraform-provider-stackit/tools'
     import: 'github.com/stackitcloud/terraform-provider-stackit/tools/linters/tfprintmetadata'
     path: ./tools
+  - module: 'github.com/stackitcloud/terraform-provider-stackit/tools'
+    import: 'github.com/stackitcloud/terraform-provider-stackit/tools/linters/composite'
+    path: ./tools
     # WARNING: when working with custom linting rules make sure to clear your cache when linting:
     # golangci-lint cache clean && make lint

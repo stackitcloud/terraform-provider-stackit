@@ -20,14 +20,14 @@ func TestMapDatasourceFields(t *testing.T) {
 		isValid  bool
 	}{
 		{
-			"default_values",
-			&dataSourceModel{
+			name: "default_values",
+			state: &dataSourceModel{
 				Id:             testId,
 				ProjectId:      testProjectId,
 				ResourcePoolId: testResourcePoolId,
 			},
-			"eu01",
-			&sfs.Share{
+			region: "eu01",
+			input: &sfs.Share{
 				ExportPolicy: *sfs.NewNullableShareExportPolicy(&sfs.ShareExportPolicy{
 					Id:   testId.ValueStringPointer(),
 					Name: new("test-policy"),
@@ -37,7 +37,7 @@ func TestMapDatasourceFields(t *testing.T) {
 				Name:                    new("test-name"),
 				SpaceHardLimitGigabytes: utils.Ptr[int32](42),
 			},
-			&dataSourceModel{
+			expected: &dataSourceModel{
 				Id:                      testId,
 				ProjectId:               testProjectId,
 				ResourcePoolId:          testResourcePoolId,
@@ -49,7 +49,7 @@ func TestMapDatasourceFields(t *testing.T) {
 				MountPath:               types.StringValue("/testmount"),
 				Region:                  testRegion,
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

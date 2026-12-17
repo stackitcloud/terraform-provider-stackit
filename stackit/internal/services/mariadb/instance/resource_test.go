@@ -58,9 +58,9 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&mariadb.Instance{},
-			Model{
+			description: "default_values",
+			input:       &mariadb.Instance{},
+			expected: Model{
 				Id:                 types.StringValue(fmt.Sprintf("pid,%s,iid", testRegion)),
 				InstanceId:         types.StringValue("iid"),
 				ProjectId:          types.StringValue("pid"),
@@ -74,11 +74,11 @@ func TestMapFields(t *testing.T) {
 				Parameters:         types.ObjectNull(parametersTypes),
 				Region:             types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&mariadb.Instance{
+			description: "simple_values",
+			input: &mariadb.Instance{
 				PlanId:             "plan",
 				CfGuid:             "cf",
 				CfSpaceGuid:        "space",
@@ -98,7 +98,7 @@ func TestMapFields(t *testing.T) {
 					"syslog":                 []string{"syslog", "syslog2"},
 				},
 			},
-			Model{
+			expected: Model{
 				Id:                 types.StringValue(fmt.Sprintf("pid,%s,iid", testRegion)),
 				InstanceId:         types.StringValue("iid"),
 				ProjectId:          types.StringValue("pid"),
@@ -112,39 +112,39 @@ func TestMapFields(t *testing.T) {
 				Parameters:         fixtureModelParameters,
 				Region:             types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			&mariadb.Instance{},
-			Model{},
-			false,
+			description: "no_resource_id",
+			input:       &mariadb.Instance{},
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"wrong_param_types_1",
-			&mariadb.Instance{
+			description: "wrong_param_types_1",
+			input: &mariadb.Instance{
 				Parameters: map[string]any{
 					"sgw_acl": true,
 				},
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 		{
-			"wrong_param_types_2",
-			&mariadb.Instance{
+			description: "wrong_param_types_2",
+			input: &mariadb.Instance{
 				Parameters: map[string]any{
 					"sgw_acl": 1,
 				},
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -181,56 +181,56 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&mariadb.CreateInstancePayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &mariadb.CreateInstancePayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Name:       types.StringValue("name"),
 				PlanId:     types.StringValue("plan"),
 				Parameters: fixtureModelParameters,
 			},
-			&mariadb.CreateInstancePayload{
+			expected: &mariadb.CreateInstancePayload{
 				InstanceName: "name",
 				Parameters:   &fixtureInstanceParameters,
 				PlanId:       "plan",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Name:       types.StringValue(""),
 				PlanId:     types.StringValue(""),
 				Parameters: fixtureNullModelParameters,
 			},
-			&mariadb.CreateInstancePayload{
+			expected: &mariadb.CreateInstancePayload{
 				InstanceName: "",
 				Parameters:   &mariadb.InstanceParameters{},
 				PlanId:       "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_parameters",
-			&Model{
+			description: "nil_parameters",
+			input: &Model{
 				Name:   types.StringValue("name"),
 				PlanId: types.StringValue("plan"),
 			},
-			&mariadb.CreateInstancePayload{
+			expected: &mariadb.CreateInstancePayload{
 				InstanceName: "name",
 				PlanId:       "plan",
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -274,50 +274,50 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&mariadb.PartialUpdateInstancePayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &mariadb.PartialUpdateInstancePayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				PlanId:     types.StringValue("plan"),
 				Parameters: fixtureModelParameters,
 			},
-			&mariadb.PartialUpdateInstancePayload{
+			expected: &mariadb.PartialUpdateInstancePayload{
 				Parameters: &fixtureInstanceParameters,
 				PlanId:     new("plan"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				PlanId:     types.StringValue(""),
 				Parameters: fixtureNullModelParameters,
 			},
-			&mariadb.PartialUpdateInstancePayload{
+			expected: &mariadb.PartialUpdateInstancePayload{
 				Parameters: &mariadb.InstanceParameters{},
 				PlanId:     new(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_parameters",
-			&Model{
+			description: "nil_parameters",
+			input: &Model{
 				PlanId: types.StringValue("plan"),
 			},
-			&mariadb.PartialUpdateInstancePayload{
+			expected: &mariadb.PartialUpdateInstancePayload{
 				PlanId: new("plan"),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

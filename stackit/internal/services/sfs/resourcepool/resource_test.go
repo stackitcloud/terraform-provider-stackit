@@ -36,16 +36,16 @@ func TestMapFields(t *testing.T) {
 		isValid  bool
 	}{
 		{
-			"default_values",
-			&Model{
+			name: "default_values",
+			state: &Model{
 				Id:        testId,
 				ProjectId: testProjectId,
 			},
-			testRegion.ValueString(),
-			&sfs.ResourcePool{
+			region: testRegion.ValueString(),
+			input: &sfs.ResourcePool{
 				Id: testResourcePoolId.ValueStringPointer(),
 			},
-			&Model{
+			expected: &Model{
 				Id:               testId,
 				ProjectId:        testProjectId,
 				ResourcePoolId:   testResourcePoolId,
@@ -57,7 +57,7 @@ func TestMapFields(t *testing.T) {
 				SizeGigabytes:    types.Int32Null(),
 				Region:           testRegion,
 			},
-			true,
+			isValid: true,
 		},
 		{
 			name: "simple_values",
@@ -129,8 +129,8 @@ func TestToCreatePayload(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			"default",
-			&Model{
+			name: "default",
+			model: &Model{
 				Id:               testId,
 				ProjectId:        testProjectId,
 				ResourcePoolId:   testResourcePoolId,
@@ -144,7 +144,7 @@ func TestToCreatePayload(t *testing.T) {
 					"name": types.StringNull(),
 				}),
 			},
-			&sfs.CreateResourcePoolPayload{
+			want: &sfs.CreateResourcePoolPayload{
 				AvailabilityZone: testAvailabilityZone.ValueString(),
 				IpAcl:            []string{"foo", "bar", "baz"},
 				Name:             "testname",
@@ -153,11 +153,11 @@ func TestToCreatePayload(t *testing.T) {
 				SnapshotPolicyId: new("snapshot-id"),
 				Labels:           &map[string]string{},
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"undefined ACL",
-			&Model{
+			name: "undefined ACL",
+			model: &Model{
 				Id:               testId,
 				ProjectId:        testProjectId,
 				ResourcePoolId:   testResourcePoolId,
@@ -167,7 +167,7 @@ func TestToCreatePayload(t *testing.T) {
 				PerformanceClass: types.StringValue("performance"),
 				SizeGigabytes:    types.Int32Value(42),
 			},
-			&sfs.CreateResourcePoolPayload{
+			want: &sfs.CreateResourcePoolPayload{
 				AvailabilityZone: testAvailabilityZone.ValueString(),
 				IpAcl:            nil,
 				Name:             "testname",
@@ -175,7 +175,7 @@ func TestToCreatePayload(t *testing.T) {
 				SizeGigabytes:    42,
 				Labels:           &map[string]string{},
 			},
-			false,
+			wantErr: false,
 		},
 	}
 	for _, tt := range tests {
@@ -201,8 +201,8 @@ func TestToUpdatePayload(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			"default",
-			&Model{
+			name: "default",
+			model: &Model{
 				Id:                  testId,
 				ProjectId:           testProjectId,
 				ResourcePoolId:      testResourcePoolId,
@@ -213,7 +213,7 @@ func TestToUpdatePayload(t *testing.T) {
 				SizeGigabytes:       types.Int32Value(42),
 				SnapshotsAreVisible: types.BoolValue(true),
 			},
-			&sfs.UpdateResourcePoolPayload{
+			want: &sfs.UpdateResourcePoolPayload{
 				IpAcl:               []string{"foo", "bar", "baz"},
 				PerformanceClass:    new("performance"),
 				SizeGigabytes:       *sfs.NewNullableInt32(utils.Ptr[int32](42)),
@@ -221,11 +221,11 @@ func TestToUpdatePayload(t *testing.T) {
 				SnapshotPolicyId:    *sfs.NewNullableString(nil),
 				Labels:              &map[string]string{},
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"undefined ACL",
-			&Model{
+			name: "undefined ACL",
+			model: &Model{
 				Id:               testId,
 				ProjectId:        testProjectId,
 				ResourcePoolId:   testResourcePoolId,
@@ -235,18 +235,18 @@ func TestToUpdatePayload(t *testing.T) {
 				PerformanceClass: types.StringValue("performance"),
 				SizeGigabytes:    types.Int32Value(42),
 			},
-			&sfs.UpdateResourcePoolPayload{
+			want: &sfs.UpdateResourcePoolPayload{
 				IpAcl:            nil,
 				PerformanceClass: new("performance"),
 				SizeGigabytes:    *sfs.NewNullableInt32(utils.Ptr[int32](42)),
 				SnapshotPolicyId: *sfs.NewNullableString(nil),
 				Labels:           &map[string]string{},
 			},
-			false,
+			wantErr: false,
 		},
 		{
-			"empty ACL",
-			&Model{
+			name: "empty ACL",
+			model: &Model{
 				Id:               testId,
 				ProjectId:        testProjectId,
 				ResourcePoolId:   testResourcePoolId,
@@ -256,14 +256,14 @@ func TestToUpdatePayload(t *testing.T) {
 				PerformanceClass: types.StringValue("performance"),
 				SizeGigabytes:    types.Int32Value(42),
 			},
-			&sfs.UpdateResourcePoolPayload{
+			want: &sfs.UpdateResourcePoolPayload{
 				IpAcl:            []string{},
 				PerformanceClass: new("performance"),
 				SizeGigabytes:    *sfs.NewNullableInt32(utils.Ptr[int32](42)),
 				SnapshotPolicyId: *sfs.NewNullableString(nil),
 				Labels:           &map[string]string{},
 			},
-			false,
+			wantErr: false,
 		},
 	}
 	for _, tt := range tests {

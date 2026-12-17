@@ -34,14 +34,14 @@ func TestMapFields(t *testing.T) {
 		isValid  bool
 	}{
 		{
-			"default_values",
-			&Model{
+			name: "default_values",
+			state: &Model{
 				Id:             testId,
 				ProjectId:      testProjectId,
 				ResourcePoolId: testResourcePoolId,
 			},
-			"eu01",
-			&sfs.Share{
+			region: "eu01",
+			input: &sfs.Share{
 				Id:   testShareId.ValueStringPointer(),
 				Name: new("testname"),
 				ExportPolicy: *sfs.NewNullableShareExportPolicy(&sfs.ShareExportPolicy{
@@ -49,7 +49,7 @@ func TestMapFields(t *testing.T) {
 				}),
 				SpaceHardLimitGigabytes: utils.Ptr[int32](42),
 			},
-			&Model{
+			expected: &Model{
 				Id:                      testId,
 				ProjectId:               testProjectId,
 				ResourcePoolId:          testResourcePoolId,
@@ -60,7 +60,7 @@ func TestMapFields(t *testing.T) {
 				SpaceHardLimitGigabytes: types.Int32Value(42),
 				Region:                  types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
 			name: "simple_values",
@@ -120,8 +120,8 @@ func TestToCreatePayload(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			"default",
-			&Model{
+			name: "default",
+			model: &Model{
 				Id:                      testId,
 				ProjectId:               testProjectId,
 				ResourcePoolId:          testResourcePoolId,
@@ -130,13 +130,13 @@ func TestToCreatePayload(t *testing.T) {
 				ExportPolicyName:        testPolicyName,
 				SpaceHardLimitGigabytes: types.Int32Value(42),
 			},
-			&sfs.CreateSharePayload{
+			want: &sfs.CreateSharePayload{
 				ExportPolicyName:        *sfs.NewNullableString(new("test-policy")),
 				Name:                    "testname",
 				SpaceHardLimitGigabytes: 42,
 				Labels:                  &map[string]string{},
 			},
-			false,
+			wantErr: false,
 		},
 	}
 	for _, tt := range tests {
@@ -164,8 +164,8 @@ func TestToUpdatePayload(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			"default",
-			&Model{
+			name: "default",
+			model: &Model{
 				Id:                      testId,
 				ProjectId:               testProjectId,
 				ResourcePoolId:          testResourcePoolId,
@@ -174,12 +174,12 @@ func TestToUpdatePayload(t *testing.T) {
 				SpaceHardLimitGigabytes: types.Int32Value(42),
 				ExportPolicyName:        testPolicyName,
 			},
-			&sfs.UpdateSharePayload{
+			want: &sfs.UpdateSharePayload{
 				ExportPolicyName:        *sfs.NewNullableString(testPolicyName.ValueStringPointer()),
 				SpaceHardLimitGigabytes: *sfs.NewNullableInt32(utils.Ptr[int32](42)),
 				Labels:                  &map[string]string{},
 			},
-			false,
+			wantErr: false,
 		},
 	}
 	for _, tt := range tests {

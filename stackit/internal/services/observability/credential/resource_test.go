@@ -16,12 +16,12 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"ok",
-			&observabilitySdk.Credentials{
+			description: "ok",
+			input: &observabilitySdk.Credentials{
 				Username: "username",
 				Password: "password",
 			},
-			Model{
+			expected: Model{
 				Id:                types.StringValue("pid,iid,username"),
 				ProjectId:         types.StringValue("pid"),
 				InstanceId:        types.StringValue("iid"),
@@ -29,28 +29,28 @@ func TestMapFields(t *testing.T) {
 				Password:          types.StringValue("password"),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"response_nil_fail",
-			nil,
-			Model{},
-			false,
+			description: "response_nil_fail",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"response_fields_nil_fail",
-			&observabilitySdk.Credentials{
+			description: "response_fields_nil_fail",
+			input: &observabilitySdk.Credentials{
 				Password: "",
 				Username: "",
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 		{
-			"no_resource_id",
-			&observabilitySdk.Credentials{},
-			Model{},
-			false,
+			description: "no_resource_id",
+			input:       &observabilitySdk.Credentials{},
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

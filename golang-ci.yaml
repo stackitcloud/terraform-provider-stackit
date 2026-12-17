@@ -17,6 +17,7 @@ linters:
     - tfstateremove # custom local linter
     - tfclientcollection # custom local linter
     - tfprintmetadata # custom local linter
+    - composite # custom local linter
     - bodyclose
     - depguard
     - errorlint
@@ -59,6 +60,9 @@ linters:
       tfprintmetadata:
         type: module
         description: "A custom local linter, checking that testutil.PrintMetadata is called as the first thing in all TestAcc test cases"
+      composite:
+        type: module
+        description: "Enforces that struct literals always specify field keys"
     depguard:
       rules:
         main:

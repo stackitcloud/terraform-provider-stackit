@@ -152,38 +152,38 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&kms.CreateWrappingKeyPayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &kms.CreateWrappingKeyPayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				DisplayName: types.StringValue("name"),
 			},
-			&kms.CreateWrappingKeyPayload{
+			expected: &kms.CreateWrappingKeyPayload{
 				DisplayName: "name",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields",
-			&Model{
+			description: "null_fields",
+			input: &Model{
 				DisplayName: types.StringValue(""),
 				Description: types.StringValue(""),
 			},
-			&kms.CreateWrappingKeyPayload{
+			expected: &kms.CreateWrappingKeyPayload{
 				DisplayName: "",
 				Description: new(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

@@ -251,9 +251,9 @@ func buildFilter(ctx context.Context, value types.Object) (string, error) {
 		name  string
 		value types.Int64
 	}{
-		{"disk", filter.Disk},
-		{"ram", filter.RAM},
-		{"vcpus", filter.VCPU},
+		{name: "disk", value: filter.Disk},
+		{name: "ram", value: filter.RAM},
+		{name: "vcpus", value: filter.VCPU},
 	} {
 		if !field.value.IsNull() && !field.value.IsUnknown() {
 			conditions = append(conditions, fmt.Sprintf("%s == %d", field.name, field.value.ValueInt64()))

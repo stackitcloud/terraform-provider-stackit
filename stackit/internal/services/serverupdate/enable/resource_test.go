@@ -23,35 +23,35 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&serverupdate.GetUpdateServiceResponse{},
-			Model{
+			description: "default_values",
+			input:       &serverupdate.GetUpdateServiceResponse{},
+			expected: Model{
 				Id:        types.StringValue(id),
 				ProjectId: types.StringValue("pid"),
 				ServerId:  types.StringValue("sid"),
 				Region:    types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&serverupdate.GetUpdateServiceResponse{
+			description: "simple_values",
+			input: &serverupdate.GetUpdateServiceResponse{
 				Enabled: utils.Ptr(true),
 			},
-			Model{
+			expected: Model{
 				Id:        types.StringValue(id),
 				ProjectId: types.StringValue("pid"),
 				ServerId:  types.StringValue("sid"),
 				Region:    types.StringValue("eu01"),
 				Enabled:   types.BoolValue(true),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

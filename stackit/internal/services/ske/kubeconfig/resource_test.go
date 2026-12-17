@@ -20,12 +20,12 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"simple_values",
-			&ske.Kubeconfig{
+			description: "simple_values",
+			input: &ske.Kubeconfig{
 				ExpirationTimestamp: new(time.Date(2024, 2, 7, 16, 42, 12, 0, time.UTC)),
 				Kubeconfig:          new("kubeconfig"),
 			},
-			Model{
+			expected: Model{
 				ClusterName:   types.StringValue("name"),
 				ProjectId:     types.StringValue("pid"),
 				Kubeconfig:    types.StringValue("kubeconfig"),
@@ -36,27 +36,27 @@ func TestMapFields(t *testing.T) {
 				CreationTime:  types.StringValue("2024-02-05T14:40:12Z"),
 				Region:        types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"empty_kubeconfig",
-			&ske.Kubeconfig{},
-			Model{},
-			false,
+			description: "empty_kubeconfig",
+			input:       &ske.Kubeconfig{},
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_kubeconfig_field",
-			&ske.Kubeconfig{
+			description: "no_kubeconfig_field",
+			input: &ske.Kubeconfig{
 				ExpirationTimestamp: new(time.Date(2024, 2, 7, 16, 42, 12, 0, time.UTC)),
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -94,26 +94,26 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&ske.CreateKubeconfigPayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &ske.CreateKubeconfigPayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Expiration: types.Int64Value(3600),
 			},
-			&ske.CreateKubeconfigPayload{
+			expected: &ske.CreateKubeconfigPayload{
 				ExpirationSeconds: new("3600"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

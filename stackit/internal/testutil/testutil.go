@@ -264,11 +264,11 @@ func (b *ConfigBuilder) BuildProviderConfig() string {
 		Experiments         []string
 		ServiceAccountToken string
 	}{
-		b.region,
-		b.enableBetaResources,
-		setEndpoints,
-		b.experiments,
-		b.serviceAccountToken,
+		Region:              b.region,
+		EnableBetaResources: b.enableBetaResources,
+		Endpoints:           setEndpoints,
+		Experiments:         b.experiments,
+		ServiceAccountToken: b.serviceAccountToken,
 	}
 
 	err := parsed.Execute(&bs, data)

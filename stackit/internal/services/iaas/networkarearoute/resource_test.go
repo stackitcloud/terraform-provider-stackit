@@ -184,20 +184,20 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&ModelV1{
+			description: "default_ok",
+			input: &ModelV1{
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
 					"key1": types.StringValue("value1"),
 					"key2": types.StringValue("value2"),
 				}),
 			},
-			&iaas.UpdateNetworkAreaRoutePayload{
+			expected: &iaas.UpdateNetworkAreaRoutePayload{
 				Labels: map[string]any{
 					"key1": "value1",
 					"key2": "value2",
 				},
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

@@ -19,28 +19,28 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			Model{
+			description: "default_values",
+			state: Model{
 				Name: types.StringValue("name"),
 			},
-			&iaas.Keypair{
+			input: &iaas.Keypair{
 				Name: new("name"),
 			},
-			Model{
+			expected: Model{
 				Id:          types.StringValue("name"),
 				Name:        types.StringValue("name"),
 				PublicKey:   types.StringValue(""),
 				Fingerprint: types.StringNull(),
 				Labels:      types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			Model{
+			description: "simple_values",
+			state: Model{
 				Name: types.StringValue("name"),
 			},
-			&iaas.Keypair{
+			input: &iaas.Keypair{
 				Name:        new("name"),
 				PublicKey:   "public_key",
 				Fingerprint: new("fingerprint"),
@@ -48,7 +48,7 @@ func TestMapFields(t *testing.T) {
 					"key": "value",
 				},
 			},
-			Model{
+			expected: Model{
 				Id:          types.StringValue("name"),
 				Name:        types.StringValue("name"),
 				PublicKey:   types.StringValue("public_key"),
@@ -57,45 +57,45 @@ func TestMapFields(t *testing.T) {
 					"key": types.StringValue("value"),
 				}),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"empty_labels",
-			Model{
+			description: "empty_labels",
+			state: Model{
 				Name: types.StringValue("name"),
 			},
-			&iaas.Keypair{
+			input: &iaas.Keypair{
 				Name:        new("name"),
 				PublicKey:   "public_key",
 				Fingerprint: new("fingerprint"),
 				Labels:      map[string]any{},
 			},
-			Model{
+			expected: Model{
 				Id:          types.StringValue("name"),
 				Name:        types.StringValue("name"),
 				PublicKey:   types.StringValue("public_key"),
 				Fingerprint: types.StringValue("fingerprint"),
 				Labels:      types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"response_nil_fail",
-			Model{},
-			nil,
-			Model{},
-			false,
+			description: "response_nil_fail",
+			state:       Model{},
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			Model{},
-			&iaas.Keypair{
+			description: "no_resource_id",
+			state:       Model{},
+			input: &iaas.Keypair{
 				PublicKey:   "public_key",
 				Fingerprint: new("fingerprint"),
 				Labels:      map[string]any{},
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -127,8 +127,8 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Name:      types.StringValue("name"),
 				PublicKey: types.StringValue("public_key"),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
@@ -136,7 +136,7 @@ func TestToCreatePayload(t *testing.T) {
 					"key2": types.StringValue("value2"),
 				}),
 			},
-			&iaas.CreateKeyPairPayload{
+			expected: &iaas.CreateKeyPairPayload{
 				Name:      new("name"),
 				PublicKey: "public_key",
 				Labels: map[string]any{
@@ -144,7 +144,7 @@ func TestToCreatePayload(t *testing.T) {
 					"key2": "value2",
 				},
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -176,8 +176,8 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Name:      types.StringValue("name"),
 				PublicKey: types.StringValue("public_key"),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
@@ -185,13 +185,13 @@ func TestToUpdatePayload(t *testing.T) {
 					"key2": types.StringValue("value2"),
 				}),
 			},
-			&iaas.UpdateKeyPairPayload{
+			expected: &iaas.UpdateKeyPairPayload{
 				Labels: map[string]any{
 					"key1": "value1",
 					"key2": "value2",
 				},
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

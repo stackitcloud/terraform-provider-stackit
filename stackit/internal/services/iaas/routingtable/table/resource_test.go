@@ -24,16 +24,16 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			Model{
+			description: "default_values",
+			state: Model{
 				OrganizationId: types.StringValue("oid"),
 				NetworkAreaId:  types.StringValue("aid"),
 			},
-			&iaas.RoutingTable{
+			input: &iaas.RoutingTable{
 				Id:   new("rtid"),
 				Name: "default_values",
 			},
-			Model{
+			expected: Model{
 				Id:             types.StringValue(id),
 				OrganizationId: types.StringValue("oid"),
 				RoutingTableId: types.StringValue("rtid"),
@@ -42,15 +42,15 @@ func TestMapFields(t *testing.T) {
 				Labels:         types.MapNull(types.StringType),
 				Region:         types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"values_ok",
-			Model{
+			description: "values_ok",
+			state: Model{
 				OrganizationId: types.StringValue("oid"),
 				NetworkAreaId:  types.StringValue("aid"),
 			},
-			&iaas.RoutingTable{
+			input: &iaas.RoutingTable{
 				Id:          new("rtid"),
 				Name:        "values_ok",
 				Description: new("Description"),
@@ -58,7 +58,7 @@ func TestMapFields(t *testing.T) {
 					"key": "value",
 				},
 			},
-			Model{
+			expected: Model{
 				Id:             types.StringValue(id),
 				OrganizationId: types.StringValue("oid"),
 				RoutingTableId: types.StringValue("rtid"),
@@ -70,33 +70,33 @@ func TestMapFields(t *testing.T) {
 					"key": types.StringValue("value"),
 				}),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"response_fields_nil_fail",
-			Model{},
-			&iaas.RoutingTable{
+			description: "response_fields_nil_fail",
+			state:       Model{},
+			input: &iaas.RoutingTable{
 				Id: nil,
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 		{
-			"response_nil_fail",
-			Model{},
-			nil,
-			Model{},
-			false,
+			description: "response_nil_fail",
+			state:       Model{},
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			Model{
+			description: "no_resource_id",
+			state: Model{
 				OrganizationId: types.StringValue("oid"),
 				NetworkAreaId:  types.StringValue("naid"),
 			},
-			&iaas.RoutingTable{},
-			Model{},
-			false,
+			input:    &iaas.RoutingTable{},
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -179,8 +179,8 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Description: types.StringValue("Description"),
 				Name:        types.StringValue("default_ok"),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
@@ -190,7 +190,7 @@ func TestToUpdatePayload(t *testing.T) {
 				DynamicRoutes: types.BoolValue(false),
 				SystemRoutes:  types.BoolValue(false),
 			},
-			&iaas.UpdateRoutingTableOfAreaPayload{
+			expected: &iaas.UpdateRoutingTableOfAreaPayload{
 				Description: new("Description"),
 				Name:        new("default_ok"),
 				Labels: map[string]any{
@@ -200,7 +200,7 @@ func TestToUpdatePayload(t *testing.T) {
 				DynamicRoutes: new(false),
 				SystemRoutes:  new(false),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

@@ -225,8 +225,8 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Name: types.StringValue("name"),
 				SecurityGroupIds: types.ListValueMust(types.StringType, []attr.Value{
 					types.StringValue("sg1"),
@@ -237,7 +237,7 @@ func TestToCreatePayload(t *testing.T) {
 				}),
 				Security: types.BoolValue(true),
 			},
-			&iaas.CreateNicPayload{
+			expected: &iaas.CreateNicPayload{
 				Name: new("name"),
 				SecurityGroups: []string{
 					"sg1",
@@ -250,11 +250,11 @@ func TestToCreatePayload(t *testing.T) {
 				},
 				NicSecurity: new(true),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"empty_allowed_addresses",
-			&Model{
+			description: "empty_allowed_addresses",
+			input: &Model{
 				Name: types.StringValue("name"),
 				SecurityGroupIds: types.ListValueMust(types.StringType, []attr.Value{
 					types.StringValue("sg1"),
@@ -263,7 +263,7 @@ func TestToCreatePayload(t *testing.T) {
 
 				AllowedAddresses: types.ListNull(types.StringType),
 			},
-			&iaas.CreateNicPayload{
+			expected: &iaas.CreateNicPayload{
 				Name: new("name"),
 				SecurityGroups: []string{
 					"sg1",
@@ -271,7 +271,7 @@ func TestToCreatePayload(t *testing.T) {
 				},
 				AllowedAddresses: nil,
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -303,8 +303,8 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Name: types.StringValue("name"),
 				SecurityGroupIds: types.ListValueMust(types.StringType, []attr.Value{
 					types.StringValue("sg1"),
@@ -315,7 +315,7 @@ func TestToUpdatePayload(t *testing.T) {
 				}),
 				Security: types.BoolValue(true),
 			},
-			&iaas.UpdateNicPayload{
+			expected: &iaas.UpdateNicPayload{
 				Name: new("name"),
 				SecurityGroups: []string{
 					"sg1",
@@ -328,11 +328,11 @@ func TestToUpdatePayload(t *testing.T) {
 				},
 				NicSecurity: new(true),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"empty_allowed_addresses",
-			&Model{
+			description: "empty_allowed_addresses",
+			input: &Model{
 				Name: types.StringValue("name"),
 				SecurityGroupIds: types.ListValueMust(types.StringType, []attr.Value{
 					types.StringValue("sg1"),
@@ -341,7 +341,7 @@ func TestToUpdatePayload(t *testing.T) {
 
 				AllowedAddresses: types.ListNull(types.StringType),
 			},
-			&iaas.UpdateNicPayload{
+			expected: &iaas.UpdateNicPayload{
 				Name: new("name"),
 				SecurityGroups: []string{
 					"sg1",
@@ -349,7 +349,7 @@ func TestToUpdatePayload(t *testing.T) {
 				},
 				AllowedAddresses: []iaas.AllowedAddressesInner{},
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

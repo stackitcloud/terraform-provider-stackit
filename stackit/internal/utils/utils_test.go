@@ -29,46 +29,46 @@ func TestReconcileStrLists(t *testing.T) {
 		expected    []string
 	}{
 		{
-			"empty lists",
-			[]string{},
-			[]string{},
-			[]string{},
+			description: "empty lists",
+			list1:       []string{},
+			list2:       []string{},
+			expected:    []string{},
 		},
 		{
-			"list1 empty",
-			[]string{},
-			[]string{"a", "b", "c"},
-			[]string{"a", "b", "c"},
+			description: "list1 empty",
+			list1:       []string{},
+			list2:       []string{"a", "b", "c"},
+			expected:    []string{"a", "b", "c"},
 		},
 		{
-			"list2 empty",
-			[]string{"a", "b", "c"},
-			[]string{},
-			[]string{},
+			description: "list2 empty",
+			list1:       []string{"a", "b", "c"},
+			list2:       []string{},
+			expected:    []string{},
 		},
 		{
-			"no common elements",
-			[]string{"a", "b", "c"},
-			[]string{"d", "e", "f"},
-			[]string{"d", "e", "f"},
+			description: "no common elements",
+			list1:       []string{"a", "b", "c"},
+			list2:       []string{"d", "e", "f"},
+			expected:    []string{"d", "e", "f"},
 		},
 		{
-			"common elements",
-			[]string{"d", "a", "c"},
-			[]string{"b", "c", "d", "e"},
-			[]string{"d", "c", "b", "e"},
+			description: "common elements",
+			list1:       []string{"d", "a", "c"},
+			list2:       []string{"b", "c", "d", "e"},
+			expected:    []string{"d", "c", "b", "e"},
 		},
 		{
-			"common elements with empty string",
-			[]string{"d", "", "c"},
-			[]string{"", "c", "d"},
-			[]string{"d", "", "c"},
+			description: "common elements with empty string",
+			list1:       []string{"d", "", "c"},
+			list2:       []string{"", "c", "d"},
+			expected:    []string{"d", "", "c"},
 		},
 		{
-			"common elements with duplicates",
-			[]string{"a", "b", "c", "c"},
-			[]string{"b", "c", "d", "e"},
-			[]string{"b", "c", "c", "d", "e"},
+			description: "common elements with duplicates",
+			list1:       []string{"a", "b", "c", "c"},
+			list2:       []string{"b", "c", "d", "e"},
+			expected:    []string{"b", "c", "c", "d", "e"},
 		},
 	}
 	for _, tt := range tests {
@@ -194,29 +194,29 @@ func TestIsLegacyProjectRole(t *testing.T) {
 		expected    bool
 	}{
 		{
-			"non legacy role",
-			"owner",
-			false,
+			description: "non legacy role",
+			role:        "owner",
+			expected:    false,
 		},
 		{
-			"leagcy role",
-			"project.owner",
-			true,
+			description: "leagcy role",
+			role:        "project.owner",
+			expected:    true,
 		},
 		{
-			"leagcy role 2",
-			"project.admin",
-			true,
+			description: "leagcy role 2",
+			role:        "project.admin",
+			expected:    true,
 		},
 		{
-			"leagcy role 3",
-			"project.member",
-			true,
+			description: "leagcy role 3",
+			role:        "project.member",
+			expected:    true,
 		},
 		{
-			"leagcy role 4",
-			"project.auditor",
-			true,
+			description: "leagcy role 4",
+			role:        "project.auditor",
+			expected:    true,
 		},
 	}
 
@@ -363,59 +363,59 @@ func TestCheckListRemoval(t *testing.T) {
 		expectedAdjustedResp bool
 	}{
 		{
-			"config and plan are the same - no change",
-			types.ListValueMust(types.StringType, []attr.Value{
+			description: "config and plan are the same - no change",
+			configModelList: types.ListValueMust(types.StringType, []attr.Value{
 				types.StringValue("value1"),
 			}),
-			types.ListValueMust(types.StringType, []attr.Value{
+			planModelList: types.ListValueMust(types.StringType, []attr.Value{
 				types.StringValue("value1"),
 			}),
-			path.Root("allowed_addresses"),
-			types.StringType,
-			false,
-			false,
+			path:                 path.Root("allowed_addresses"),
+			listType:             types.StringType,
+			createEmptyList:      false,
+			expectedAdjustedResp: false,
 		},
 		{
-			"list was removed from config",
-			types.ListNull(types.StringType),
-			types.ListValueMust(types.StringType, []attr.Value{
+			description:     "list was removed from config",
+			configModelList: types.ListNull(types.StringType),
+			planModelList: types.ListValueMust(types.StringType, []attr.Value{
 				types.StringValue("value1"),
 			}),
-			path.Root("allowed_addresses"),
-			types.StringType,
-			false,
-			true,
+			path:                 path.Root("allowed_addresses"),
+			listType:             types.StringType,
+			createEmptyList:      false,
+			expectedAdjustedResp: true,
 		},
 		{
-			"list was added to config",
-			types.ListValueMust(types.StringType, []attr.Value{
+			description: "list was added to config",
+			configModelList: types.ListValueMust(types.StringType, []attr.Value{
 				types.StringValue("value1"),
 			}),
-			types.ListNull(types.StringType),
-			path.Root("allowed_addresses"),
-			types.StringType,
-			false,
-			false,
+			planModelList:        types.ListNull(types.StringType),
+			path:                 path.Root("allowed_addresses"),
+			listType:             types.StringType,
+			createEmptyList:      false,
+			expectedAdjustedResp: false,
 		},
 		{
-			"no list provided at all",
-			types.ListNull(types.StringType),
-			types.ListNull(types.StringType),
-			path.Root("allowed_addresses"),
-			types.StringType,
-			false,
-			false,
+			description:          "no list provided at all",
+			configModelList:      types.ListNull(types.StringType),
+			planModelList:        types.ListNull(types.StringType),
+			path:                 path.Root("allowed_addresses"),
+			listType:             types.StringType,
+			createEmptyList:      false,
+			expectedAdjustedResp: false,
 		},
 		{
-			"create empty list test - list was removed from config",
-			types.ListNull(types.StringType),
-			types.ListValueMust(types.StringType, []attr.Value{
+			description:     "create empty list test - list was removed from config",
+			configModelList: types.ListNull(types.StringType),
+			planModelList: types.ListValueMust(types.StringType, []attr.Value{
 				types.StringValue("value1"),
 			}),
-			path.Root("allowed_addresses"),
-			types.StringType,
-			true,
-			true,
+			path:                 path.Root("allowed_addresses"),
+			listType:             types.StringType,
+			createEmptyList:      true,
+			expectedAdjustedResp: true,
 		},
 	}
 	for _, tt := range tests {
@@ -432,7 +432,7 @@ func TestCheckListRemoval(t *testing.T) {
 			}
 
 			// set input planModelList to plan
-			if diags := plan.Set(context.Background(), model{tt.planModelList}); diags.HasError() {
+			if diags := plan.Set(context.Background(), model{AllowedAddresses: tt.planModelList}); diags.HasError() {
 				t.Fatalf("cannot create test model: %v", diags)
 			}
 
@@ -568,10 +568,10 @@ func TestJoin(t *testing.T) {
 		parts []types.String
 		want  types.String
 	}{
-		{"non-empty list", []types.String{types.StringValue("foo"), types.StringValue("bar"), types.StringValue("baz")}, types.StringValue("foo,bar,baz")},
-		{"empty list", []types.String{}, types.StringValue("")},
-		{"single element list", []types.String{types.StringValue("foo")}, types.StringValue("foo")},
-		{"list with empty elements", []types.String{types.StringValue("foo"), types.StringNull(), types.StringValue("baz")}, types.StringValue("foo,baz")},
+		{name: "non-empty list", parts: []types.String{types.StringValue("foo"), types.StringValue("bar"), types.StringValue("baz")}, want: types.StringValue("foo,bar,baz")},
+		{name: "empty list", parts: []types.String{}, want: types.StringValue("")},
+		{name: "single element list", parts: []types.String{types.StringValue("foo")}, want: types.StringValue("foo")},
+		{name: "list with empty elements", parts: []types.String{types.StringValue("foo"), types.StringNull(), types.StringValue("baz")}, want: types.StringValue("foo,baz")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -595,11 +595,11 @@ func TestCoalesce(t *testing.T) {
 		vals []attr.Value
 		want attr.Value
 	}{
-		{"list with all defined elements", []attr.Value{foo, bar, baz}, foo},
-		{"empty list", []attr.Value{}, nil},
-		{"first element undefined", []attr.Value{null, bar, baz}, bar},
-		{"first and second element undefined", []attr.Value{null, null, baz}, baz},
-		{"all elements undefined", []attr.Value{null, null, null}, nil},
+		{name: "list with all defined elements", vals: []attr.Value{foo, bar, baz}, want: foo},
+		{name: "empty list", vals: []attr.Value{}, want: nil},
+		{name: "first element undefined", vals: []attr.Value{null, bar, baz}, want: bar},
+		{name: "first and second element undefined", vals: []attr.Value{null, null, baz}, want: baz},
+		{name: "all elements undefined", vals: []attr.Value{null, null, null}, want: nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

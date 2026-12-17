@@ -25,9 +25,9 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values_ok",
-			&Model{},
-			&loadbalancer.CreateLoadBalancerPayload{
+			description: "default_values_ok",
+			input:       &Model{},
+			expected: &loadbalancer.CreateLoadBalancerPayload{
 				ExternalAddress: nil,
 				Listeners:       nil,
 				Name:            nil,
@@ -41,11 +41,11 @@ func TestToCreatePayload(t *testing.T) {
 				},
 				TargetPools: nil,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values_ok",
-			&Model{
+			description: "simple_values_ok",
+			input: &Model{
 				ExternalAddress: types.StringValue("external_address"),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
 					"env": types.StringValue("prod"),
@@ -138,7 +138,7 @@ func TestToCreatePayload(t *testing.T) {
 					}),
 				}),
 			},
-			&loadbalancer.CreateLoadBalancerPayload{
+			expected: &loadbalancer.CreateLoadBalancerPayload{
 				ExternalAddress: new("external_address"),
 				Labels:          new(map[string]string{"env": "prod"}),
 				Listeners: []loadbalancer.Listener{
@@ -222,11 +222,11 @@ func TestToCreatePayload(t *testing.T) {
 					},
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ephemeral_address_omits_external_address",
-			&Model{
+			description: "ephemeral_address_omits_external_address",
+			input: &Model{
 				ExternalAddress: types.StringValue("external_address"),
 				Options: types.ObjectValueMust(
 					optionsTypes,
@@ -239,18 +239,18 @@ func TestToCreatePayload(t *testing.T) {
 					},
 				),
 			},
-			&loadbalancer.CreateLoadBalancerPayload{
+			expected: &loadbalancer.CreateLoadBalancerPayload{
 				ExternalAddress: nil,
 				Options: &loadbalancer.LoadBalancerOptions{
 					AccessControl:    &loadbalancer.LoadbalancerOptionAccessControl{},
 					EphemeralAddress: new(true),
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"service_plan_ok",
-			&Model{
+			description: "service_plan_ok",
+			input: &Model{
 				PlanId:          types.StringValue("p10"),
 				ExternalAddress: types.StringValue("external_address"),
 				Listeners: types.ListValueMust(types.ObjectType{AttrTypes: listenerTypes}, []attr.Value{
@@ -329,7 +329,7 @@ func TestToCreatePayload(t *testing.T) {
 					}),
 				}),
 			},
-			&loadbalancer.CreateLoadBalancerPayload{
+			expected: &loadbalancer.CreateLoadBalancerPayload{
 				PlanId:          new("p10"),
 				ExternalAddress: nil,
 				Listeners: []loadbalancer.Listener{
@@ -395,13 +395,13 @@ func TestToCreatePayload(t *testing.T) {
 					},
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -439,8 +439,8 @@ func TestMapFields(t *testing.T) {
 		isValid                 bool
 	}{
 		{
-			"default_values_ok",
-			&loadbalancer.LoadBalancer{
+			description: "default_values_ok",
+			input: &loadbalancer.LoadBalancer{
 				ExternalAddress: nil,
 				Listeners:       nil,
 				Name:            new("name"),
@@ -457,9 +457,9 @@ func TestMapFields(t *testing.T) {
 				},
 				TargetPools: nil,
 			},
-			nil,
-			testRegion,
-			&Model{
+			modelPrivateNetworkOnly: nil,
+			region:                  testRegion,
+			expected: &Model{
 				Id:              types.StringValue(id),
 				ProjectId:       types.StringValue("pid"),
 				Errors:          types.SetNull(types.ObjectType{AttrTypes: errorsTypes}),
@@ -491,11 +491,11 @@ func TestMapFields(t *testing.T) {
 				TargetPools:                 types.ListNull(types.ObjectType{AttrTypes: targetPoolTypes}),
 				Region:                      types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values_ok",
-			&loadbalancer.LoadBalancer{
+			description: "simple_values_ok",
+			input: &loadbalancer.LoadBalancer{
 				ExternalAddress: new("external_address"),
 				Labels:          new(map[string]string{"env": "prod"}),
 				Listeners: []loadbalancer.Listener{
@@ -585,9 +585,9 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			nil,
-			testRegion,
-			&Model{
+			modelPrivateNetworkOnly: nil,
+			region:                  testRegion,
+			expected: &Model{
 				Id:              types.StringValue(id),
 				ProjectId:       types.StringValue("pid"),
 				Errors:          types.SetNull(types.ObjectType{AttrTypes: errorsTypes}),
@@ -685,11 +685,11 @@ func TestMapFields(t *testing.T) {
 				}),
 				Region: types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"errors_mapped_ok",
-			&loadbalancer.LoadBalancer{
+			description: "errors_mapped_ok",
+			input: &loadbalancer.LoadBalancer{
 				Errors: []loadbalancer.LoadBalancerError{
 					{
 						Description: new("floating ip missing"),
@@ -702,9 +702,9 @@ func TestMapFields(t *testing.T) {
 					Observability: &loadbalancer.LoadbalancerOptionObservability{},
 				},
 			},
-			nil,
-			testRegion,
-			&Model{
+			modelPrivateNetworkOnly: nil,
+			region:                  testRegion,
+			expected: &Model{
 				Id:        types.StringValue(id),
 				ProjectId: types.StringValue("pid"),
 				Errors: types.SetValueMust(types.ObjectType{AttrTypes: errorsTypes}, []attr.Value{
@@ -741,11 +741,11 @@ func TestMapFields(t *testing.T) {
 					}),
 				}),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values_ok_with_null_private_network_only_response",
-			&loadbalancer.LoadBalancer{
+			description: "simple_values_ok_with_null_private_network_only_response",
+			input: &loadbalancer.LoadBalancer{
 				ExternalAddress: new("external_address"),
 				Listeners: []loadbalancer.Listener{
 					{
@@ -810,9 +810,9 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			new(false),
-			testRegion,
-			&Model{
+			modelPrivateNetworkOnly: new(false),
+			region:                  testRegion,
+			expected: &Model{
 				Id:              types.StringValue(id),
 				ProjectId:       types.StringValue("pid"),
 				Errors:          types.SetNull(types.ObjectType{AttrTypes: errorsTypes}),
@@ -896,23 +896,23 @@ func TestMapFields(t *testing.T) {
 				}),
 				Region: types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			nil,
-			testRegion,
-			&Model{},
-			false,
+			description:             "nil_response",
+			input:                   nil,
+			modelPrivateNetworkOnly: nil,
+			region:                  testRegion,
+			expected:                &Model{},
+			isValid:                 false,
 		},
 		{
-			"no_name",
-			&loadbalancer.LoadBalancer{},
-			nil,
-			testRegion,
-			&Model{},
-			false,
+			description:             "no_name",
+			input:                   &loadbalancer.LoadBalancer{},
+			modelPrivateNetworkOnly: nil,
+			region:                  testRegion,
+			expected:                &Model{},
+			isValid:                 false,
 		},
 	}
 	for _, tt := range tests {
@@ -1134,9 +1134,9 @@ func Test_toUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values_ok",
-			&Model{},
-			&loadbalancer.UpdateLoadBalancerPayload{
+			description: "default_values_ok",
+			input:       &Model{},
+			expected: &loadbalancer.UpdateLoadBalancerPayload{
 				ExternalAddress: nil,
 				Listeners:       nil,
 				Name:            nil,
@@ -1150,14 +1150,14 @@ func Test_toUpdatePayload(t *testing.T) {
 				},
 				TargetPools: nil,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"default_values_with_version_ok",
-			&Model{
+			description: "default_values_with_version_ok",
+			input: &Model{
 				Version: types.StringValue("lb-1"),
 			},
-			&loadbalancer.UpdateLoadBalancerPayload{
+			expected: &loadbalancer.UpdateLoadBalancerPayload{
 				ExternalAddress: nil,
 				Listeners:       nil,
 				Name:            nil,
@@ -1172,11 +1172,11 @@ func Test_toUpdatePayload(t *testing.T) {
 				TargetPools: nil,
 				Version:     new("lb-1"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values_ok",
-			&Model{
+			description: "simple_values_ok",
+			input: &Model{
 				ExternalAddress: types.StringValue("external_address"),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
 					"env": types.StringValue("prod"),
@@ -1269,7 +1269,7 @@ func Test_toUpdatePayload(t *testing.T) {
 					}),
 				}),
 			},
-			&loadbalancer.UpdateLoadBalancerPayload{
+			expected: &loadbalancer.UpdateLoadBalancerPayload{
 				ExternalAddress: new("external_address"),
 				Labels:          new(map[string]string{"env": "prod"}),
 				Listeners: []loadbalancer.Listener{
@@ -1353,11 +1353,11 @@ func Test_toUpdatePayload(t *testing.T) {
 					},
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ephemeral_address_omits_external_address_on_update",
-			&Model{
+			description: "ephemeral_address_omits_external_address_on_update",
+			input: &Model{
 				ExternalAddress: types.StringValue("1.2.3.4"),
 				Options: types.ObjectValueMust(
 					optionsTypes,
@@ -1370,18 +1370,18 @@ func Test_toUpdatePayload(t *testing.T) {
 					},
 				),
 			},
-			&loadbalancer.UpdateLoadBalancerPayload{
+			expected: &loadbalancer.UpdateLoadBalancerPayload{
 				ExternalAddress: nil,
 				Options: &loadbalancer.LoadBalancerOptions{
 					AccessControl:    &loadbalancer.LoadbalancerOptionAccessControl{},
 					EphemeralAddress: new(true),
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ephemeral_and_private_network_only_fails",
-			&Model{
+			description: "ephemeral_and_private_network_only_fails",
+			input: &Model{
 				Options: types.ObjectValueMust(
 					optionsTypes,
 					map[string]attr.Value{
@@ -1393,12 +1393,12 @@ func Test_toUpdatePayload(t *testing.T) {
 					},
 				),
 			},
-			nil,
-			false,
+			expected: nil,
+			isValid:  false,
 		},
 		{
-			"service_plan_ok",
-			&Model{
+			description: "service_plan_ok",
+			input: &Model{
 				PlanId:          types.StringValue("p10"),
 				ExternalAddress: types.StringValue("external_address"),
 				Listeners: types.ListValueMust(types.ObjectType{AttrTypes: listenerTypes}, []attr.Value{
@@ -1477,7 +1477,7 @@ func Test_toUpdatePayload(t *testing.T) {
 					}),
 				}),
 			},
-			&loadbalancer.UpdateLoadBalancerPayload{
+			expected: &loadbalancer.UpdateLoadBalancerPayload{
 				PlanId:          new("p10"),
 				ExternalAddress: nil,
 				Listeners: []loadbalancer.Listener{
@@ -1543,13 +1543,13 @@ func Test_toUpdatePayload(t *testing.T) {
 					},
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

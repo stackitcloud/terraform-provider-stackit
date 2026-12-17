@@ -337,62 +337,62 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			[]string{},
-			&postgresflex.CreateUserPayload{
+			description: "default_values",
+			input:       &Model{},
+			inputRoles:  []string{},
+			expected: &postgresflex.CreateUserPayload{
 				Roles: []string{},
 				Name:  "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"default_values",
-			&Model{
+			description: "default_values",
+			input: &Model{
 				Username: types.StringValue("username"),
 			},
-			[]string{
+			inputRoles: []string{
 				"role_1",
 				"role_2",
 			},
-			&postgresflex.CreateUserPayload{
+			expected: &postgresflex.CreateUserPayload{
 				Roles: []string{
 					"role_1",
 					"role_2",
 				},
 				Name: "username",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Username: types.StringNull(),
 			},
-			[]string{
+			inputRoles: []string{
 				"",
 			},
-			&postgresflex.CreateUserPayload{
+			expected: &postgresflex.CreateUserPayload{
 				Roles: []string{
 					"",
 				},
 				Name: "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			[]string{},
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			inputRoles:  []string{},
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_roles",
-			&Model{},
-			nil,
-			nil,
-			false,
+			description: "nil_roles",
+			input:       &Model{},
+			inputRoles:  nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -425,60 +425,60 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			[]string{},
-			&postgresflex.PartialUpdateUserPayload{
+			description: "default_values",
+			input:       &Model{},
+			inputRoles:  []string{},
+			expected: &postgresflex.PartialUpdateUserPayload{
 				Roles: []string{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"default_values",
-			&Model{
+			description: "default_values",
+			input: &Model{
 				Username: types.StringValue("username"),
 			},
-			[]string{
+			inputRoles: []string{
 				"role_1",
 				"role_2",
 			},
-			&postgresflex.PartialUpdateUserPayload{
+			expected: &postgresflex.PartialUpdateUserPayload{
 				Name: new("username"),
 				Roles: []string{
 					"role_1",
 					"role_2",
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Username: types.StringNull(),
 			},
-			[]string{
+			inputRoles: []string{
 				"",
 			},
-			&postgresflex.PartialUpdateUserPayload{
+			expected: &postgresflex.PartialUpdateUserPayload{
 				Roles: []string{
 					"",
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			[]string{},
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			inputRoles:  []string{},
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_roles",
-			&Model{},
-			nil,
-			nil,
-			false,
+			description: "nil_roles",
+			input:       &Model{},
+			inputRoles:  nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

@@ -22,35 +22,35 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&serverbackup.GetBackupServiceResponse{},
-			Model{
+			description: "default_values",
+			input:       &serverbackup.GetBackupServiceResponse{},
+			expected: Model{
 				Id:        types.StringValue(id),
 				ProjectId: types.StringValue("pid"),
 				ServerId:  types.StringValue("sid"),
 				Region:    types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&serverbackup.GetBackupServiceResponse{
+			description: "simple_values",
+			input: &serverbackup.GetBackupServiceResponse{
 				Enabled: new(true),
 			},
-			Model{
+			expected: Model{
 				Id:        types.StringValue(id),
 				ProjectId: types.StringValue("pid"),
 				ServerId:  types.StringValue("sid"),
 				Region:    types.StringValue("eu01"),
 				Enabled:   types.BoolValue(true),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

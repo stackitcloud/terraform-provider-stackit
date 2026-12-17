@@ -22,16 +22,16 @@ func TestMapDataSourceFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			DataSourceModel{
+			description: "default_values",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 			},
-			&rabbitmq.CredentialsResponse{
+			input: &rabbitmq.CredentialsResponse{
 				Id:  "cid",
 				Raw: &rabbitmq.RawCredentials{},
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:           types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId: types.StringValue("cid"),
 				InstanceId:   types.StringValue("iid"),
@@ -48,15 +48,15 @@ func TestMapDataSourceFields(t *testing.T) {
 				Uris:         types.ListNull(types.StringType),
 				Username:     types.StringValue(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			DataSourceModel{
+			description: "simple_values",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 			},
-			&rabbitmq.CredentialsResponse{
+			input: &rabbitmq.CredentialsResponse{
 				Id: "cid",
 				Raw: &rabbitmq.RawCredentials{
 					Credentials: rabbitmq.Credentials{
@@ -82,7 +82,7 @@ func TestMapDataSourceFields(t *testing.T) {
 					},
 				},
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:           types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId: types.StringValue("cid"),
 				InstanceId:   types.StringValue("iid"),
@@ -108,11 +108,11 @@ func TestMapDataSourceFields(t *testing.T) {
 				}),
 				Username: types.StringValue("username"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"hosts_uris_unordered",
-			DataSourceModel{
+			description: "hosts_uris_unordered",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 				Hosts: types.ListValueMust(types.StringType, []attr.Value{
@@ -131,7 +131,7 @@ func TestMapDataSourceFields(t *testing.T) {
 					types.StringValue("http_api_uri_1"),
 				}),
 			},
-			&rabbitmq.CredentialsResponse{
+			input: &rabbitmq.CredentialsResponse{
 				Id: "cid",
 				Raw: &rabbitmq.RawCredentials{
 					Credentials: rabbitmq.Credentials{
@@ -160,7 +160,7 @@ func TestMapDataSourceFields(t *testing.T) {
 					},
 				},
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:           types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId: types.StringValue("cid"),
 				InstanceId:   types.StringValue("iid"),
@@ -189,15 +189,15 @@ func TestMapDataSourceFields(t *testing.T) {
 				}),
 				Username: types.StringValue("username"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			DataSourceModel{
+			description: "null_fields_and_int_conversions",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 			},
-			&rabbitmq.CredentialsResponse{
+			input: &rabbitmq.CredentialsResponse{
 				Id: "cid",
 				Raw: &rabbitmq.RawCredentials{
 					Credentials: rabbitmq.Credentials{
@@ -214,7 +214,7 @@ func TestMapDataSourceFields(t *testing.T) {
 					},
 				},
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:           types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId: types.StringValue("cid"),
 				InstanceId:   types.StringValue("iid"),
@@ -231,39 +231,39 @@ func TestMapDataSourceFields(t *testing.T) {
 				Uris:         types.ListValueMust(types.StringType, []attr.Value{}),
 				Username:     types.StringValue(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			DataSourceModel{
+			description: "nil_response",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 			},
-			nil,
-			DataSourceModel{},
-			false,
+			input:    nil,
+			expected: DataSourceModel{},
+			isValid:  false,
 		},
 		{
-			"no_resource_id",
-			DataSourceModel{
+			description: "no_resource_id",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 			},
-			&rabbitmq.CredentialsResponse{},
-			DataSourceModel{},
-			false,
+			input:    &rabbitmq.CredentialsResponse{},
+			expected: DataSourceModel{},
+			isValid:  false,
 		},
 		{
-			"nil_raw_credential",
-			DataSourceModel{
+			description: "nil_raw_credential",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 			},
-			&rabbitmq.CredentialsResponse{
+			input: &rabbitmq.CredentialsResponse{
 				Id: "cid",
 			},
-			DataSourceModel{},
-			false,
+			expected: DataSourceModel{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
