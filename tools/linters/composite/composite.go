@@ -38,8 +38,9 @@ func run(pass *analysis.Pass) (any, error) {
 			return
 		}
 
-		for _, elt := range lit.Elts {
-			if _, ok := elt.(*ast.KeyValueExpr); !ok {
+		// only the first occurence must be checked here since golang does not allow mixing keyed and positional arguments
+		if len(lit.Elts) >= 1 {
+			if _, ok := lit.Elts[0].(*ast.KeyValueExpr); !ok {
 				pass.Reportf(lit.Pos(), "%s: struct literal must specify field keys", analyzerName)
 				return
 			}

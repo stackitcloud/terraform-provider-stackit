@@ -27,6 +27,7 @@ func failingCases() {
 		ID   int
 		Name string
 	}{1, "Alice"}
+	_ = []User{{ID: 1, Name: "Alice"}, {2, "Bob"}} // want "composite: struct literal must specify field keys"
 	_ = []User{{1, "Alice"}}                       // want "composite: struct literal must specify field keys"
 	_ = []*User{{1, "Alice"}}                      // want "composite: struct literal must specify field keys"
 	_ = map[string]User{"first": {1, "Alice"}}     // want "composite: struct literal must specify field keys"
