@@ -15,19 +15,19 @@ require (
 	github.com/hashicorp/terraform-plugin-log v0.11.0
 	github.com/hashicorp/terraform-plugin-testing v1.16.0
 	github.com/stackitcloud/stackit-sdk-go/core v0.27.2
-	github.com/stackitcloud/stackit-sdk-go/services/alb v0.21.0
-	github.com/stackitcloud/stackit-sdk-go/services/albwaf v0.13.8
+	github.com/stackitcloud/stackit-sdk-go/services/alb v0.21.1
+	github.com/stackitcloud/stackit-sdk-go/services/albwaf v0.14.0
 	github.com/stackitcloud/stackit-sdk-go/services/automation v0.4.0
-	github.com/stackitcloud/stackit-sdk-go/services/cdn v1.23.2
+	github.com/stackitcloud/stackit-sdk-go/services/cdn v1.24.0
 	github.com/stackitcloud/stackit-sdk-go/services/certificates v1.10.3
 	github.com/stackitcloud/stackit-sdk-go/services/dns v0.26.3
 	github.com/stackitcloud/stackit-sdk-go/services/dremio v0.8.3
 	github.com/stackitcloud/stackit-sdk-go/services/edge v0.14.3
 	github.com/stackitcloud/stackit-sdk-go/services/git v0.16.3
-	github.com/stackitcloud/stackit-sdk-go/services/iaas v1.16.4
+	github.com/stackitcloud/stackit-sdk-go/services/iaas v1.17.0
 	github.com/stackitcloud/stackit-sdk-go/services/intake v0.12.3
 	github.com/stackitcloud/stackit-sdk-go/services/kms v1.14.3
-	github.com/stackitcloud/stackit-sdk-go/services/loadbalancer v1.17.3
+	github.com/stackitcloud/stackit-sdk-go/services/loadbalancer v1.18.0
 	github.com/stackitcloud/stackit-sdk-go/services/logme v1.6.2
 	github.com/stackitcloud/stackit-sdk-go/services/logs v0.13.3
 	github.com/stackitcloud/stackit-sdk-go/services/mariadb v1.4.2
