@@ -266,21 +266,6 @@ func (r *clusterDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				Description: "A single extensions block as defined below",
 				Computed:    true,
 				Attributes: map[string]schema.Attribute{
-					"argus": schema.SingleNestedAttribute{
-						Description:        "A single argus block as defined below. This field is deprecated and will be removed 06 January 2026.",
-						DeprecationMessage: "Use observability instead.",
-						Computed:           true,
-						Attributes: map[string]schema.Attribute{
-							"enabled": schema.BoolAttribute{
-								Description: "Flag to enable/disable argus extensions.",
-								Computed:    true,
-							},
-							"argus_instance_id": schema.StringAttribute{
-								Description: "Instance ID of argus",
-								Computed:    true,
-							},
-						},
-					},
 					"observability": schema.SingleNestedAttribute{
 						Description: "A single observability block as defined below.",
 						Computed:    true,
