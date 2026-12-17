@@ -52,7 +52,7 @@ resource "stackit_server" "server" {
   boot_volume = {
     size                  = 32
     source_type           = "image"
-    source_id             = "7b10e105-295b-4369-b6e0-567ec940a02b"
+    source_id             = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
     delete_on_termination = "true"
   }
   network_interfaces = [stackit_network_interface.network_interface.network_interface_id]

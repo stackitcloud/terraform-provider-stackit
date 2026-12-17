@@ -2,10 +2,11 @@ resource "stackit_volume_automation" "example" {
   project_id  = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
   template_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
   name        = "example-volume-automation"
-  description = "Creates daily volume snapshots and keeps the last 7."
+  description = "Creates daily recovery points for all volumes with specified label"
   input = jsonencode({
     kind                = "VolumeRecoveryPointManagement"
     inheritVolumeLabels = false
+    recoveryPointName   = "example-name-001"
     recoveryPointLabels = {
       "exampleLabelKey1" = "exampleLabelValue1"
       "exampleLabelKey2" = "exampleLabelValue2"

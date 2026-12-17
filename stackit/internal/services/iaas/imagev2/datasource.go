@@ -170,11 +170,11 @@ func (d *imageDataV2Source) Schema(_ context.Context, _ datasource.SchemaRequest
 			"  boot_volume = {\n"+
 			"    size        = 64\n"+
 			"    source_type = \"image\"\n"+
-			"    source_id   = data.stackit_image.latest.id\n"+
+			"    source_id   = data.stackit_image_v2.latest.image_id\n"+
 			"  }\n"+
 			"\n"+
 			"  lifecycle {\n"+
-			"    ignore_changes = [boot_volume[0].source_id]\n"+
+			"    ignore_changes = [boot_volume.source_id]\n"+
 			"  }\n"+
 			"}\n"+
 			"```\n\n"+

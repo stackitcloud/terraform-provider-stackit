@@ -94,7 +94,7 @@ This guide explains how to configure the STACKIT Loadbalancer product to send me
      boot_volume = {
        size        = 64
        source_type = "image"
-       source_id   = "7b10e105-295b-4369-b6e0-567ec940a02b" // Ubuntu 24.04
+       source_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
      }
      availability_zone = "eu01-1"
      machine_type      = "g2i.1"
