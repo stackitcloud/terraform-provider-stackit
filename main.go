@@ -3,14 +3,17 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"regexp"
+	"syscall"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6/tf6server"
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit"
 )
@@ -42,25 +45,37 @@ func main() {
 		}
 
 		filePath := filepath.Join(homeDir, ".stackit", "tf-debug-reattach.json")
+		defer os.Remove(filePath)
 
 		// create parent directory in case it doesn't exist
 		if err := os.MkdirAll(filepath.Dir(filePath), 0o700); err != nil {
 			log.Fatalf("failed to create directory: %v", err)
 		}
 
-		// Pipe stdout to intercept TF_REATTACH_PROVIDERS automatically
-		r, w, _ := os.Pipe()
+		r, w, err := os.Pipe()
+		if err != nil {
+			log.Fatalf("failed to create pipe: %v", err)
+		}
+
 		origStdout := os.Stdout
 		os.Stdout = w
+
+		defer func() {
+			os.Stdout = origStdout
+			_ = w.Close()
+			_ = r.Close()
+		}()
 
 		go func() {
 			re := regexp.MustCompile(`TF_REATTACH_PROVIDERS='([^']+)'`)
 			scanner := bufio.NewScanner(r)
+
 			for scanner.Scan() {
 				line := scanner.Text()
+
 				_, err := fmt.Fprintln(origStdout, line) // Keep stdout still visible in IDE/console
 				if err != nil {
-					log.Fatal(err.Error())
+					return
 				}
 
 				if matches := re.FindStringSubmatch(line); len(matches) > 1 {
@@ -68,10 +83,23 @@ func main() {
 				}
 			}
 
-			if err := scanner.Err(); err != nil {
-				log.Fatal(err.Error())
+			if err := scanner.Err(); err != nil && !errors.Is(err, os.ErrClosed) {
+				log.Printf("failed to read from pipe: %v", err)
 			}
 		}()
+
+		err = tf6server.Serve(
+			"registry.terraform.io/stackitcloud/stackit",
+			providerserver.NewProtocol6(stackit.New(version)()),
+			tf6server.WithManagedDebug(),
+			tf6server.WithManagedDebugStopSignals([]os.Signal{os.Interrupt, syscall.SIGTERM}),
+		)
+
+		if err != nil {
+			log.Fatal(err.Error())
+		}
+
+		return
 	}
 
 	err := providerserver.Serve(context.Background(), stackit.New(version), providerserver.ServeOpts{

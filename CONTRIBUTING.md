@@ -183,16 +183,15 @@ There are two ways to debug the STACKIT Terraform provider.
 
 **Option 1: Debugging as [documented by Hashicorp](https://developer.hashicorp.com/terraform/plugin/debugging#running-terraform-with-a-provider-in-debug-mode).**
 
-To debug the terraform provider, execute the following steps:
-* install the compiled terraform provider to binary path defined in the .terraformrc file
-* run the terraform provider from your IDE with the `-debug` flag set
+To debug the Terraform provider, execute the following steps:
+* run the Terraform provider from your IDE with the `-debug` flag set
 * The provider will emit the setting for the env variable `TF_REATTACH_PROVIDERS`, e.g.
 
 ```shell
 	TF_REATTACH_PROVIDERS='{"registry.terraform.io/stackitcloud/stackit":{"Protocol":"grpc","ProtocolVersion":6,"Pid":123456,"Test":true,"Addr":{"Network":"unix","String":"/tmp/plugin47110815"}}}'
 ```
 
-Starting terraform with this environment variable set will automatically connect to the running IDE session, instead of starting a new GRPC server with the plugin. This allows to set
+Starting Terraform with this environment variable set will automatically connect to the running IDE session, instead of starting a new GRPC server with the plugin. This allows to set
 breakpoints and inspect the state of the provider.
 
 **Option 2: STACKIT-specific Terraform wrapper script**
