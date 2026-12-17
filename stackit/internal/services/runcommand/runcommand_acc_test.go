@@ -50,6 +50,7 @@ func TestAccRunCommandAction(t *testing.T) {
 		"owner_email":         config.StringVariable(testutil.TestProjectServiceAccountEmail),
 		"server_name":         config.StringVariable(fmt.Sprintf("tf-acc-srv-%s", randSuffix)),
 		"network_name":        config.StringVariable(fmt.Sprintf("tf-acc-net-%s", randSuffix)),
+		"security_group_name": config.StringVariable(fmt.Sprintf("tf-acc-sg-%s", randSuffix)),
 		"machine_type":        config.StringVariable("s3i.2"),
 		"region":              config.StringVariable(testutil.Region),
 		"availability_zone":   config.StringVariable("eu01-1"),
@@ -71,7 +72,17 @@ func TestAccRunCommandAction(t *testing.T) {
 				ConfigVariables: testConfigVars,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("stackit_resourcemanager_project.project", "project_id"),
-					resource.TestCheckResourceAttr("stackit_network_interface.nic", "security", "false"),
+					resource.TestCheckResourceAttr("stackit_network_interface.nic", "security", "true"),
+					resource.TestCheckResourceAttrPair("stackit_network_interface.nic", "security_group_ids.0", "stackit_security_group.sg", "security_group_id"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.dhcp_egress", "direction", "egress"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.dhcp_egress", "protocol.name", "udp"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.dhcp_egress", "port_range.min", "67"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.dhcp_egress", "port_range.max", "67"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.agent_metadata_egress", "direction", "egress"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.agent_metadata_egress", "protocol.name", "tcp"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.agent_metadata_egress", "ip_range", "169.254.169.254/32"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.agent_metadata_egress", "port_range.min", "80"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.agent_metadata_egress", "port_range.max", "80"),
 					func(s *terraform.State) error {
 						rs, ok := s.RootModule().Resources["stackit_resourcemanager_project.project"]
 						if !ok {

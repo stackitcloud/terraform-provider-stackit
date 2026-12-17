@@ -7,9 +7,46 @@ resource "stackit_network" "example" {
   name       = "example-network"
 }
 
-resource "stackit_network_interface" "example" {
+# The run command agent needs egress to the metadata service (169.254.169.254, TCP 80)
+# and egress UDP 67 for DHCP.
+resource "stackit_security_group" "example" {
   project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-  network_id = stackit_network.example.network_id
+  name       = "example-run-command"
+}
+
+resource "stackit_security_group_rule" "dhcp" {
+  project_id        = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  security_group_id = stackit_security_group.example.security_group_id
+  direction         = "egress"
+  ether_type        = "IPv4"
+  protocol = {
+    name = "udp"
+  }
+  port_range = {
+    min = 67
+    max = 67
+  }
+}
+
+resource "stackit_security_group_rule" "run_command_agent" {
+  project_id        = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  security_group_id = stackit_security_group.example.security_group_id
+  direction         = "egress"
+  ether_type        = "IPv4"
+  ip_range          = "169.254.169.254/32"
+  protocol = {
+    name = "tcp"
+  }
+  port_range = {
+    min = 80
+    max = 80
+  }
+}
+
+resource "stackit_network_interface" "example" {
+  project_id         = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  network_id         = stackit_network.example.network_id
+  security_group_ids = [stackit_security_group.example.security_group_id]
 }
 
 resource "stackit_server" "example" {
