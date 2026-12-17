@@ -147,15 +147,12 @@ func (a *runCommandAction) Invoke(ctx context.Context, req action.InvokeRequest,
 
 	// Retry on 404: the Run Command agent returns 404 until it is installed and ready on the server.
 	// There is no dedicated readiness endpoint, so we poll CreateCommand until it succeeds.
-	// Other errors (e.g. transport errors) are not retried: CreateCommand is not idempotent and the
-	// command may already have been submitted, so a retry could execute it twice on the server.
 	createResp, err := providerUtils.RetryRequest(ctx,
 		a.client.CreateCommand(ctx, projectId, serverId, region).CreateCommandPayload(*payload).Execute,
 		providerUtils.RetryConfig{
-			Attempts:               60,
-			Delay:                  10 * time.Second,
-			RetryStatusCodes:       []int{http.StatusNotFound},
-			RetryOnlyOnStatusCodes: true,
+			Attempts:         60,
+			Delay:            10 * time.Second,
+			RetryStatusCodes: []int{http.StatusNotFound},
 		},
 	)
 	if err != nil {

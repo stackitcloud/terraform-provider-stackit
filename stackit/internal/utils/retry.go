@@ -22,13 +22,10 @@ type RetryConfig struct {
 	// "attempt" starts at 1 (representing the delay after the 1st failed try).
 	Backoff func(attempt int) time.Duration
 
-	// RetryStatusCodes defines a list with HTTP Status codes on which the request should be retried
+	// RetryStatusCodes defines a list with HTTP Status codes on which the request should be retried.
+	// Only API errors with one of these status codes are retried; any other error (e.g. transport errors)
+	// is returned immediately.
 	RetryStatusCodes []int
-
-	// RetryOnlyOnStatusCodes restricts retries to API errors whose status code is listed in RetryStatusCodes.
-	// By default, errors that are not API errors (e.g. transport errors) are retried as well. Set this to true
-	// for non-idempotent requests, where retrying on an unknown outcome could execute the operation twice.
-	RetryOnlyOnStatusCodes bool
 }
 
 // RetryRequest executes fn up to config.Attempts times until it succeeds or context is canceled.
@@ -59,12 +56,9 @@ func RetryRequest[T any](ctx context.Context, fn func() (*T, error), config Retr
 
 		lastErr = err
 
-		// Extract status code and verify if it's in the allowed list
-		if oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok {
-			if !slices.Contains(config.RetryStatusCodes, oapiErr.StatusCode) {
-				return nil, err
-			}
-		} else if config.RetryOnlyOnStatusCodes {
+		// Only retry API errors whose status code is in the allowed list
+		oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err)
+		if !ok || !slices.Contains(config.RetryStatusCodes, oapiErr.StatusCode) {
 			return nil, err
 		}
 
