@@ -56,7 +56,7 @@ func TestProviderConfigure_WifFederatedTokenPath(t *testing.T) {
 		},
 	}
 
-	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(tokenServer.Close)
@@ -66,6 +66,7 @@ func TestProviderConfigure_WifFederatedTokenPath(t *testing.T) {
 			t.Parallel()
 
 			ctx := context.Background()
+
 			tokenPath := filepath.Join(t.TempDir(), "federated-token")
 			if tt.createFile {
 				if err := os.WriteFile(tokenPath, []byte(tt.fileContent), 0o600); err != nil {
@@ -74,8 +75,10 @@ func TestProviderConfigure_WifFederatedTokenPath(t *testing.T) {
 			}
 
 			p := &Provider{version: "test"}
+
 			var schemaResp provider.SchemaResponse
 			p.Schema(ctx, provider.SchemaRequest{}, &schemaResp)
+
 			if schemaResp.Diagnostics.HasError() {
 				t.Fatalf("unexpected schema diagnostics: %v", schemaResp.Diagnostics)
 			}
@@ -89,6 +92,7 @@ func TestProviderConfigure_WifFederatedTokenPath(t *testing.T) {
 			for name, attrType := range objType.AttributeTypes {
 				attrValues[name] = tftypes.NewValue(attrType, nil)
 			}
+
 			attrValues["service_account_email"] = tftypes.NewValue(tftypes.String, "test-sa@stackit.cloud")
 			attrValues["service_account_federated_token_path"] = tftypes.NewValue(tftypes.String, tokenPath)
 			attrValues["token_custom_endpoint"] = tftypes.NewValue(tftypes.String, tokenServer.URL)
@@ -100,6 +104,7 @@ func TestProviderConfigure_WifFederatedTokenPath(t *testing.T) {
 					Raw:    rawConfig,
 				},
 			}
+
 			var resp provider.ConfigureResponse
 
 			p.Configure(ctx, req, &resp)
@@ -108,6 +113,7 @@ func TestProviderConfigure_WifFederatedTokenPath(t *testing.T) {
 				t.Fatalf("Configure() diagnostics error = %v, wantErr = %v, diagnostics = %v",
 					resp.Diagnostics.HasError(), tt.wantConfigErr, resp.Diagnostics)
 			}
+
 			if !tt.wantConfigErr {
 				if resp.ResourceData == nil || resp.DataSourceData == nil || resp.EphemeralResourceData == nil {
 					t.Fatalf("expected provider data to be populated on Configure()")
