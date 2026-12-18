@@ -194,8 +194,8 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"ok",
-			&Model{
+			description: "ok",
+			input: &Model{
 				Id:          types.StringValue("pid,iid"),
 				ProjectId:   types.StringValue("pid"),
 				ImageId:     types.StringValue("iid"),
@@ -223,7 +223,7 @@ func TestToCreatePayload(t *testing.T) {
 					"key": types.StringValue("value"),
 				}),
 			},
-			&iaas.CreateImagePayload{
+			expected: &iaas.CreateImagePayload{
 				Name:        "name",
 				DiskFormat:  "format",
 				MinDiskSize: new(int64(1)),
@@ -248,7 +248,7 @@ func TestToCreatePayload(t *testing.T) {
 					"key": "value",
 				},
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -280,8 +280,8 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Id:          types.StringValue("pid,iid"),
 				ProjectId:   types.StringValue("pid"),
 				ImageId:     types.StringValue("iid"),
@@ -309,7 +309,7 @@ func TestToUpdatePayload(t *testing.T) {
 					"key": types.StringValue("value"),
 				}),
 			},
-			&iaas.UpdateImagePayload{
+			expected: &iaas.UpdateImagePayload{
 				Name:        new("name"),
 				MinDiskSize: new(int64(1)),
 				MinRam:      new(int64(1)),
@@ -333,7 +333,7 @@ func TestToUpdatePayload(t *testing.T) {
 					"key": "value",
 				},
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

@@ -106,7 +106,7 @@ func (r *affinityGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 	description := "Affinity Group schema."
 	resp.Schema = schema.Schema{
 		Description:         description,
-		MarkdownDescription: description + "\n\n" + exampleUsageWithServer + policies,
+		MarkdownDescription: description,
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "Terraform's internal resource identifier. It is structured as \"`project_id`,`region`,`affinity_group_id`\".",

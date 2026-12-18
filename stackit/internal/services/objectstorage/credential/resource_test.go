@@ -29,9 +29,9 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&objectstorage.CreateAccessKeyResponse{},
-			Model{
+			description: "default_values",
+			input:       &objectstorage.CreateAccessKeyResponse{},
+			expected: Model{
 				Id:                  types.StringValue(id),
 				ProjectId:           types.StringValue("pid"),
 				CredentialsGroupId:  types.StringValue("cgid"),
@@ -43,17 +43,17 @@ func TestMapFields(t *testing.T) {
 				Region:              types.StringValue("eu01"),
 				RotateWhenChanged:   types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&objectstorage.CreateAccessKeyResponse{
+			description: "simple_values",
+			input: &objectstorage.CreateAccessKeyResponse{
 				AccessKey:       "key",
 				DisplayName:     "name",
 				Expires:         *objectstorage.NewNullableString(new(now.Format(time.RFC3339))),
 				SecretAccessKey: "secret-key",
 			},
-			Model{
+			expected: Model{
 				Id:                  types.StringValue(id),
 				ProjectId:           types.StringValue("pid"),
 				CredentialsGroupId:  types.StringValue("cgid"),
@@ -65,16 +65,16 @@ func TestMapFields(t *testing.T) {
 				Region:              types.StringValue("eu01"),
 				RotateWhenChanged:   types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"empty_strings",
-			&objectstorage.CreateAccessKeyResponse{
+			description: "empty_strings",
+			input: &objectstorage.CreateAccessKeyResponse{
 				AccessKey:       "",
 				DisplayName:     "",
 				SecretAccessKey: "",
 			},
-			Model{
+			expected: Model{
 				Id:                  types.StringValue(id),
 				ProjectId:           types.StringValue("pid"),
 				CredentialsGroupId:  types.StringValue("cgid"),
@@ -86,14 +86,14 @@ func TestMapFields(t *testing.T) {
 				Region:              types.StringValue("eu01"),
 				RotateWhenChanged:   types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"expiration_timestamp_with_fractional_seconds",
-			&objectstorage.CreateAccessKeyResponse{
+			description: "expiration_timestamp_with_fractional_seconds",
+			input: &objectstorage.CreateAccessKeyResponse{
 				Expires: *objectstorage.NewNullableString(new(now.Format(time.RFC3339Nano))),
 			},
-			Model{
+			expected: Model{
 				Id:                  types.StringValue(id),
 				ProjectId:           types.StringValue("pid"),
 				CredentialsGroupId:  types.StringValue("cgid"),
@@ -105,21 +105,21 @@ func TestMapFields(t *testing.T) {
 				Region:              types.StringValue("eu01"),
 				RotateWhenChanged:   types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"bad_time",
-			&objectstorage.CreateAccessKeyResponse{
+			description: "bad_time",
+			input: &objectstorage.CreateAccessKeyResponse{
 				Expires: *objectstorage.NewNullableString(new("foo-bar")),
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -165,8 +165,8 @@ func TestReadCredentials(t *testing.T) {
 		isValid             bool
 	}{
 		{
-			"default_values",
-			&objectstorage.ListAccessKeysResponse{
+			description: "default_values",
+			mockedResp: &objectstorage.ListAccessKeysResponse{
 				AccessKeys: []objectstorage.AccessKey{
 					{
 						KeyId: "foo-cid",
@@ -180,7 +180,7 @@ func TestReadCredentials(t *testing.T) {
 					},
 				},
 			},
-			Model{
+			expectedModel: Model{
 				Id:                  types.StringValue(id),
 				ProjectId:           types.StringValue("pid"),
 				CredentialsGroupId:  types.StringValue("cgid"),
@@ -192,13 +192,13 @@ func TestReadCredentials(t *testing.T) {
 				Region:              types.StringValue("eu01"),
 				RotateWhenChanged:   types.MapNull(types.StringType),
 			},
-			true,
-			false,
-			true,
+			expectedFound:       true,
+			getCredentialsFails: false,
+			isValid:             true,
 		},
 		{
-			"simple_values",
-			&objectstorage.ListAccessKeysResponse{
+			description: "simple_values",
+			mockedResp: &objectstorage.ListAccessKeysResponse{
 				AccessKeys: []objectstorage.AccessKey{
 					{
 						KeyId:       "foo-cid",
@@ -217,7 +217,7 @@ func TestReadCredentials(t *testing.T) {
 					},
 				},
 			},
-			Model{
+			expectedModel: Model{
 				Id:                  types.StringValue(id),
 				ProjectId:           types.StringValue("pid"),
 				CredentialsGroupId:  types.StringValue("cgid"),
@@ -229,13 +229,13 @@ func TestReadCredentials(t *testing.T) {
 				Region:              types.StringValue("eu01"),
 				RotateWhenChanged:   types.MapNull(types.StringType),
 			},
-			true,
-			false,
-			true,
+			expectedFound:       true,
+			getCredentialsFails: false,
+			isValid:             true,
 		},
 		{
-			"expiration_timestamp_with_fractional_seconds",
-			&objectstorage.ListAccessKeysResponse{
+			description: "expiration_timestamp_with_fractional_seconds",
+			mockedResp: &objectstorage.ListAccessKeysResponse{
 				AccessKeys: []objectstorage.AccessKey{
 					{
 						KeyId:       "foo-cid",
@@ -254,7 +254,7 @@ func TestReadCredentials(t *testing.T) {
 					},
 				},
 			},
-			Model{
+			expectedModel: Model{
 				Id:                  types.StringValue(id),
 				ProjectId:           types.StringValue("pid"),
 				CredentialsGroupId:  types.StringValue("cgid"),
@@ -266,34 +266,34 @@ func TestReadCredentials(t *testing.T) {
 				Region:              types.StringValue("eu01"),
 				RotateWhenChanged:   types.MapNull(types.StringType),
 			},
-			true,
-			false,
-			true,
+			expectedFound:       true,
+			getCredentialsFails: false,
+			isValid:             true,
 		},
 		{
-			"empty_credentials",
-			&objectstorage.ListAccessKeysResponse{
+			description: "empty_credentials",
+			mockedResp: &objectstorage.ListAccessKeysResponse{
 				AccessKeys: []objectstorage.AccessKey{},
 			},
-			Model{
+			expectedModel: Model{
 				Region:            types.StringValue("eu01"),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			false,
-			false,
-			true,
+			expectedFound:       false,
+			getCredentialsFails: false,
+			isValid:             true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
-			false,
-			false,
+			description:         "nil_response",
+			mockedResp:          nil,
+			expectedModel:       Model{},
+			expectedFound:       false,
+			getCredentialsFails: false,
+			isValid:             false,
 		},
 		{
-			"non_matching_credential",
-			&objectstorage.ListAccessKeysResponse{
+			description: "non_matching_credential",
+			mockedResp: &objectstorage.ListAccessKeysResponse{
 				AccessKeys: []objectstorage.AccessKey{
 					{
 						KeyId:       "foo-cid",
@@ -307,17 +307,17 @@ func TestReadCredentials(t *testing.T) {
 					},
 				},
 			},
-			Model{
+			expectedModel: Model{
 				Region:            types.StringValue("eu01"),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			false,
-			false,
-			true,
+			expectedFound:       false,
+			getCredentialsFails: false,
+			isValid:             true,
 		},
 		{
-			"error_response",
-			&objectstorage.ListAccessKeysResponse{
+			description: "error_response",
+			mockedResp: &objectstorage.ListAccessKeysResponse{
 				AccessKeys: []objectstorage.AccessKey{
 					{
 						KeyId:       "cid",
@@ -326,10 +326,10 @@ func TestReadCredentials(t *testing.T) {
 					},
 				},
 			},
-			Model{},
-			false,
-			true,
-			false,
+			expectedModel:       Model{},
+			expectedFound:       false,
+			getCredentialsFails: true,
+			isValid:             false,
 		},
 	}
 

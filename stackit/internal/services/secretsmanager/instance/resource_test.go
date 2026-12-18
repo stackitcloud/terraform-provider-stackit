@@ -26,24 +26,24 @@ func TestMapFields(t *testing.T) {
 		isValid         bool
 	}{
 		{
-			"default_values",
-			&secretsmanager.Instance{},
-			&secretsmanager.ListACLsResponse{},
-			Model{
+			description:     "default_values",
+			input:           &secretsmanager.Instance{},
+			ListACLResponse: &secretsmanager.ListACLsResponse{},
+			expected: Model{
 				Id:         types.StringValue("pid,iid"),
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 				Name:       types.StringValue(""),
 				ACLs:       types.SetNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&secretsmanager.Instance{
+			description: "simple_values",
+			input: &secretsmanager.Instance{
 				Name: "name",
 			},
-			&secretsmanager.ListACLsResponse{
+			ListACLResponse: &secretsmanager.ListACLsResponse{
 				Acls: []secretsmanager.ACL{
 					{
 						Cidr: "cidr-1",
@@ -59,7 +59,7 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			Model{
+			expected: Model{
 				Id:         types.StringValue("pid,iid"),
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
@@ -70,28 +70,28 @@ func TestMapFields(t *testing.T) {
 					types.StringValue("cidr-3"),
 				}),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			&secretsmanager.ListACLsResponse{},
-			Model{},
-			false,
+			description:     "nil_response",
+			input:           nil,
+			ListACLResponse: &secretsmanager.ListACLsResponse{},
+			expected:        Model{},
+			isValid:         false,
 		},
 		{
-			"nil_acli_list",
-			&secretsmanager.Instance{},
-			nil,
-			Model{},
-			false,
+			description:     "nil_acli_list",
+			input:           &secretsmanager.Instance{},
+			ListACLResponse: nil,
+			expected:        Model{},
+			isValid:         false,
 		},
 		{
-			"no_resource_id",
-			&secretsmanager.Instance{},
-			&secretsmanager.ListACLsResponse{},
-			Model{},
-			false,
+			description:     "no_resource_id",
+			input:           &secretsmanager.Instance{},
+			ListACLResponse: &secretsmanager.ListACLsResponse{},
+			expected:        Model{},
+			isValid:         false,
 		},
 	}
 	for _, tt := range tests {
@@ -128,24 +128,24 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&secretsmanager.CreateInstancePayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &secretsmanager.CreateInstancePayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Name: types.StringValue("name"),
 			},
-			&secretsmanager.CreateInstancePayload{
+			expected: &secretsmanager.CreateInstancePayload{
 				Name: "name",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"with_kms_key",
-			&Model{
+			description: "with_kms_key",
+			input: &Model{
 				Name: types.StringValue("name"),
 				KmsKey: &KmsKeyModel{
 					KeyId:               types.StringValue("kid"),
@@ -154,7 +154,7 @@ func TestToCreatePayload(t *testing.T) {
 					ServiceAccountEmail: types.StringValue("service-account-email"),
 				},
 			},
-			&secretsmanager.CreateInstancePayload{
+			expected: &secretsmanager.CreateInstancePayload{
 				Name: "name",
 				KmsKey: &secretsmanager.KmsKeyPayload{
 					KeyId:               "kid",
@@ -163,23 +163,23 @@ func TestToCreatePayload(t *testing.T) {
 					ServiceAccountEmail: "service-account-email",
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Name: types.StringValue(""),
 			},
-			&secretsmanager.CreateInstancePayload{
+			expected: &secretsmanager.CreateInstancePayload{
 				Name: "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -548,24 +548,24 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&secretsmanager.UpdateInstancePayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &secretsmanager.UpdateInstancePayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Name: types.StringValue("name"),
 			},
-			&secretsmanager.UpdateInstancePayload{
+			expected: &secretsmanager.UpdateInstancePayload{
 				Name: "name",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"with_kms_key",
-			&Model{
+			description: "with_kms_key",
+			input: &Model{
 				Name: types.StringValue("name"),
 				KmsKey: &KmsKeyModel{
 					KeyId:               types.StringValue("kid"),
@@ -574,7 +574,7 @@ func TestToUpdatePayload(t *testing.T) {
 					ServiceAccountEmail: types.StringValue("service-account-email"),
 				},
 			},
-			&secretsmanager.UpdateInstancePayload{
+			expected: &secretsmanager.UpdateInstancePayload{
 				Name: "name",
 				KmsKey: &secretsmanager.KmsKeyPayload{
 					KeyId:               "kid",
@@ -583,23 +583,23 @@ func TestToUpdatePayload(t *testing.T) {
 					ServiceAccountEmail: "service-account-email",
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Name: types.StringValue(""),
 			},
-			&secretsmanager.UpdateInstancePayload{
+			expected: &secretsmanager.UpdateInstancePayload{
 				Name: "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

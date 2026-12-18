@@ -768,12 +768,12 @@ func TestLoadFlavorId(t *testing.T) {
 		isValid         bool
 	}{
 		{
-			"ok_flavor",
-			&flavorModel{
+			description: "ok_flavor",
+			inputFlavor: &flavorModel{
 				CPU: types.Int64Value(2),
 				RAM: types.Int64Value(8),
 			},
-			&sqlserverflex.ListFlavorsResponse{
+			mockedResp: &sqlserverflex.ListFlavorsResponse{
 				Flavors: []sqlserverflex.ListFlavors{
 					{
 						Id:          "fid-1",
@@ -783,22 +783,22 @@ func TestLoadFlavorId(t *testing.T) {
 					},
 				},
 			},
-			&flavorModel{
+			expected: &flavorModel{
 				Id:          types.StringValue("fid-1"),
 				Description: types.StringValue("description"),
 				CPU:         types.Int64Value(2),
 				RAM:         types.Int64Value(8),
 			},
-			false,
-			true,
+			getFlavorsFails: false,
+			isValid:         true,
 		},
 		{
-			"ok_flavor_2",
-			&flavorModel{
+			description: "ok_flavor_2",
+			inputFlavor: &flavorModel{
 				CPU: types.Int64Value(2),
 				RAM: types.Int64Value(8),
 			},
-			&sqlserverflex.ListFlavorsResponse{
+			mockedResp: &sqlserverflex.ListFlavorsResponse{
 				Flavors: []sqlserverflex.ListFlavors{
 					{
 						Id:          "fid-1",
@@ -814,22 +814,22 @@ func TestLoadFlavorId(t *testing.T) {
 					},
 				},
 			},
-			&flavorModel{
+			expected: &flavorModel{
 				Id:          types.StringValue("fid-1"),
 				Description: types.StringValue("description"),
 				CPU:         types.Int64Value(2),
 				RAM:         types.Int64Value(8),
 			},
-			false,
-			true,
+			getFlavorsFails: false,
+			isValid:         true,
 		},
 		{
-			"no_matching_flavor",
-			&flavorModel{
+			description: "no_matching_flavor",
+			inputFlavor: &flavorModel{
 				CPU: types.Int64Value(2),
 				RAM: types.Int64Value(8),
 			},
-			&sqlserverflex.ListFlavorsResponse{
+			mockedResp: &sqlserverflex.ListFlavorsResponse{
 				Flavors: []sqlserverflex.ListFlavors{
 					{
 						Id:          "fid-1",
@@ -845,40 +845,40 @@ func TestLoadFlavorId(t *testing.T) {
 					},
 				},
 			},
-			&flavorModel{
+			expected: &flavorModel{
 				CPU: types.Int64Value(2),
 				RAM: types.Int64Value(8),
 			},
-			false,
-			false,
+			getFlavorsFails: false,
+			isValid:         false,
 		},
 		{
-			"nil_response",
-			&flavorModel{
+			description: "nil_response",
+			inputFlavor: &flavorModel{
 				CPU: types.Int64Value(2),
 				RAM: types.Int64Value(8),
 			},
-			&sqlserverflex.ListFlavorsResponse{},
-			&flavorModel{
+			mockedResp: &sqlserverflex.ListFlavorsResponse{},
+			expected: &flavorModel{
 				CPU: types.Int64Value(2),
 				RAM: types.Int64Value(8),
 			},
-			false,
-			false,
+			getFlavorsFails: false,
+			isValid:         false,
 		},
 		{
-			"error_response",
-			&flavorModel{
+			description: "error_response",
+			inputFlavor: &flavorModel{
 				CPU: types.Int64Value(2),
 				RAM: types.Int64Value(8),
 			},
-			&sqlserverflex.ListFlavorsResponse{},
-			&flavorModel{
+			mockedResp: &sqlserverflex.ListFlavorsResponse{},
+			expected: &flavorModel{
 				CPU: types.Int64Value(2),
 				RAM: types.Int64Value(8),
 			},
-			true,
-			false,
+			getFlavorsFails: true,
+			isValid:         false,
 		},
 	}
 	for _, tt := range tests {

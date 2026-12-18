@@ -4,210 +4,28 @@ page_title: "stackit_server Resource - stackit"
 subcategory: ""
 description: |-
   Server resource schema. Must have a region specified in the provider configuration.
-  Example Usage
-  With key pair
-  
-  resource "stackit_key_pair" "keypair" {
-    name       = "example-key-pair"
-    public_key = chomp(file("path/to/id_rsa.pub"))
-  }
-  
-  resource "stackit_server" "user-data-from-file" {
-    project_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    boot_volume = {
-      size        = 64
-      source_type = "image"
-      source_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    }
-    name         = "example-server"
-    machine_type = "g2i.1"
-    keypair_name = stackit_key_pair.keypair.name
-    user_data    = file("${path.module}/cloud-init.yaml")
-  }
-  
-  
-  Boot from volume
-  
-  resource "stackit_server" "boot-from-volume" {
-    project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    name       = "example-server"
-    boot_volume = {
-      size        = 64
-      source_type = "image"
-      source_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    }
-    availability_zone = "eu01-1"
-    machine_type      = "g2i.1"
-    keypair_name      = "example-keypair"
-  }
-  
-  
-  Boot from existing volume
-  
-  resource "stackit_volume" "example-volume" {
-    project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    size       = 12
-    source = {
-      type = "image"
-      id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    }
-    name              = "example-volume"
-    availability_zone = "eu01-1"
-  }
-  
-  resource "stackit_server" "boot-from-volume" {
-    project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    name       = "example-server"
-    boot_volume = {
-      source_type = "volume"
-      source_id   = stackit_volume.example-volume.volume_id
-    }
-    availability_zone = "eu01-1"
-    machine_type      = "g2i.1"
-    keypair_name = stackit_key_pair.keypair.name
-  }
-  
-  
-  Network setup
-  
-  resource "stackit_network" "network" {
-    project_id         = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    name               = "example-network"
-    ipv4_nameservers   = ["192.0.2.0", "198.51.100.0", "203.0.113.0"]
-    ipv4_prefix_length = 24
-  }
-  
-  resource "stackit_security_group" "sec-group" {
-    project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    name       = "example-security-group"
-    stateful   = true
-  }
-  
-  resource "stackit_security_group_rule" "rule" {
-    project_id        = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    security_group_id = stackit_security_group.sec-group.security_group_id
-    direction         = "ingress"
-    ether_type         = "IPv4"
-  }
-  
-  resource "stackit_network_interface" "nic" {
-    project_id         = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    network_id         = stackit_network.network.network_id
-    security_group_ids = [stackit_security_group.sec-group.security_group_id]
-  }
-  
-  resource "stackit_server" "server-with-network" {
-    project_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    name         = "example-server"
-    boot_volume = {
-      size        = 64
-      source_type = "image"
-      source_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    }
-    machine_type = "g2i.1"
-    keypair_name = stackit_key_pair.keypair.name
-    network_interfaces = [
-      stackit_network_interface.nic.network_interface_id
-    ]
-  }
-  
-  resource "stackit_public_ip" "public-ip" {
-    project_id           = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    network_interface_id = stackit_network_interface.nic.network_interface_id
-  }
-  
-  
-  Server with attached volume
-  
-  resource "stackit_volume" "example-volume" {
-    project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    size       = 12
-    performance_class = "storage_premium_perf6"
-    name              = "example-volume"
-    availability_zone = "eu01-1"
-  }
-  
-  resource "stackit_server" "server-with-volume" {
-    project_id        = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    name              = "example-server"
-    boot_volume = {
-      size        = 64
-      source_type = "image"
-      source_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    }
-    availability_zone = "eu01-1"
-    machine_type      = "g2i.1"
-    keypair_name = stackit_key_pair.keypair.name
-  }
-  
-  resource "stackit_server_volume_attach" "attach_volume" {
-    project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    server_id  = stackit_server.server-with-volume.server_id
-    volume_id  = stackit_volume.example-volume.volume_id
-  }
-  
-  
-  Server with user data (cloud-init)
-  
-  resource "stackit_server" "user-data" {
-    project_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    boot_volume = {
-      size        = 64
-      source_type = "image"
-      source_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    }
-    name         = "example-server"
-    machine_type = "g2i.1"
-    keypair_name = stackit_key_pair.keypair.name
-    user_data    = "#!/bin/bash\n/bin/su"
-  }
-  
-  resource "stackit_server" "user-data-from-file" {
-    project_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    boot_volume = {
-      size        = 64
-      source_type = "image"
-      source_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-    }
-    name         = "example-server"
-    machine_type = "g2i.1"
-    keypair_name = stackit_key_pair.keypair.name
-    user_data    = file("${path.module}/cloud-init.yaml")
-  }
 ---
 
 # stackit_server (Resource)
 
-Server resource schema. Must have a region specified in the provider configuration.
+Server resource schema. Must have a `region` specified in the provider configuration.
 
 ## Example Usage
 
-
-### With key pair
 ```terraform
-resource "stackit_key_pair" "keypair" {
-  name       = "example-key-pair"
-  public_key = chomp(file("path/to/id_rsa.pub"))
+resource "stackit_network" "example" {
+  project_id         = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  name               = "example-network"
+  ipv4_nameservers   = ["192.0.2.0", "198.51.100.0", "203.0.113.0"]
+  ipv4_prefix_length = 24
 }
 
-resource "stackit_server" "user-data-from-file" {
-  project_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-  boot_volume = {
-    size        = 64
-    source_type = "image"
-    source_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-  }
-  name         = "example-server"
-  machine_type = "g2i.1"
-  keypair_name = stackit_key_pair.keypair.name
-  user_data    = file("${path.module}/cloud-init.yaml")
+resource "stackit_network_interface" "example" {
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  network_id = stackit_network.example.network_id
 }
 
-```
-
-### Boot from volume
-```terraform
-resource "stackit_server" "boot-from-volume" {
+resource "stackit_server" "example" {
   project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
   name       = "example-server"
   boot_volume = {
@@ -217,22 +35,71 @@ resource "stackit_server" "boot-from-volume" {
   }
   availability_zone = "eu01-1"
   machine_type      = "g2i.1"
-  keypair_name      = "example-keypair"
+  config_drive      = true
+  network_interfaces = [
+    stackit_network_interface.example.network_interface_id
+  ]
 }
-
 ```
 
-### Boot from existing volume
 ```terraform
+# With key pair
+resource "stackit_key_pair" "keypair" {
+  name       = "example-key-pair"
+  public_key = chomp(file("path/to/id_rsa.pub"))
+}
+
+resource "stackit_network" "network" {
+  project_id         = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  name               = "example-network"
+  ipv4_nameservers   = ["192.0.2.0", "198.51.100.0", "203.0.113.0"]
+  ipv4_prefix_length = 24
+}
+
+resource "stackit_network_interface" "nic" {
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  network_id = stackit_network.network.network_id
+}
+
+resource "stackit_server" "example" {
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  boot_volume = {
+    size        = 64
+    source_type = "image"
+    source_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  }
+  name         = "example-server"
+  machine_type = "g2i.1"
+  keypair_name = stackit_key_pair.keypair.name
+  network_interfaces = [
+    stackit_network_interface.nic.network_interface_id
+  ]
+}
+```
+
+```terraform
+# Boot from existing volume
 resource "stackit_volume" "example-volume" {
   project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-  size       = 12
+  size       = 32
   source = {
     type = "image"
     id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
   }
   name              = "example-volume"
   availability_zone = "eu01-1"
+}
+
+resource "stackit_network" "network" {
+  project_id         = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  name               = "example-network"
+  ipv4_nameservers   = ["192.0.2.0", "198.51.100.0", "203.0.113.0"]
+  ipv4_prefix_length = 24
+}
+
+resource "stackit_network_interface" "nic" {
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  network_id = stackit_network.network.network_id
 }
 
 resource "stackit_server" "boot-from-volume" {
@@ -244,13 +111,14 @@ resource "stackit_server" "boot-from-volume" {
   }
   availability_zone = "eu01-1"
   machine_type      = "g2i.1"
-  keypair_name = stackit_key_pair.keypair.name
+  network_interfaces = [
+    stackit_network_interface.nic.network_interface_id
+  ]
 }
-
 ```
 
-### Network setup
 ```terraform
+# Network setup
 resource "stackit_network" "network" {
   project_id         = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
   name               = "example-network"
@@ -268,7 +136,7 @@ resource "stackit_security_group_rule" "rule" {
   project_id        = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
   security_group_id = stackit_security_group.sec-group.security_group_id
   direction         = "ingress"
-  ether_type         = "IPv4"
+  ether_type        = "IPv4"
 }
 
 resource "stackit_network_interface" "nic" {
@@ -278,15 +146,14 @@ resource "stackit_network_interface" "nic" {
 }
 
 resource "stackit_server" "server-with-network" {
-  project_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-  name         = "example-server"
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  name       = "example-server"
   boot_volume = {
     size        = 64
     source_type = "image"
     source_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
   }
   machine_type = "g2i.1"
-  keypair_name = stackit_key_pair.keypair.name
   network_interfaces = [
     stackit_network_interface.nic.network_interface_id
   ]
@@ -296,22 +163,33 @@ resource "stackit_public_ip" "public-ip" {
   project_id           = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
   network_interface_id = stackit_network_interface.nic.network_interface_id
 }
-
 ```
 
-### Server with attached volume
 ```terraform
+# Server with attached volume
 resource "stackit_volume" "example-volume" {
-  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-  size       = 12
+  project_id        = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  size              = 12
   performance_class = "storage_premium_perf6"
   name              = "example-volume"
   availability_zone = "eu01-1"
 }
 
+resource "stackit_network" "network" {
+  project_id         = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  name               = "example-network"
+  ipv4_nameservers   = ["192.0.2.0", "198.51.100.0", "203.0.113.0"]
+  ipv4_prefix_length = 24
+}
+
+resource "stackit_network_interface" "nic" {
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  network_id = stackit_network.network.network_id
+}
+
 resource "stackit_server" "server-with-volume" {
-  project_id        = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-  name              = "example-server"
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  name       = "example-server"
   boot_volume = {
     size        = 64
     source_type = "image"
@@ -319,7 +197,9 @@ resource "stackit_server" "server-with-volume" {
   }
   availability_zone = "eu01-1"
   machine_type      = "g2i.1"
-  keypair_name = stackit_key_pair.keypair.name
+  network_interfaces = [
+    stackit_network_interface.nic.network_interface_id
+  ]
 }
 
 resource "stackit_server_volume_attach" "attach_volume" {
@@ -327,13 +207,29 @@ resource "stackit_server_volume_attach" "attach_volume" {
   server_id  = stackit_server.server-with-volume.server_id
   volume_id  = stackit_volume.example-volume.volume_id
 }
-
 ```
 
-### Server with user data (cloud-init)
 ```terraform
+# Server with user data (cloud-init)
+resource "stackit_network" "network" {
+  project_id         = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  name               = "example-network"
+  ipv4_nameservers   = ["192.0.2.0", "198.51.100.0", "203.0.113.0"]
+  ipv4_prefix_length = 24
+}
+
+resource "stackit_network_interface" "nic_user_data" {
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  network_id = stackit_network.network.network_id
+}
+
+resource "stackit_network_interface" "nic_user_data_from_file" {
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  network_id = stackit_network.network.network_id
+}
+
 resource "stackit_server" "user-data" {
-  project_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
   boot_volume = {
     size        = 64
     source_type = "image"
@@ -341,12 +237,14 @@ resource "stackit_server" "user-data" {
   }
   name         = "example-server"
   machine_type = "g2i.1"
-  keypair_name = stackit_key_pair.keypair.name
   user_data    = "#!/bin/bash\n/bin/su"
+  network_interfaces = [
+    stackit_network_interface.nic_user_data.network_interface_id
+  ]
 }
 
 resource "stackit_server" "user-data-from-file" {
-  project_id   = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
   boot_volume = {
     size        = 64
     source_type = "image"
@@ -354,28 +252,9 @@ resource "stackit_server" "user-data-from-file" {
   }
   name         = "example-server"
   machine_type = "g2i.1"
-  keypair_name = stackit_key_pair.keypair.name
   user_data    = file("${path.module}/cloud-init.yaml")
-}
-
-```
-
-## Example Usage
-
-```terraform
-resource "stackit_server" "example" {
-  project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-  name       = "example-server"
-  boot_volume = {
-    size        = 64
-    source_type = "image"
-    source_id   = "7b10e105-295b-4369-b6e0-567ec940a02b" // Ubuntu 24.04
-  }
-  availability_zone = "xxxx-x"
-  machine_type      = "g2i.1"
-  config_drive      = true
   network_interfaces = [
-    stackit_network_interface.example.network_interface_id
+    stackit_network_interface.nic_user_data_from_file.network_interface_id
   ]
 }
 ```

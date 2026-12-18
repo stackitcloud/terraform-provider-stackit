@@ -2,6 +2,7 @@ package utils
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -94,6 +95,19 @@ func TestRetryRequest(t *testing.T) {
 				Attempts:         5,
 				Delay:            100 * time.Millisecond,
 				RetryStatusCodes: []int{503},
+			},
+			expectedCalls: 1,
+			wantErr:       true,
+		},
+		{
+			name: "fails immediately on non-API error",
+			returns: []error{
+				errors.New("transport error"),
+			},
+			config: RetryConfig{
+				Attempts:         3,
+				Delay:            1 * time.Millisecond,
+				RetryStatusCodes: []int{404},
 			},
 			expectedCalls: 1,
 			wantErr:       true,

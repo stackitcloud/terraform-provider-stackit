@@ -34,10 +34,10 @@ func TestMapFields(t *testing.T) {
 		isValid         bool
 	}{
 		{
-			"default_values",
-			types.ObjectNull(extensionsTypes),
-			types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
-			&ske.Cluster{
+			description:     "default_values",
+			stateExtensions: types.ObjectNull(extensionsTypes),
+			stateNodePools:  types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
+			input: &ske.Cluster{
 				Name: new("name"),
 				Access: &ske.Access{
 					Idp: &ske.IDP{
@@ -46,8 +46,8 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                    types.StringValue("pid,region,name"),
 				ProjectId:             types.StringValue("pid"),
 				Name:                  types.StringValue("name"),
@@ -63,13 +63,13 @@ func TestMapFields(t *testing.T) {
 				KubernetesVersionUsed: types.StringValue(""),
 				Access:                defaultAccess,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			types.ObjectNull(extensionsTypes),
-			types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
-			&ske.Cluster{
+			description:     "simple_values",
+			stateExtensions: types.ObjectNull(extensionsTypes),
+			stateNodePools:  types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
+			input: &ske.Cluster{
 				Extensions: &ske.Extension{
 					Acl: &ske.ACL{
 						AllowedCidrs: []string{"cidr1"},
@@ -164,9 +164,10 @@ func TestMapFields(t *testing.T) {
 						Type:    "stackit",
 					},
 				},
+				Labels: &map[string]string{"cluster-key": "cluster-val"},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                    types.StringValue("pid,region,name"),
 				ProjectId:             types.StringValue("pid"),
 				Name:                  types.StringValue("name"),
@@ -269,7 +270,6 @@ func TestMapFields(t *testing.T) {
 							types.StringValue("cidr1"),
 						}),
 					}),
-					"argus": types.ObjectNull(argusTypes),
 					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 						"enabled":     types.BoolValue(true),
 						"instance_id": types.StringValue("aid"),
@@ -292,14 +292,17 @@ func TestMapFields(t *testing.T) {
 						"type":    types.StringValue("stackit"),
 					}),
 				}),
+				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
+					"cluster-key": types.StringValue("cluster-val"),
+				}),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"empty_network",
-			types.ObjectNull(extensionsTypes),
-			types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
-			&ske.Cluster{
+			description:     "empty_network",
+			stateExtensions: types.ObjectNull(extensionsTypes),
+			stateNodePools:  types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
+			input: &ske.Cluster{
 				Name:    new("name"),
 				Network: &ske.Network{},
 				Access: &ske.Access{
@@ -309,8 +312,8 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                    types.StringValue("pid,region,name"),
 				ProjectId:             types.StringValue("pid"),
 				Name:                  types.StringValue("name"),
@@ -326,13 +329,13 @@ func TestMapFields(t *testing.T) {
 				Region:                types.StringValue(testRegion),
 				Access:                defaultAccess,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"extensions_mixed_values",
-			types.ObjectNull(extensionsTypes),
-			types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
-			&ske.Cluster{
+			description:     "extensions_mixed_values",
+			stateExtensions: types.ObjectNull(extensionsTypes),
+			stateNodePools:  types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
+			input: &ske.Cluster{
 				Extensions: &ske.Extension{
 					Acl: &ske.ACL{
 						AllowedCidrs: nil,
@@ -358,8 +361,8 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                   types.StringValue("pid,region,name"),
 				ProjectId:            types.StringValue("pid"),
 				Name:                 types.StringValue("name"),
@@ -374,7 +377,6 @@ func TestMapFields(t *testing.T) {
 						"enabled":       types.BoolValue(true),
 						"allowed_cidrs": types.ListNull(types.StringType),
 					}),
-					"argus": types.ObjectNull(argusTypes),
 					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 						"enabled":     types.BoolValue(true),
 						"instance_id": types.StringValue(""),
@@ -392,16 +394,15 @@ func TestMapFields(t *testing.T) {
 				Region:                types.StringValue(testRegion),
 				Access:                defaultAccess,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"extensions_disabled",
-			types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
+			description: "extensions_disabled",
+			stateExtensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
 				"acl": types.ObjectValueMust(aclTypes, map[string]attr.Value{
 					"enabled":       types.BoolValue(false),
 					"allowed_cidrs": types.ListNull(types.StringType),
 				}),
-				"argus": types.ObjectNull(argusTypes),
 				"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 					"enabled":     types.BoolValue(false),
 					"instance_id": types.StringNull(),
@@ -415,8 +416,8 @@ func TestMapFields(t *testing.T) {
 					"enabled": types.BoolValue(false),
 				}),
 			}),
-			types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
-			&ske.Cluster{
+			stateNodePools: types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
+			input: &ske.Cluster{
 				Extensions: &ske.Extension{},
 				Name:       new("name"),
 				Access: &ske.Access{
@@ -426,8 +427,8 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                   types.StringValue("pid,region,name"),
 				ProjectId:            types.StringValue("pid"),
 				Name:                 types.StringValue("name"),
@@ -442,7 +443,6 @@ func TestMapFields(t *testing.T) {
 						"enabled":       types.BoolValue(false),
 						"allowed_cidrs": types.ListNull(types.StringType),
 					}),
-					"argus": types.ObjectNull(argusTypes),
 					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 						"enabled":     types.BoolValue(false),
 						"instance_id": types.StringNull(),
@@ -460,18 +460,17 @@ func TestMapFields(t *testing.T) {
 				Region:                types.StringValue(testRegion),
 				Access:                defaultAccess,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"extensions_only_observability_disabled",
-			types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
+			description: "extensions_only_observability_disabled",
+			stateExtensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
 				"acl": types.ObjectValueMust(aclTypes, map[string]attr.Value{
 					"enabled": types.BoolValue(true),
 					"allowed_cidrs": types.ListValueMust(types.StringType, []attr.Value{
 						types.StringValue("cidr1"),
 					}),
 				}),
-				"argus": types.ObjectNull(argusTypes),
 				"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 					"enabled":     types.BoolValue(false),
 					"instance_id": types.StringValue("id"),
@@ -485,8 +484,8 @@ func TestMapFields(t *testing.T) {
 					"enabled": types.BoolValue(false),
 				}),
 			}),
-			types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
-			&ske.Cluster{
+			stateNodePools: types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
+			input: &ske.Cluster{
 				Extensions: &ske.Extension{
 					Acl: &ske.ACL{
 						AllowedCidrs: []string{"cidr1"},
@@ -509,8 +508,8 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                   types.StringValue("pid,region,name"),
 				ProjectId:            types.StringValue("pid"),
 				Name:                 types.StringValue("name"),
@@ -527,7 +526,6 @@ func TestMapFields(t *testing.T) {
 							types.StringValue("cidr1"),
 						}),
 					}),
-					"argus": types.ObjectNull(argusTypes),
 					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 						"enabled":     types.BoolValue(false),
 						"instance_id": types.StringValue("id"),
@@ -545,13 +543,13 @@ func TestMapFields(t *testing.T) {
 				Region:                types.StringValue(testRegion),
 				Access:                defaultAccess,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"extensions_not_set",
-			types.ObjectNull(extensionsTypes),
-			types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
-			&ske.Cluster{
+			description:     "extensions_not_set",
+			stateExtensions: types.ObjectNull(extensionsTypes),
+			stateNodePools:  types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
+			input: &ske.Cluster{
 				Extensions: &ske.Extension{},
 				Name:       new("name"),
 				Access: &ske.Access{
@@ -561,8 +559,8 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:           types.StringValue("pid,region,name"),
 				ProjectId:    types.StringValue("pid"),
 				Name:         types.StringValue("name"),
@@ -570,7 +568,6 @@ func TestMapFields(t *testing.T) {
 				Maintenance:  types.ObjectNull(maintenanceTypes),
 				Hibernations: types.ListNull(types.ObjectType{AttrTypes: hibernationTypes}),
 				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"argus":                     types.ObjectNull(argusTypes),
 					"observability":             types.ObjectNull(observabilityTypes),
 					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
 					"acl":                       types.ObjectNull(aclTypes),
@@ -583,12 +580,12 @@ func TestMapFields(t *testing.T) {
 				Region:                types.StringValue(testRegion),
 				Access:                defaultAccess,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_taints_when_empty_list_on_state",
-			types.ObjectNull(extensionsTypes),
-			types.ListValueMust(
+			description:     "nil_taints_when_empty_list_on_state",
+			stateExtensions: types.ObjectNull(extensionsTypes),
+			stateNodePools: types.ListValueMust(
 				types.ObjectType{AttrTypes: nodePoolTypes},
 				[]attr.Value{
 					types.ObjectValueMust(
@@ -627,7 +624,7 @@ func TestMapFields(t *testing.T) {
 					),
 				},
 			),
-			&ske.Cluster{
+			input: &ske.Cluster{
 				Extensions: &ske.Extension{
 					Acl: &ske.ACL{
 						AllowedCidrs: []string{"cidr1"},
@@ -716,8 +713,8 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                    types.StringValue("pid,region,name"),
 				ProjectId:             types.StringValue("pid"),
 				Name:                  types.StringValue("name"),
@@ -796,7 +793,6 @@ func TestMapFields(t *testing.T) {
 							types.StringValue("cidr1"),
 						}),
 					}),
-					"argus": types.ObjectNull(argusTypes),
 					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
 						"enabled":     types.BoolValue(true),
 						"instance_id": types.StringValue("aid"),
@@ -815,25 +811,25 @@ func TestMapFields(t *testing.T) {
 				Region: types.StringValue(testRegion),
 				Access: defaultAccess,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			types.ObjectNull(extensionsTypes),
-			types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
-			nil,
-			testRegion,
-			Model{},
-			false,
+			description:     "nil_response",
+			stateExtensions: types.ObjectNull(extensionsTypes),
+			stateNodePools:  types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
+			input:           nil,
+			region:          testRegion,
+			expected:        Model{},
+			isValid:         false,
 		},
 		{
-			"no_resource_id",
-			types.ObjectNull(extensionsTypes),
-			types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
-			&ske.Cluster{},
-			testRegion,
-			Model{},
-			false,
+			description:     "no_resource_id",
+			stateExtensions: types.ObjectNull(extensionsTypes),
+			stateNodePools:  types.ListNull(types.ObjectType{AttrTypes: nodePoolTypes}),
+			input:           &ske.Cluster{},
+			region:          testRegion,
+			expected:        Model{},
+			isValid:         false,
 		},
 	}
 	for _, tt := range tests {
@@ -856,6 +852,10 @@ func TestMapFields(t *testing.T) {
 			if tt.isValid {
 				if tt.expected.Audit.Attributes() == nil {
 					tt.expected.Audit = types.ObjectNull(auditTypes)
+				}
+
+				if tt.expected.Labels.ElementType(context.Background()) == nil {
+					tt.expected.Labels = types.MapNull(types.StringType)
 				}
 
 				diff := cmp.Diff(state, &tt.expected)
@@ -901,8 +901,8 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 			isValid:              true,
 		},
 		{
-			"available_version",
-			[]ske.KubernetesVersion{
+			description: "available_version",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStateSupported),
@@ -920,16 +920,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			new("1.20.1"),
-			nil,
-			new("1.20.1"),
-			false,
-			false,
-			true,
+			kubernetesVersionMin:         new("1.20.1"),
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          new("1.20.1"),
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      true,
 		},
 		{
-			"available_version_zero_patch",
-			[]ske.KubernetesVersion{
+			description: "available_version_zero_patch",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStateSupported),
@@ -947,16 +947,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			new("1.20.0"),
-			nil,
-			new("1.20.0"),
-			false,
-			false,
-			true,
+			kubernetesVersionMin:         new("1.20.0"),
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      true,
 		},
 		{
-			"available_version_with_no_provided_patch",
-			[]ske.KubernetesVersion{
+			description: "available_version_with_no_provided_patch",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStateSupported),
@@ -974,16 +974,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			new("1.20"),
-			nil,
-			new("1.20.2"),
-			false,
-			false,
-			true,
+			kubernetesVersionMin:         new("1.20"),
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          new("1.20.2"),
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      true,
 		},
 		{
-			"available_version_with_higher_preview_patch_not_selected",
-			[]ske.KubernetesVersion{
+			description: "available_version_with_higher_preview_patch_not_selected",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStateSupported),
@@ -1001,16 +1001,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			new("1.20"),
-			nil,
-			new("1.20.1"),
-			false,
-			false,
-			true,
+			kubernetesVersionMin:         new("1.20"),
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          new("1.20.1"),
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      true,
 		},
 		{
-			"available_version_no_provided_patch_2",
-			[]ske.KubernetesVersion{
+			description: "available_version_no_provided_patch_2",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStateSupported),
@@ -1020,16 +1020,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			new("1.20"),
-			nil,
-			new("1.20.0"),
-			false,
-			false,
-			true,
+			kubernetesVersionMin:         new("1.20"),
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      true,
 		},
 		{
-			"deprecated_version",
-			[]ske.KubernetesVersion{
+			description: "deprecated_version",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStateSupported),
@@ -1039,16 +1039,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateDeprecated),
 				},
 			},
-			new("1.19"),
-			nil,
-			new("1.19.0"),
-			true,
-			false,
-			true,
+			kubernetesVersionMin:         new("1.19"),
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          new("1.19.0"),
+			expectedHasDeprecatedVersion: true,
+			expectedWarning:              false,
+			isValid:                      true,
 		},
 		{
-			"preview_version",
-			[]ske.KubernetesVersion{
+			description: "preview_version",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStatePreview),
@@ -1058,16 +1058,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			new("1.20.0"),
-			nil,
-			new("1.20.0"),
-			false,
-			true,
-			true,
+			kubernetesVersionMin:         new("1.20.0"),
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              true,
+			isValid:                      true,
 		},
 		{
-			"nil_provided_version_get_latest",
-			[]ske.KubernetesVersion{
+			description: "nil_provided_version_get_latest",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStateSupported),
@@ -1077,16 +1077,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			nil,
-			nil,
-			new("1.20.0"),
-			false,
-			false,
-			true,
+			kubernetesVersionMin:         nil,
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      true,
 		},
 		{
-			"nil_provided_version_use_current",
-			[]ske.KubernetesVersion{
+			description: "nil_provided_version_use_current",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStateSupported),
@@ -1096,16 +1096,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			nil,
-			new("1.19.0"),
-			new("1.19.0"),
-			false,
-			false,
-			true,
+			kubernetesVersionMin:         nil,
+			currentKubernetesVersion:     new("1.19.0"),
+			expectedVersionUsed:          new("1.19.0"),
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      true,
 		},
 		{
-			"update_lower_min_provided",
-			[]ske.KubernetesVersion{
+			description: "update_lower_min_provided",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStateSupported),
@@ -1115,16 +1115,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			new("1.19"),
-			new("1.20.0"),
-			new("1.20.0"),
-			false,
-			false,
-			true,
+			kubernetesVersionMin:         new("1.19"),
+			currentKubernetesVersion:     new("1.20.0"),
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      true,
 		},
 		{
-			"update_lower_min_provided_deprecated_version",
-			[]ske.KubernetesVersion{
+			description: "update_lower_min_provided_deprecated_version",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.21.0"),
 					State:   new(VersionStateSupported),
@@ -1138,16 +1138,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateDeprecated),
 				},
 			},
-			new("1.19"),
-			new("1.20.0"),
-			new("1.20.0"),
-			true,
-			false,
-			true,
+			kubernetesVersionMin:         new("1.19"),
+			currentKubernetesVersion:     new("1.20.0"),
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: true,
+			expectedWarning:              false,
+			isValid:                      true,
 		},
 		{
-			"update_matching_min_provided",
-			[]ske.KubernetesVersion{
+			description: "update_matching_min_provided",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStateSupported),
@@ -1157,16 +1157,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			new("1.20"),
-			new("1.20.0"),
-			new("1.20.0"),
-			false,
-			false,
-			true,
+			kubernetesVersionMin:         new("1.20"),
+			currentKubernetesVersion:     new("1.20.0"),
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      true,
 		},
 		{
-			"update_higher_min_provided",
-			[]ske.KubernetesVersion{
+			description: "update_higher_min_provided",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStateSupported),
@@ -1176,16 +1176,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			new("1.20"),
-			new("1.19.0"),
-			new("1.20.0"),
-			false,
-			false,
-			true,
+			kubernetesVersionMin:         new("1.20"),
+			currentKubernetesVersion:     new("1.19.0"),
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      true,
 		},
 		{
-			"no_matching_available_versions",
-			[]ske.KubernetesVersion{
+			description: "no_matching_available_versions",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStateSupported),
@@ -1195,16 +1195,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			new("1.21"),
-			nil,
-			nil,
-			false,
-			false,
-			false,
+			kubernetesVersionMin:         new("1.21"),
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      false,
 		},
 		{
-			"no_matching_available_versions_patch",
-			[]ske.KubernetesVersion{
+			description: "no_matching_available_versions_patch",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.21.0"),
 					State:   new(VersionStateSupported),
@@ -1218,16 +1218,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			new("1.21.1"),
-			nil,
-			nil,
-			false,
-			false,
-			false,
+			kubernetesVersionMin:         new("1.21.1"),
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      false,
 		},
 		{
-			"no_matching_available_versions_patch_2",
-			[]ske.KubernetesVersion{
+			description: "no_matching_available_versions_patch_2",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.21.2"),
 					State:   new(VersionStateSupported),
@@ -1241,16 +1241,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			new("1.21.1"),
-			nil,
-			nil,
-			false,
-			false,
-			false,
+			kubernetesVersionMin:         new("1.21.1"),
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      false,
 		},
 		{
-			"no_matching_available_versions_patch_current",
-			[]ske.KubernetesVersion{
+			description: "no_matching_available_versions_patch_current",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.21.0"),
 					State:   new(VersionStateSupported),
@@ -1264,16 +1264,16 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			nil,
-			new("1.21.1"),
-			nil,
-			false,
-			false,
-			false,
+			kubernetesVersionMin:         nil,
+			currentKubernetesVersion:     new("1.21.1"),
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      false,
 		},
 		{
-			"no_matching_available_versions_patch_2_current",
-			[]ske.KubernetesVersion{
+			description: "no_matching_available_versions_patch_2_current",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.21.2"),
 					State:   new(VersionStateSupported),
@@ -1287,36 +1287,36 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			nil,
-			new("1.21.1"),
-			nil,
-			false,
-			false,
-			false,
+			kubernetesVersionMin:         nil,
+			currentKubernetesVersion:     new("1.21.1"),
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      false,
 		},
 		{
-			"no_available_version",
-			[]ske.KubernetesVersion{},
-			new("1.20"),
-			nil,
-			nil,
-			false,
-			false,
-			false,
+			description:                  "no_available_version",
+			availableVersions:            []ske.KubernetesVersion{},
+			kubernetesVersionMin:         new("1.20"),
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      false,
 		},
 		{
-			"nil_available_version",
-			nil,
-			new("1.20"),
-			nil,
-			nil,
-			false,
-			false,
-			false,
+			description:                  "nil_available_version",
+			availableVersions:            nil,
+			kubernetesVersionMin:         new("1.20"),
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      false,
 		},
 		{
-			"empty_provided_version",
-			[]ske.KubernetesVersion{
+			description: "empty_provided_version",
+			availableVersions: []ske.KubernetesVersion{
 				{
 					Version: new("1.20.0"),
 					State:   new(VersionStateSupported),
@@ -1326,12 +1326,12 @@ func TestLatestMatchingKubernetesVersion(t *testing.T) {
 					State:   new(VersionStateSupported),
 				},
 			},
-			new(""),
-			nil,
-			nil,
-			false,
-			false,
-			false,
+			kubernetesVersionMin:         new(""),
+			currentKubernetesVersion:     nil,
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			expectedWarning:              false,
+			isValid:                      false,
 		},
 		{
 			description: "minimum_version_without_patch_version_results_in_latest_supported_version,even_if_preview_is_available",
@@ -1408,8 +1408,8 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 		isValid                      bool
 	}{
 		{
-			"available_version",
-			[]ske.MachineImage{
+			description: "available_version",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1432,16 +1432,16 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new("1.20.1"),
-			"foo",
-			nil,
-			new("1.20.1"),
-			false,
-			true,
+			machineVersionMin:            new("1.20.1"),
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          new("1.20.1"),
+			expectedHasDeprecatedVersion: false,
+			isValid:                      true,
 		},
 		{
-			"available_version_zero_patch",
-			[]ske.MachineImage{
+			description: "available_version_zero_patch",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1464,16 +1464,16 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new("1.20.0"),
-			"foo",
-			nil,
-			new("1.20.0"),
-			false,
-			true,
+			machineVersionMin:            new("1.20.0"),
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			isValid:                      true,
 		},
 		{
-			"available_version_with_no_provided_patch",
-			[]ske.MachineImage{
+			description: "available_version_with_no_provided_patch",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1496,16 +1496,16 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new("1.20"),
-			"foo",
-			nil,
-			new("1.20.2"),
-			false,
-			true,
+			machineVersionMin:            new("1.20"),
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          new("1.20.2"),
+			expectedHasDeprecatedVersion: false,
+			isValid:                      true,
 		},
 		{
-			"available_version_with_higher_preview_patch_not_selected",
-			[]ske.MachineImage{
+			description: "available_version_with_higher_preview_patch_not_selected",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1528,16 +1528,16 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new("1.20"),
-			"foo",
-			nil,
-			new("1.20.1"),
-			false,
-			true,
+			machineVersionMin:            new("1.20"),
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          new("1.20.1"),
+			expectedHasDeprecatedVersion: false,
+			isValid:                      true,
 		},
 		{
-			"available_version_with_no_provided_patch_2",
-			[]ske.MachineImage{
+			description: "available_version_with_no_provided_patch_2",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1552,16 +1552,16 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new("1.20"),
-			"foo",
-			nil,
-			new("1.20.0"),
-			false,
-			true,
+			machineVersionMin:            new("1.20"),
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			isValid:                      true,
 		},
 		{
-			"deprecated_version",
-			[]ske.MachineImage{
+			description: "deprecated_version",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1576,16 +1576,16 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new("1.19"),
-			"foo",
-			nil,
-			new("1.19.0"),
-			true,
-			true,
+			machineVersionMin:            new("1.19"),
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          new("1.19.0"),
+			expectedHasDeprecatedVersion: true,
+			isValid:                      true,
 		},
 		{
-			"preview_version_selected",
-			[]ske.MachineImage{
+			description: "preview_version_selected",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1600,16 +1600,16 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new("1.20.0"),
-			"foo",
-			nil,
-			new("1.20.0"),
-			false,
-			true,
+			machineVersionMin:            new("1.20.0"),
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			isValid:                      true,
 		},
 		{
-			"nil_provided_version_get_latest",
-			[]ske.MachineImage{
+			description: "nil_provided_version_get_latest",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1624,16 +1624,16 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			nil,
-			"foo",
-			nil,
-			new("1.20.0"),
-			false,
-			true,
+			machineVersionMin:            nil,
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			isValid:                      true,
 		},
 		{
-			"nil_provided_version_use_current",
-			[]ske.MachineImage{
+			description: "nil_provided_version_use_current",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1648,19 +1648,19 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			nil,
-			"foo",
-			&ske.Image{
+			machineVersionMin: nil,
+			machineName:       "foo",
+			currentMachineImage: &ske.Image{
 				Name:    "foo",
 				Version: "1.19.0",
 			},
-			new("1.19.0"),
-			false,
-			true,
+			expectedVersionUsed:          new("1.19.0"),
+			expectedHasDeprecatedVersion: false,
+			isValid:                      true,
 		},
 		{
-			"nil_provided_version_os_image_update_get_latest",
-			[]ske.MachineImage{
+			description: "nil_provided_version_os_image_update_get_latest",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1675,19 +1675,19 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			nil,
-			"foo",
-			&ske.Image{
+			machineVersionMin: nil,
+			machineName:       "foo",
+			currentMachineImage: &ske.Image{
 				Name:    "bar",
 				Version: "1.19.0",
 			},
-			new("1.20.0"),
-			false,
-			true,
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			isValid:                      true,
 		},
 		{
-			"update_lower_min_provided",
-			[]ske.MachineImage{
+			description: "update_lower_min_provided",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1702,19 +1702,19 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new("1.19"),
-			"foo",
-			&ske.Image{
+			machineVersionMin: new("1.19"),
+			machineName:       "foo",
+			currentMachineImage: &ske.Image{
 				Name:    "foo",
 				Version: "1.20.0",
 			},
-			new("1.20.0"),
-			false,
-			true,
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			isValid:                      true,
 		},
 		{
-			"update_lower_min_provided_deprecated_version",
-			[]ske.MachineImage{
+			description: "update_lower_min_provided_deprecated_version",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1733,19 +1733,19 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new("1.19"),
-			"foo",
-			&ske.Image{
+			machineVersionMin: new("1.19"),
+			machineName:       "foo",
+			currentMachineImage: &ske.Image{
 				Name:    "foo",
 				Version: "1.20.0",
 			},
-			new("1.20.0"),
-			true,
-			true,
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: true,
+			isValid:                      true,
 		},
 		{
-			"update_higher_min_provided",
-			[]ske.MachineImage{
+			description: "update_higher_min_provided",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1760,19 +1760,19 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new("1.20"),
-			"foo",
-			&ske.Image{
+			machineVersionMin: new("1.20"),
+			machineName:       "foo",
+			currentMachineImage: &ske.Image{
 				Name:    "foo",
 				Version: "1.19.0",
 			},
-			new("1.20.0"),
-			false,
-			true,
+			expectedVersionUsed:          new("1.20.0"),
+			expectedHasDeprecatedVersion: false,
+			isValid:                      true,
 		},
 		{
-			"no_matching_available_versions",
-			[]ske.MachineImage{
+			description: "no_matching_available_versions",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1787,46 +1787,46 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new("1.21"),
-			"foo",
-			nil,
-			nil,
-			false,
-			false,
+			machineVersionMin:            new("1.21"),
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			isValid:                      false,
 		},
 		{
-			"no_available_versions",
-			[]ske.MachineImage{
+			description: "no_available_versions",
+			availableVersions: []ske.MachineImage{
 				{
 					Name:     new("foo"),
 					Versions: []ske.MachineImageVersion{},
 				},
 			},
-			new("1.20"),
-			"foo",
-			nil,
-			nil,
-			false,
-			false,
+			machineVersionMin:            new("1.20"),
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			isValid:                      false,
 		},
 		{
-			"nil_available_versions",
-			[]ske.MachineImage{
+			description: "nil_available_versions",
+			availableVersions: []ske.MachineImage{
 				{
 					Name:     new("foo"),
 					Versions: nil,
 				},
 			},
-			new("1.20"),
-			"foo",
-			nil,
-			nil,
-			false,
-			false,
+			machineVersionMin:            new("1.20"),
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			isValid:                      false,
 		},
 		{
-			"nil_name",
-			[]ske.MachineImage{
+			description: "nil_name",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: nil,
 					Versions: []ske.MachineImageVersion{
@@ -1837,16 +1837,16 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new("1.20"),
-			"foo",
-			nil,
-			nil,
-			false,
-			false,
+			machineVersionMin:            new("1.20"),
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			isValid:                      false,
 		},
 		{
-			"name_not_available",
-			[]ske.MachineImage{
+			description: "name_not_available",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("bar"),
 					Versions: []ske.MachineImageVersion{
@@ -1857,16 +1857,16 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new("1.20"),
-			"foo",
-			nil,
-			nil,
-			false,
-			false,
+			machineVersionMin:            new("1.20"),
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			isValid:                      false,
 		},
 		{
-			"empty_provided_version",
-			[]ske.MachineImage{
+			description: "empty_provided_version",
+			availableVersions: []ske.MachineImage{
 				{
 					Name: new("foo"),
 					Versions: []ske.MachineImageVersion{
@@ -1877,12 +1877,12 @@ func TestLatestMatchingMachineVersion(t *testing.T) {
 					},
 				},
 			},
-			new(""),
-			"foo",
-			nil,
-			nil,
-			false,
-			false,
+			machineVersionMin:            new(""),
+			machineName:                  "foo",
+			currentMachineImage:          nil,
+			expectedVersionUsed:          nil,
+			expectedHasDeprecatedVersion: false,
+			isValid:                      false,
 		},
 	}
 	for _, tt := range tests {
@@ -2066,8 +2066,8 @@ func TestGetCurrentVersion(t *testing.T) {
 		getClusterFails           bool
 	}{
 		{
-			"ok",
-			&ske.Cluster{
+			description: "ok",
+			mockedResp: &ske.Cluster{
 				Kubernetes: ske.Kubernetes{
 					Version: "v1.0.0",
 				},
@@ -2092,8 +2092,8 @@ func TestGetCurrentVersion(t *testing.T) {
 					},
 				},
 			},
-			new("v1.0.0"),
-			map[string]*ske.Image{
+			expectedKubernetesVersion: new("v1.0.0"),
+			expectedMachineImages: map[string]*ske.Image{
 				"foo": {
 					Name:    "foo",
 					Version: "v1.0.0",
@@ -2103,50 +2103,50 @@ func TestGetCurrentVersion(t *testing.T) {
 					Version: "v2.0.0",
 				},
 			},
-			false,
+			getClusterFails: false,
 		},
 		{
-			"get fails",
-			nil,
-			nil,
-			nil,
-			true,
+			description:               "get fails",
+			mockedResp:                nil,
+			expectedKubernetesVersion: nil,
+			expectedMachineImages:     nil,
+			getClusterFails:           true,
 		},
 		{
-			"kubernetes empty",
-			&ske.Cluster{
+			description: "kubernetes empty",
+			mockedResp: &ske.Cluster{
 				Kubernetes: ske.Kubernetes{},
 			},
-			new(""),
-			nil,
-			false,
+			expectedKubernetesVersion: new(""),
+			expectedMachineImages:     nil,
+			getClusterFails:           false,
 		},
 		{
-			"kubernetes version empty",
-			&ske.Cluster{
+			description: "kubernetes version empty",
+			mockedResp: &ske.Cluster{
 				Kubernetes: ske.Kubernetes{
 					Version: "",
 				},
 			},
-			new(""),
-			nil,
-			false,
+			expectedKubernetesVersion: new(""),
+			expectedMachineImages:     nil,
+			getClusterFails:           false,
 		},
 		{
-			"nil nodepools",
-			&ske.Cluster{
+			description: "nil nodepools",
+			mockedResp: &ske.Cluster{
 				Kubernetes: ske.Kubernetes{
 					Version: "v1.0.0",
 				},
 				Nodepools: nil,
 			},
-			new("v1.0.0"),
-			nil,
-			false,
+			expectedKubernetesVersion: new("v1.0.0"),
+			expectedMachineImages:     nil,
+			getClusterFails:           false,
 		},
 		{
-			"empty nodepools machine",
-			&ske.Cluster{
+			description: "empty nodepools machine",
+			mockedResp: &ske.Cluster{
 				Kubernetes: ske.Kubernetes{
 					Version: "v1.0.0",
 				},
@@ -2157,17 +2157,17 @@ func TestGetCurrentVersion(t *testing.T) {
 					},
 				},
 			},
-			new("v1.0.0"),
-			map[string]*ske.Image{
+			expectedKubernetesVersion: new("v1.0.0"),
+			expectedMachineImages: map[string]*ske.Image{
 				"foo": {
 					Name: "",
 				},
 			},
-			false,
+			getClusterFails: false,
 		},
 		{
-			"empty nodepools machine image",
-			&ske.Cluster{
+			description: "empty nodepools machine image",
+			mockedResp: &ske.Cluster{
 				Kubernetes: ske.Kubernetes{
 					Version: "v1.0.0",
 				},
@@ -2180,15 +2180,15 @@ func TestGetCurrentVersion(t *testing.T) {
 					},
 				},
 			},
-			new("v1.0.0"),
-			map[string]*ske.Image{
+			expectedKubernetesVersion: new("v1.0.0"),
+			expectedMachineImages: map[string]*ske.Image{
 				"foo": {},
 			},
-			false,
+			getClusterFails: false,
 		},
 		{
-			"empty nodepools machine image name",
-			&ske.Cluster{
+			description: "empty nodepools machine image name",
+			mockedResp: &ske.Cluster{
 				Kubernetes: ske.Kubernetes{
 					Version: "v1.0.0",
 				},
@@ -2203,17 +2203,17 @@ func TestGetCurrentVersion(t *testing.T) {
 					},
 				},
 			},
-			new("v1.0.0"),
-			map[string]*ske.Image{
+			expectedKubernetesVersion: new("v1.0.0"),
+			expectedMachineImages: map[string]*ske.Image{
 				"foo": {
 					Name: "",
 				},
 			},
-			false,
+			getClusterFails: false,
 		},
 		{
-			"nil nodepools machine image version",
-			&ske.Cluster{
+			description: "nil nodepools machine image version",
+			mockedResp: &ske.Cluster{
 				Kubernetes: ske.Kubernetes{
 					Version: "v1.0.0",
 				},
@@ -2229,21 +2229,21 @@ func TestGetCurrentVersion(t *testing.T) {
 					},
 				},
 			},
-			new("v1.0.0"),
-			map[string]*ske.Image{
+			expectedKubernetesVersion: new("v1.0.0"),
+			expectedMachineImages: map[string]*ske.Image{
 				"foo": {
 					Name:    "foo",
 					Version: "",
 				},
 			},
-			false,
+			getClusterFails: false,
 		},
 		{
-			"nil response",
-			nil,
-			nil,
-			nil,
-			false,
+			description:               "nil response",
+			mockedResp:                nil,
+			expectedKubernetesVersion: nil,
+			expectedMachineImages:     nil,
+			getClusterFails:           false,
 		},
 	}
 	for _, tt := range tests {
@@ -2382,8 +2382,8 @@ func TestToNetworkPayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"base",
-			&Model{
+			description: "base",
+			model: &Model{
 				ProjectId: types.StringValue("pid"),
 				Name:      types.StringValue("name"),
 				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
@@ -2393,17 +2393,17 @@ func TestToNetworkPayload(t *testing.T) {
 					}),
 				}),
 			},
-			&ske.Network{
+			expected: &ske.Network{
 				Id: new("nid"),
 				ControlPlane: &ske.V2ControlPlaneNetwork{
 					AccessScope: ske.ACCESSSCOPE_SNA.Ptr(),
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"no_id",
-			&Model{
+			description: "no_id",
+			model: &Model{
 				ProjectId: types.StringValue("pid"),
 				Name:      types.StringValue("name"),
 				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
@@ -2411,12 +2411,12 @@ func TestToNetworkPayload(t *testing.T) {
 					"control_plane": types.ObjectNull(controlPlaneTypes),
 				}),
 			},
-			&ske.Network{},
-			true,
+			expected: &ske.Network{},
+			isValid:  true,
 		},
 		{
-			"no_control_plane",
-			&Model{
+			description: "no_control_plane",
+			model: &Model{
 				ProjectId: types.StringValue("pid"),
 				Name:      types.StringValue("name"),
 				Network: types.ObjectValueMust(networkTypes, map[string]attr.Value{
@@ -2424,21 +2424,21 @@ func TestToNetworkPayload(t *testing.T) {
 					"control_plane": types.ObjectNull(controlPlaneTypes),
 				}),
 			},
-			&ske.Network{
+			expected: &ske.Network{
 				Id:           new("nid"),
 				ControlPlane: nil,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"no_network",
-			&Model{
+			description: "no_network",
+			model: &Model{
 				ProjectId: types.StringValue("pid"),
 				Name:      types.StringValue("name"),
 				Network:   types.ObjectNull(networkTypes),
 			},
-			nil,
-			true,
+			expected: nil,
+			isValid:  true,
 		},
 	}
 	for _, tt := range tests {
@@ -2577,10 +2577,10 @@ func TestMaintenanceWindow(t *testing.T) {
 		wantStart string
 		wantEnd   string
 	}{
-		{"01:00:00Z", "02:00:00Z", "01:00:00", "02:00:00"},
-		{"01:00:00+00:00", "02:00:00+00:00", "01:00:00", "02:00:00"},
-		{"01:00:00+05:00", "02:00:00+05:00", "01:00:00", "02:00:00"},
-		{"01:00:00-05:00", "02:00:00-05:00", "01:00:00", "02:00:00"},
+		{start: "01:00:00Z", end: "02:00:00Z", wantStart: "01:00:00", wantEnd: "02:00:00"},
+		{start: "01:00:00+00:00", end: "02:00:00+00:00", wantStart: "01:00:00", wantEnd: "02:00:00"},
+		{start: "01:00:00+05:00", end: "02:00:00+05:00", wantStart: "01:00:00", wantEnd: "02:00:00"},
+		{start: "01:00:00-05:00", end: "02:00:00-05:00", wantStart: "01:00:00", wantEnd: "02:00:00"},
 	}
 	for _, tt := range tc {
 		t.Run(fmt.Sprintf("from %s to %s", tt.start, tt.end), func(t *testing.T) {
@@ -2729,175 +2729,6 @@ func TestSortK8sVersion(t *testing.T) {
 			})
 			if diff := cmp.Diff(expectedVersions, versions); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
-			}
-		})
-	}
-}
-
-func TestValidateConfig(t *testing.T) {
-	tests := []struct {
-		name    string
-		model   *Model
-		wantErr bool
-	}{
-		{
-			name: "argus and observability null",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":                       types.ObjectNull(aclTypes),
-					"dns":                       types.ObjectNull(dnsTypes),
-					"argus":                     types.ObjectNull(argusTypes),
-					"observability":             types.ObjectNull(observabilityTypes),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus and observability unknown",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":                       types.ObjectNull(aclTypes),
-					"dns":                       types.ObjectNull(dnsTypes),
-					"argus":                     types.ObjectUnknown(argusTypes),
-					"observability":             types.ObjectUnknown(observabilityTypes),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus null and observability set",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":   types.ObjectNull(aclTypes),
-					"dns":   types.ObjectNull(dnsTypes),
-					"argus": types.ObjectNull(argusTypes),
-					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
-						"enabled":     types.BoolValue(true),
-						"instance_id": types.StringValue("aid"),
-					}),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus null and observability unknown",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":                       types.ObjectNull(aclTypes),
-					"dns":                       types.ObjectNull(dnsTypes),
-					"argus":                     types.ObjectNull(argusTypes),
-					"observability":             types.ObjectUnknown(observabilityTypes),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus set and observability null",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl": types.ObjectNull(aclTypes),
-					"dns": types.ObjectNull(dnsTypes),
-					"argus": types.ObjectValueMust(argusTypes, map[string]attr.Value{
-						"enabled":           types.BoolValue(true),
-						"argus_instance_id": types.StringValue("aid"),
-					}),
-					"observability":             types.ObjectNull(observabilityTypes),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus set and observability unknown",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl": types.ObjectNull(aclTypes),
-					"dns": types.ObjectNull(dnsTypes),
-					"argus": types.ObjectValueMust(argusTypes, map[string]attr.Value{
-						"enabled":           types.BoolValue(true),
-						"argus_instance_id": types.StringValue("aid"),
-					}),
-					"observability":             types.ObjectUnknown(observabilityTypes),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus and observability both set",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl": types.ObjectNull(aclTypes),
-					"dns": types.ObjectNull(dnsTypes),
-					"argus": types.ObjectValueMust(argusTypes, map[string]attr.Value{
-						"enabled":           types.BoolValue(true),
-						"argus_instance_id": types.StringValue("aid"),
-					}),
-					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
-						"enabled":     types.BoolValue(true),
-						"instance_id": types.StringValue("aid"),
-					}),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: true,
-		},
-		{
-			name: "argus unknown observability null",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":                       types.ObjectNull(aclTypes),
-					"dns":                       types.ObjectNull(dnsTypes),
-					"argus":                     types.ObjectUnknown(argusTypes),
-					"observability":             types.ObjectNull(observabilityTypes),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "argus unknown observability set",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":   types.ObjectNull(aclTypes),
-					"dns":   types.ObjectNull(dnsTypes),
-					"argus": types.ObjectUnknown(argusTypes),
-					"observability": types.ObjectValueMust(observabilityTypes, map[string]attr.Value{
-						"enabled":     types.BoolValue(true),
-						"instance_id": types.StringValue("aid"),
-					}),
-					"application_load_balancer": types.ObjectNull(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-		{
-			name: "application_load_balancer unknown",
-			model: &Model{
-				Extensions: types.ObjectValueMust(extensionsTypes, map[string]attr.Value{
-					"acl":                       types.ObjectNull(aclTypes),
-					"dns":                       types.ObjectNull(dnsTypes),
-					"argus":                     types.ObjectNull(argusTypes),
-					"observability":             types.ObjectNull(observabilityTypes),
-					"application_load_balancer": types.ObjectUnknown(applicationLoadBalancerTypes),
-				}),
-			},
-			wantErr: false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			diags := diag.Diagnostics{}
-
-			validateConfig(ctx, &diags, tt.model)
-
-			if diags.HasError() != tt.wantErr {
-				t.Errorf("validateConfig() = %v, want %v", diags.HasError(), tt.wantErr)
 			}
 		})
 	}

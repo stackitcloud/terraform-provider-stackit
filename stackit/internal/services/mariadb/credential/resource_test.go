@@ -22,17 +22,17 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			Model{
+			description: "default_values",
+			state: Model{
 				InstanceId:        types.StringValue("iid"),
 				ProjectId:         types.StringValue("pid"),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			&mariadb.CredentialsResponse{
+			input: &mariadb.CredentialsResponse{
 				Id:  "cid",
 				Raw: &mariadb.RawCredentials{},
 			},
-			Model{
+			expected: Model{
 				Id:                types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId:      types.StringValue("cid"),
 				InstanceId:        types.StringValue("iid"),
@@ -47,16 +47,16 @@ func TestMapFields(t *testing.T) {
 				RotateWhenChanged: types.MapNull(types.StringType),
 				Region:            types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			Model{
+			description: "simple_values",
+			state: Model{
 				InstanceId:        types.StringValue("iid"),
 				ProjectId:         types.StringValue("pid"),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			&mariadb.CredentialsResponse{
+			input: &mariadb.CredentialsResponse{
 				Id: "cid",
 				Raw: &mariadb.RawCredentials{
 					Credentials: mariadb.Credentials{
@@ -73,7 +73,7 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			Model{
+			expected: Model{
 				Id:           types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId: types.StringValue("cid"),
 				InstanceId:   types.StringValue("iid"),
@@ -91,11 +91,11 @@ func TestMapFields(t *testing.T) {
 				RotateWhenChanged: types.MapNull(types.StringType),
 				Region:            types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"hosts_unordered",
-			Model{
+			description: "hosts_unordered",
+			state: Model{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 				Hosts: types.ListValueMust(types.StringType, []attr.Value{
@@ -105,7 +105,7 @@ func TestMapFields(t *testing.T) {
 				}),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			&mariadb.CredentialsResponse{
+			input: &mariadb.CredentialsResponse{
 				Id: "cid",
 				Raw: &mariadb.RawCredentials{
 					Credentials: mariadb.Credentials{
@@ -123,7 +123,7 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			Model{
+			expected: Model{
 				Id:           types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId: types.StringValue("cid"),
 				InstanceId:   types.StringValue("iid"),
@@ -142,16 +142,16 @@ func TestMapFields(t *testing.T) {
 				RotateWhenChanged: types.MapNull(types.StringType),
 				Region:            types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			Model{
+			description: "null_fields_and_int_conversions",
+			state: Model{
 				InstanceId:        types.StringValue("iid"),
 				ProjectId:         types.StringValue("pid"),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			&mariadb.CredentialsResponse{
+			input: &mariadb.CredentialsResponse{
 				Id: "cid",
 				Raw: &mariadb.RawCredentials{
 					Credentials: mariadb.Credentials{
@@ -165,7 +165,7 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			Model{
+			expected: Model{
 				Id:                types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId:      types.StringValue("cid"),
 				InstanceId:        types.StringValue("iid"),
@@ -180,42 +180,42 @@ func TestMapFields(t *testing.T) {
 				RotateWhenChanged: types.MapNull(types.StringType),
 				Region:            types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			Model{
+			description: "nil_response",
+			state: Model{
 				InstanceId:        types.StringValue("iid"),
 				ProjectId:         types.StringValue("pid"),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			nil,
-			Model{},
-			false,
+			input:    nil,
+			expected: Model{},
+			isValid:  false,
 		},
 		{
-			"no_resource_id",
-			Model{
+			description: "no_resource_id",
+			state: Model{
 				InstanceId:        types.StringValue("iid"),
 				ProjectId:         types.StringValue("pid"),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			&mariadb.CredentialsResponse{},
-			Model{},
-			false,
+			input:    &mariadb.CredentialsResponse{},
+			expected: Model{},
+			isValid:  false,
 		},
 		{
-			"nil_raw_credential",
-			Model{
+			description: "nil_raw_credential",
+			state: Model{
 				InstanceId:        types.StringValue("iid"),
 				ProjectId:         types.StringValue("pid"),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			&mariadb.CredentialsResponse{
+			input: &mariadb.CredentialsResponse{
 				Id: "cid",
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {

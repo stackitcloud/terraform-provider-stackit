@@ -87,17 +87,17 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default",
-			&Model{
+			description: "default",
+			input: &Model{
 				ProjectId: types.StringValue("pid"),
 				Name:      types.StringValue("name"),
 				Policy:    types.StringValue("policy"),
 			},
-			&iaas.CreateAffinityGroupPayload{
+			expected: &iaas.CreateAffinityGroupPayload{
 				Name:   "name",
 				Policy: "policy",
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

@@ -215,6 +215,8 @@ github.com/stackitcloud/stackit-sdk-go/services/registry v0.3.3 h1:WucCLZ/3NpRi0
 github.com/stackitcloud/stackit-sdk-go/services/registry v0.3.3/go.mod h1:YuCKvNuXEsFtgzp538G3ZAR8AN0gvdUvMB4gGL48Xm4=
 github.com/stackitcloud/stackit-sdk-go/services/resourcemanager v0.28.3 h1:q/c+G5MibTCPTxbPpauZlbTpLkRWNdJS2GMT5zn94u0=
 github.com/stackitcloud/stackit-sdk-go/services/resourcemanager v0.28.3/go.mod h1:LD8ilb1sZglUWOIaGoL72DqNV/FZJHzRhTXnWY5etDo=
+github.com/stackitcloud/stackit-sdk-go/services/runcommand v1.10.1 h1:+0dl8HjYKEdhUZEr/7WcugPhNoZzf9PBnsQWJBDLtaY=
+github.com/stackitcloud/stackit-sdk-go/services/runcommand v1.10.1/go.mod h1:fQdqal+Jduk/DY5UUHCefHn5wsRN6uROEFA/O7HObig=
 github.com/stackitcloud/stackit-sdk-go/services/scf v0.11.3 h1:h/CUm1seM6McK0rgUwtKpS9YrGoNfcoqgMRNOmtNVeI=
 github.com/stackitcloud/stackit-sdk-go/services/scf v0.11.3/go.mod h1:negqugKyke7GdY9f5fUyFv0cKtv5fVKu2LRY+HVPNV4=
 github.com/stackitcloud/stackit-sdk-go/services/secretsmanager v0.21.3 h1:2e1DdlF4JJ0QSsnL+iRtfieNDdWLN8ozkCUNN4DiKCM=

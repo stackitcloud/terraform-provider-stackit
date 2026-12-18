@@ -362,19 +362,19 @@ func TestMapFields(t *testing.T) {
 		isValid                 bool
 	}{
 		{
-			"default_ok",
-			&observabilitySdk.GetInstanceResponse{
+			description: "default_ok",
+			instanceResp: &observabilitySdk.GetInstanceResponse{
 				Id: "iid",
 			},
-			&observabilitySdk.ListACLResponse{},
-			&observabilitySdk.GetMetricsStorageRetentionResponse{
+			listACLResp: &observabilitySdk.ListACLResponse{},
+			getMetricsRetentionResp: &observabilitySdk.GetMetricsStorageRetentionResponse{
 				MetricsRetentionTimeRaw: "60d",
 				MetricsRetentionTime1h:  "30d",
 				MetricsRetentionTime5m:  "7d",
 			},
-			&observabilitySdk.LogsConfigResponse{Config: observabilitySdk.LogsConfig{Retention: "168h"}},
-			&observabilitySdk.TracesConfigResponse{Config: observabilitySdk.TraceConfig{Retention: "168h"}},
-			Model{
+			getLogsRetentionResp:   &observabilitySdk.LogsConfigResponse{Config: observabilitySdk.LogsConfig{Retention: "168h"}},
+			getTracesRetentionResp: &observabilitySdk.TracesConfigResponse{Config: observabilitySdk.TraceConfig{Retention: "168h"}},
+			expected: Model{
 				Id:                                 types.StringValue("pid,iid"),
 				ProjectId:                          types.StringValue("pid"),
 				InstanceId:                         types.StringValue("iid"),
@@ -406,11 +406,11 @@ func TestMapFields(t *testing.T) {
 				OtlpTracesURL:                      types.StringValue(""),
 				ZipkinSpansURL:                     types.StringValue(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"values_ok",
-			&observabilitySdk.GetInstanceResponse{
+			description: "values_ok",
+			instanceResp: &observabilitySdk.GetInstanceResponse{
 				Id:         "iid",
 				Name:       new("name"),
 				PlanName:   "plan1",
@@ -426,20 +426,20 @@ func TestMapFields(t *testing.T) {
 					OtlpHttpLogsUrl:         "otlp_http_logs",
 				},
 			},
-			&observabilitySdk.ListACLResponse{
+			listACLResp: &observabilitySdk.ListACLResponse{
 				Acl: []string{
 					"1.1.1.1/32",
 				},
 				Message: "message",
 			},
-			&observabilitySdk.GetMetricsStorageRetentionResponse{
+			getMetricsRetentionResp: &observabilitySdk.GetMetricsStorageRetentionResponse{
 				MetricsRetentionTimeRaw: "60d",
 				MetricsRetentionTime1h:  "30d",
 				MetricsRetentionTime5m:  "7d",
 			},
-			&observabilitySdk.LogsConfigResponse{Config: observabilitySdk.LogsConfig{Retention: "168h"}},
-			&observabilitySdk.TracesConfigResponse{Config: observabilitySdk.TraceConfig{Retention: "168h"}},
-			Model{
+			getLogsRetentionResp:   &observabilitySdk.LogsConfigResponse{Config: observabilitySdk.LogsConfig{Retention: "168h"}},
+			getTracesRetentionResp: &observabilitySdk.TracesConfigResponse{Config: observabilitySdk.TraceConfig{Retention: "168h"}},
+			expected: Model{
 				Id:         types.StringValue("pid,iid"),
 				ProjectId:  types.StringValue("pid"),
 				Name:       types.StringValue("name"),
@@ -473,32 +473,32 @@ func TestMapFields(t *testing.T) {
 				JaegerUIURL:                        types.StringValue(""),
 				ZipkinSpansURL:                     types.StringValue(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"values_ok_multiple_acls",
-			&observabilitySdk.GetInstanceResponse{
+			description: "values_ok_multiple_acls",
+			instanceResp: &observabilitySdk.GetInstanceResponse{
 				Id:         "iid",
 				Name:       new("name"),
 				PlanName:   "plan1",
 				PlanId:     "planId",
 				Parameters: &map[string]*string{"key": new("value")},
 			},
-			&observabilitySdk.ListACLResponse{
+			listACLResp: &observabilitySdk.ListACLResponse{
 				Acl: []string{
 					"1.1.1.1/32",
 					"8.8.8.8/32",
 				},
 				Message: "message",
 			},
-			&observabilitySdk.GetMetricsStorageRetentionResponse{
+			getMetricsRetentionResp: &observabilitySdk.GetMetricsStorageRetentionResponse{
 				MetricsRetentionTimeRaw: "60d",
 				MetricsRetentionTime1h:  "30d",
 				MetricsRetentionTime5m:  "7d",
 			},
-			&observabilitySdk.LogsConfigResponse{Config: observabilitySdk.LogsConfig{Retention: "168h"}},
-			&observabilitySdk.TracesConfigResponse{Config: observabilitySdk.TraceConfig{Retention: "168h"}},
-			Model{
+			getLogsRetentionResp:   &observabilitySdk.LogsConfigResponse{Config: observabilitySdk.LogsConfig{Retention: "168h"}},
+			getTracesRetentionResp: &observabilitySdk.TracesConfigResponse{Config: observabilitySdk.TraceConfig{Retention: "168h"}},
+			expected: Model{
 				Id:         types.StringValue("pid,iid"),
 				ProjectId:  types.StringValue("pid"),
 				Name:       types.StringValue("name"),
@@ -533,26 +533,26 @@ func TestMapFields(t *testing.T) {
 				OtlpTracesURL:                      types.StringValue(""),
 				ZipkinSpansURL:                     types.StringValue(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nullable_fields_ok",
-			&observabilitySdk.GetInstanceResponse{
+			description: "nullable_fields_ok",
+			instanceResp: &observabilitySdk.GetInstanceResponse{
 				Id:   "iid",
 				Name: nil,
 			},
-			&observabilitySdk.ListACLResponse{
+			listACLResp: &observabilitySdk.ListACLResponse{
 				Acl:     []string{},
 				Message: "",
 			},
-			&observabilitySdk.GetMetricsStorageRetentionResponse{
+			getMetricsRetentionResp: &observabilitySdk.GetMetricsStorageRetentionResponse{
 				MetricsRetentionTimeRaw: "60d",
 				MetricsRetentionTime1h:  "30d",
 				MetricsRetentionTime5m:  "7d",
 			},
-			&observabilitySdk.LogsConfigResponse{Config: observabilitySdk.LogsConfig{Retention: "168h"}},
-			&observabilitySdk.TracesConfigResponse{Config: observabilitySdk.TraceConfig{Retention: "168h"}},
-			Model{
+			getLogsRetentionResp:   &observabilitySdk.LogsConfigResponse{Config: observabilitySdk.LogsConfig{Retention: "168h"}},
+			getTracesRetentionResp: &observabilitySdk.TracesConfigResponse{Config: observabilitySdk.TraceConfig{Retention: "168h"}},
+			expected: Model{
 				Id:                                 types.StringValue("pid,iid"),
 				ProjectId:                          types.StringValue("pid"),
 				InstanceId:                         types.StringValue("iid"),
@@ -584,63 +584,63 @@ func TestMapFields(t *testing.T) {
 				OtlpTracesURL:                      types.StringValue(""),
 				ZipkinSpansURL:                     types.StringValue(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"response_nil_fail",
-			nil,
-			nil,
-			nil,
-			nil,
-			nil,
-			Model{},
-			false,
+			description:             "response_nil_fail",
+			instanceResp:            nil,
+			listACLResp:             nil,
+			getMetricsRetentionResp: nil,
+			getLogsRetentionResp:    nil,
+			getTracesRetentionResp:  nil,
+			expected:                Model{},
+			isValid:                 false,
 		},
 		{
-			"no_resource_id",
-			&observabilitySdk.GetInstanceResponse{},
-			nil,
-			nil,
-			nil,
-			nil,
-			Model{},
-			false,
+			description:             "no_resource_id",
+			instanceResp:            &observabilitySdk.GetInstanceResponse{},
+			listACLResp:             nil,
+			getMetricsRetentionResp: nil,
+			getLogsRetentionResp:    nil,
+			getTracesRetentionResp:  nil,
+			expected:                Model{},
+			isValid:                 false,
 		},
 		{
-			"empty metrics retention",
-			&observabilitySdk.GetInstanceResponse{
+			description: "empty metrics retention",
+			instanceResp: &observabilitySdk.GetInstanceResponse{
 				Id:   "iid",
 				Name: nil,
 			},
-			&observabilitySdk.ListACLResponse{
+			listACLResp: &observabilitySdk.ListACLResponse{
 				Acl:     []string{},
 				Message: "",
 			},
-			&observabilitySdk.GetMetricsStorageRetentionResponse{},
-			&observabilitySdk.LogsConfigResponse{},
-			&observabilitySdk.TracesConfigResponse{},
-			Model{},
-			false,
+			getMetricsRetentionResp: &observabilitySdk.GetMetricsStorageRetentionResponse{},
+			getLogsRetentionResp:    &observabilitySdk.LogsConfigResponse{},
+			getTracesRetentionResp:  &observabilitySdk.TracesConfigResponse{},
+			expected:                Model{},
+			isValid:                 false,
 		},
 		{
-			"nil metrics retention",
-			&observabilitySdk.GetInstanceResponse{
+			description: "nil metrics retention",
+			instanceResp: &observabilitySdk.GetInstanceResponse{
 				Id:   "iid",
 				Name: nil,
 			},
-			&observabilitySdk.ListACLResponse{
+			listACLResp: &observabilitySdk.ListACLResponse{
 				Acl:     []string{},
 				Message: "",
 			},
-			nil,
-			nil,
-			nil,
-			Model{},
-			false,
+			getMetricsRetentionResp: nil,
+			getLogsRetentionResp:    nil,
+			getTracesRetentionResp:  nil,
+			expected:                Model{},
+			isValid:                 false,
 		},
 		{
-			"update metrics retention",
-			&observabilitySdk.GetInstanceResponse{
+			description: "update metrics retention",
+			instanceResp: &observabilitySdk.GetInstanceResponse{
 				Id:         "iid",
 				Name:       new("name"),
 				PlanName:   "plan1",
@@ -652,20 +652,20 @@ func TestMapFields(t *testing.T) {
 					MetricsRetentionTime5m:  int32(10),
 				},
 			},
-			&observabilitySdk.ListACLResponse{
+			listACLResp: &observabilitySdk.ListACLResponse{
 				Acl: []string{
 					"1.1.1.1/32",
 				},
 				Message: "message",
 			},
-			&observabilitySdk.GetMetricsStorageRetentionResponse{
+			getMetricsRetentionResp: &observabilitySdk.GetMetricsStorageRetentionResponse{
 				MetricsRetentionTimeRaw: "60d",
 				MetricsRetentionTime1h:  "30d",
 				MetricsRetentionTime5m:  "7d",
 			},
-			&observabilitySdk.LogsConfigResponse{Config: observabilitySdk.LogsConfig{Retention: "480h"}},
-			&observabilitySdk.TracesConfigResponse{Config: observabilitySdk.TraceConfig{Retention: "720h"}},
-			Model{
+			getLogsRetentionResp:   &observabilitySdk.LogsConfigResponse{Config: observabilitySdk.LogsConfig{Retention: "480h"}},
+			getTracesRetentionResp: &observabilitySdk.TracesConfigResponse{Config: observabilitySdk.TraceConfig{Retention: "720h"}},
+			expected: Model{
 				Id:         types.StringValue("pid,iid"),
 				ProjectId:  types.StringValue("pid"),
 				Name:       types.StringValue("name"),
@@ -699,7 +699,7 @@ func TestMapFields(t *testing.T) {
 				OtlpTracesURL:                      types.StringValue(""),
 				ZipkinSpansURL:                     types.StringValue(""),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -1093,58 +1093,58 @@ func TestToCreatePayload(t *testing.T) {
 		isValid             bool
 	}{
 		{
-			"basic_ok",
-			&Model{
+			description: "basic_ok",
+			input: &Model{
 				GrafanaAdminEnabled: types.BoolValue(true),
 				PlanId:              types.StringValue("planId"),
 			},
-			true,
-			&observabilitySdk.CreateInstancePayload{
+			grafanaAdminEnabled: true,
+			expected: &observabilitySdk.CreateInstancePayload{
 				GrafanaAdminEnabled: new(true),
 				Name:                nil,
 				PlanId:              "planId",
 				Parameter:           map[string]any{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ok",
-			&Model{
+			description: "ok",
+			input: &Model{
 				GrafanaAdminEnabled: types.BoolValue(false),
 				Name:                types.StringValue("Name"),
 				PlanId:              types.StringValue("planId"),
 				Parameters:          makeTestMap(t),
 			},
-			true,
-			&observabilitySdk.CreateInstancePayload{
+			grafanaAdminEnabled: true,
+			expected: &observabilitySdk.CreateInstancePayload{
 				GrafanaAdminEnabled: new(false),
 				Name:                new("Name"),
 				PlanId:              "planId",
 				Parameter:           map[string]any{"key": `"value"`},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"plan does not support grafana",
-			&Model{
+			description: "plan does not support grafana",
+			input: &Model{
 				Name:       types.StringValue("Name"),
 				PlanId:     types.StringValue("planId"),
 				Parameters: makeTestMap(t),
 			},
-			false,
-			&observabilitySdk.CreateInstancePayload{
+			grafanaAdminEnabled: false,
+			expected: &observabilitySdk.CreateInstancePayload{
 				Name:      new("Name"),
 				PlanId:    "planId",
 				Parameter: map[string]any{"key": `"value"`},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			true,
-			nil,
-			false,
+			description:         "nil_model",
+			input:               nil,
+			grafanaAdminEnabled: true,
+			expected:            nil,
+			isValid:             false,
 		},
 	}
 	for _, tt := range tests {
@@ -1177,58 +1177,58 @@ func TestToPayloadUpdate(t *testing.T) {
 		isValid             bool
 	}{
 		{
-			"basic_ok",
-			&Model{
+			description: "basic_ok",
+			input: &Model{
 				GrafanaAdminEnabled: types.BoolValue(true),
 				PlanId:              types.StringValue("planId"),
 			},
-			true,
-			&observabilitySdk.UpdateInstancePayload{
+			grafanaAdminEnabled: true,
+			expected: &observabilitySdk.UpdateInstancePayload{
 				GrafanaAdminEnabled: new(true),
 				Name:                nil,
 				PlanId:              new("planId"),
 				Parameter:           map[string]any{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ok",
-			&Model{
+			description: "ok",
+			input: &Model{
 				GrafanaAdminEnabled: types.BoolValue(false),
 				Name:                types.StringValue("Name"),
 				PlanId:              types.StringValue("planId"),
 				Parameters:          makeTestMap(t),
 			},
-			true,
-			&observabilitySdk.UpdateInstancePayload{
+			grafanaAdminEnabled: true,
+			expected: &observabilitySdk.UpdateInstancePayload{
 				GrafanaAdminEnabled: new(false),
 				Name:                new("Name"),
 				PlanId:              new("planId"),
 				Parameter:           map[string]any{"key": `"value"`},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"plan does not support grafana",
-			&Model{
+			description: "plan does not support grafana",
+			input: &Model{
 				Name:       types.StringValue("Name"),
 				PlanId:     types.StringValue("planId"),
 				Parameters: makeTestMap(t),
 			},
-			false,
-			&observabilitySdk.UpdateInstancePayload{
+			grafanaAdminEnabled: false,
+			expected: &observabilitySdk.UpdateInstancePayload{
 				Name:      new("Name"),
 				PlanId:    new("planId"),
 				Parameter: map[string]any{"key": `"value"`},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			true,
-			nil,
-			false,
+			description:         "nil_model",
+			input:               nil,
+			grafanaAdminEnabled: true,
+			expected:            nil,
+			isValid:             false,
 		},
 	}
 	for _, tt := range tests {
@@ -1263,107 +1263,107 @@ func TestToUpdateMetricsStorageRetentionPayload(t *testing.T) {
 		isValid          bool
 	}{
 		{
-			"basic_ok",
-			new(int32(120)),
-			new(int32(60)),
-			new(int32(14)),
-			&observabilitySdk.GetMetricsStorageRetentionResponse{
+			description:      "basic_ok",
+			retentionDaysRaw: new(int32(120)),
+			retentionDays1h:  new(int32(60)),
+			retentionDays5m:  new(int32(14)),
+			getMetricsResp: &observabilitySdk.GetMetricsStorageRetentionResponse{
 				MetricsRetentionTimeRaw: "60d",
 				MetricsRetentionTime1h:  "30d",
 				MetricsRetentionTime5m:  "7d",
 			},
-			&observabilitySdk.UpdateMetricsStorageRetentionPayload{
+			expected: &observabilitySdk.UpdateMetricsStorageRetentionPayload{
 				MetricsRetentionTimeRaw: "120d",
 				MetricsRetentionTime1h:  "60d",
 				MetricsRetentionTime5m:  "14d",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"only_raw_given",
-			new(int32(120)),
-			nil,
-			nil,
-			&observabilitySdk.GetMetricsStorageRetentionResponse{
+			description:      "only_raw_given",
+			retentionDaysRaw: new(int32(120)),
+			retentionDays1h:  nil,
+			retentionDays5m:  nil,
+			getMetricsResp: &observabilitySdk.GetMetricsStorageRetentionResponse{
 				MetricsRetentionTimeRaw: "60d",
 				MetricsRetentionTime1h:  "30d",
 				MetricsRetentionTime5m:  "7d",
 			},
-			&observabilitySdk.UpdateMetricsStorageRetentionPayload{
+			expected: &observabilitySdk.UpdateMetricsStorageRetentionPayload{
 				MetricsRetentionTimeRaw: "120d",
 				MetricsRetentionTime1h:  "30d",
 				MetricsRetentionTime5m:  "7d",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"only_1h_given",
-			nil,
-			new(int32(60)),
-			nil,
-			&observabilitySdk.GetMetricsStorageRetentionResponse{
+			description:      "only_1h_given",
+			retentionDaysRaw: nil,
+			retentionDays1h:  new(int32(60)),
+			retentionDays5m:  nil,
+			getMetricsResp: &observabilitySdk.GetMetricsStorageRetentionResponse{
 				MetricsRetentionTimeRaw: "60d",
 				MetricsRetentionTime1h:  "30d",
 				MetricsRetentionTime5m:  "7d",
 			},
-			&observabilitySdk.UpdateMetricsStorageRetentionPayload{
+			expected: &observabilitySdk.UpdateMetricsStorageRetentionPayload{
 				MetricsRetentionTimeRaw: "60d",
 				MetricsRetentionTime1h:  "60d",
 				MetricsRetentionTime5m:  "7d",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"only_5m_given",
-			nil,
-			nil,
-			new(int32(14)),
-			&observabilitySdk.GetMetricsStorageRetentionResponse{
+			description:      "only_5m_given",
+			retentionDaysRaw: nil,
+			retentionDays1h:  nil,
+			retentionDays5m:  new(int32(14)),
+			getMetricsResp: &observabilitySdk.GetMetricsStorageRetentionResponse{
 				MetricsRetentionTimeRaw: "60d",
 				MetricsRetentionTime1h:  "30d",
 				MetricsRetentionTime5m:  "7d",
 			},
-			&observabilitySdk.UpdateMetricsStorageRetentionPayload{
+			expected: &observabilitySdk.UpdateMetricsStorageRetentionPayload{
 				MetricsRetentionTimeRaw: "60d",
 				MetricsRetentionTime1h:  "30d",
 				MetricsRetentionTime5m:  "14d",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"none_given",
-			nil,
-			nil,
-			nil,
-			&observabilitySdk.GetMetricsStorageRetentionResponse{
+			description:      "none_given",
+			retentionDaysRaw: nil,
+			retentionDays1h:  nil,
+			retentionDays5m:  nil,
+			getMetricsResp: &observabilitySdk.GetMetricsStorageRetentionResponse{
 				MetricsRetentionTimeRaw: "60d",
 				MetricsRetentionTime1h:  "30d",
 				MetricsRetentionTime5m:  "7d",
 			},
-			&observabilitySdk.UpdateMetricsStorageRetentionPayload{
+			expected: &observabilitySdk.UpdateMetricsStorageRetentionPayload{
 				MetricsRetentionTimeRaw: "60d",
 				MetricsRetentionTime1h:  "30d",
 				MetricsRetentionTime5m:  "7d",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			nil,
-			nil,
-			nil,
-			nil,
-			false,
+			description:      "nil_response",
+			retentionDaysRaw: nil,
+			retentionDays1h:  nil,
+			retentionDays5m:  nil,
+			getMetricsResp:   nil,
+			expected:         nil,
+			isValid:          false,
 		},
 		{
-			"empty_response",
-			nil,
-			nil,
-			nil,
-			&observabilitySdk.GetMetricsStorageRetentionResponse{},
-			nil,
-			false,
+			description:      "empty_response",
+			retentionDaysRaw: nil,
+			retentionDays1h:  nil,
+			retentionDays5m:  nil,
+			getMetricsResp:   &observabilitySdk.GetMetricsStorageRetentionResponse{},
+			expected:         nil,
+			isValid:          false,
 		},
 	}
 	for _, tt := range tests {
@@ -1564,11 +1564,11 @@ func TestGetRouteNestedObjectAux(t *testing.T) {
 		expected       schema.ListNestedAttribute
 	}{
 		{
-			"no recursion, resource",
-			1,
-			1,
-			false,
-			schema.ListNestedAttribute{
+			description:    "no recursion, resource",
+			startingLevel:  1,
+			recursionLimit: 1,
+			isDatasource:   false,
+			expected: schema.ListNestedAttribute{
 				Description: routeDescriptions["routes"],
 				Optional:    true,
 				Validators: []validator.List{
@@ -1580,11 +1580,11 @@ func TestGetRouteNestedObjectAux(t *testing.T) {
 			},
 		},
 		{
-			"recursion 1, resource",
-			1,
-			2,
-			false,
-			schema.ListNestedAttribute{
+			description:    "recursion 1, resource",
+			startingLevel:  1,
+			recursionLimit: 2,
+			isDatasource:   false,
+			expected: schema.ListNestedAttribute{
 				Description: routeDescriptions["routes"],
 				Optional:    true,
 				Validators: []validator.List{
@@ -1608,11 +1608,11 @@ func TestGetRouteNestedObjectAux(t *testing.T) {
 			},
 		},
 		{
-			"no recursion,datasource",
-			1,
-			1,
-			true,
-			schema.ListNestedAttribute{
+			description:    "no recursion,datasource",
+			startingLevel:  1,
+			recursionLimit: 1,
+			isDatasource:   true,
+			expected: schema.ListNestedAttribute{
 				Description: routeDescriptions["routes"],
 				Computed:    true,
 				Validators: []validator.List{
@@ -1624,11 +1624,11 @@ func TestGetRouteNestedObjectAux(t *testing.T) {
 			},
 		},
 		{
-			"recursion 1, datasource",
-			1,
-			2,
-			true,
-			schema.ListNestedAttribute{
+			description:    "recursion 1, datasource",
+			startingLevel:  1,
+			recursionLimit: 2,
+			isDatasource:   true,
+			expected: schema.ListNestedAttribute{
 				Description: routeDescriptions["routes"],
 				Computed:    true,
 				Validators: []validator.List{
@@ -1673,10 +1673,10 @@ func TestGetRouteListTypeAux(t *testing.T) {
 		expected       types.ObjectType
 	}{
 		{
-			"no recursion",
-			1,
-			1,
-			types.ObjectType{
+			description:    "no recursion",
+			startingLevel:  1,
+			recursionLimit: 1,
+			expected: types.ObjectType{
 				AttrTypes: map[string]attr.Type{
 					"continue":        types.BoolType,
 					"group_by":        types.ListType{ElemType: types.StringType},
@@ -1691,10 +1691,10 @@ func TestGetRouteListTypeAux(t *testing.T) {
 			},
 		},
 		{
-			"recursion 1",
-			1,
-			2,
-			types.ObjectType{
+			description:    "recursion 1",
+			startingLevel:  1,
+			recursionLimit: 2,
+			expected: types.ObjectType{
 				AttrTypes: map[string]attr.Type{
 					"continue":        types.BoolType,
 					"group_by":        types.ListType{ElemType: types.StringType},
@@ -1720,10 +1720,10 @@ func TestGetRouteListTypeAux(t *testing.T) {
 			},
 		},
 		{
-			"recursion 2",
-			2,
-			2,
-			types.ObjectType{
+			description:    "recursion 2",
+			startingLevel:  2,
+			recursionLimit: 2,
+			expected: types.ObjectType{
 				AttrTypes: map[string]attr.Type{
 					"continue":        types.BoolType,
 					"group_by":        types.ListType{ElemType: types.StringType},

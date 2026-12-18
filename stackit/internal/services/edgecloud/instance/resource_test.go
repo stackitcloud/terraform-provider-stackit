@@ -22,8 +22,8 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"all_parameter_set",
-			&edge.Instance{
+			description: "all_parameter_set",
+			input: &edge.Instance{
 				Id:          "iid-123",
 				Created:     testTime,
 				DisplayName: "test-instance",
@@ -32,11 +32,11 @@ func TestMapFields(t *testing.T) {
 				Status:      "CREATING",
 				FrontendUrl: "https://iid-123.example.com",
 			},
-			&Model{
+			model: &Model{
 				ProjectId: types.StringValue(uuidString),
 				Region:    types.StringValue("eu01"),
 			},
-			Model{
+			expected: Model{
 				Id:          types.StringValue(fmt.Sprintf("%s,eu01,iid-123", uuidString)),
 				ProjectId:   types.StringValue(uuidString),
 				Region:      types.StringValue("eu01"),
@@ -48,11 +48,11 @@ func TestMapFields(t *testing.T) {
 				Status:      types.StringValue("CREATING"),
 				FrontendUrl: types.StringValue("https://iid-123.example.com"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"empty_description",
-			&edge.Instance{
+			description: "empty_description",
+			input: &edge.Instance{
 				Id:          "iid-123",
 				Created:     testTime,
 				DisplayName: "test-instance",
@@ -61,11 +61,11 @@ func TestMapFields(t *testing.T) {
 				Status:      "ACTIVE",
 				FrontendUrl: "https://iid-123.example.com",
 			},
-			&Model{
+			model: &Model{
 				ProjectId: types.StringValue(uuidString),
 				Region:    types.StringValue("eu01"),
 			},
-			Model{
+			expected: Model{
 				Id:          types.StringValue(fmt.Sprintf("%s,eu01,iid-123", uuidString)),
 				ProjectId:   types.StringValue(uuidString),
 				Region:      types.StringValue("eu01"),
@@ -77,21 +77,21 @@ func TestMapFields(t *testing.T) {
 				Status:      types.StringValue("ACTIVE"),
 				FrontendUrl: types.StringValue("https://iid-123.example.com"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			&Model{},
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			model:       &Model{},
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"nil_model",
-			&edge.Instance{},
-			nil,
-			Model{},
-			false,
+			description: "nil_model",
+			input:       &edge.Instance{},
+			model:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 
@@ -126,32 +126,32 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"all_parameter_set",
-			&Model{
+			description: "all_parameter_set",
+			input: &Model{
 				DisplayName: types.StringValue("new-instance"),
 				Description: types.StringValue("A new test instance"),
 				PlanID:      types.StringValue(uuidString),
 			},
-			edge.CreateInstancePayload{
+			expected: edge.CreateInstancePayload{
 				DisplayName: "new-instance",
 				Description: new("A new test instance"),
 				PlanId:      uuidString,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"no_description",
-			&Model{
+			description: "no_description",
+			input: &Model{
 				DisplayName: types.StringValue("new-instance"),
 				Description: types.StringNull(),
 				PlanID:      types.StringValue(uuidString),
 			},
-			edge.CreateInstancePayload{
+			expected: edge.CreateInstancePayload{
 				DisplayName: "new-instance",
 				Description: nil,
 				PlanId:      uuidString,
 			},
-			true,
+			isValid: true,
 		},
 	}
 
@@ -177,28 +177,28 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"all_updatable_parameter_set",
-			&Model{
+			description: "all_updatable_parameter_set",
+			input: &Model{
 				Description: types.StringValue("Updated description"),
 				PlanID:      types.StringValue(uuidOne),
 			},
-			edge.UpdateInstancePayload{
+			expected: edge.UpdateInstancePayload{
 				Description: new("Updated description"),
 				PlanId:      new(uuidOne),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"description_null_plan_updated",
-			&Model{
+			description: "description_null_plan_updated",
+			input: &Model{
 				Description: types.StringNull(),
 				PlanID:      types.StringValue(uuidOne),
 			},
-			edge.UpdateInstancePayload{
+			expected: edge.UpdateInstancePayload{
 				Description: nil,
 				PlanId:      new(uuidOne),
 			},
-			true,
+			isValid: true,
 		},
 	}
 

@@ -26,16 +26,16 @@ func TestMapDatasourceFields(t *testing.T) {
 		isValid  bool
 	}{
 		{
-			"default_values",
-			&dataSourceModel{
+			name: "default_values",
+			state: &dataSourceModel{
 				Id:        testId,
 				ProjectId: testProjectId,
 			},
-			"eu01",
-			&sfs.ResourcePool{
+			region: "eu01",
+			input: &sfs.ResourcePool{
 				Id: testResourcePoolId.ValueStringPointer(),
 			},
-			&dataSourceModel{
+			expected: &dataSourceModel{
 				Id:                             testId,
 				ProjectId:                      testProjectId,
 				ResourcePoolId:                 testResourcePoolId,
@@ -49,7 +49,7 @@ func TestMapDatasourceFields(t *testing.T) {
 				SizeReducibleAt:                types.StringNull(),
 				PerformanceClassDowngradableAt: types.StringNull(),
 			},
-			true,
+			isValid: true,
 		},
 		{
 			name: "simple_values",

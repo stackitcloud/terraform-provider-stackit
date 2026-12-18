@@ -19,14 +19,14 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			Model{
+			description: "default_ok",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				ZoneId:    types.StringValue("zid"),
 				Name:      types.StringValue("name"),
 				DnsName:   types.StringValue("dnsname"),
 			},
-			&dns.ZoneResponse{
+			input: &dns.ZoneResponse{
 				Zone: dns.Zone{
 					Id:                "zid",
 					Name:              "name",
@@ -41,7 +41,7 @@ func TestMapFields(t *testing.T) {
 					SerialNumber:      1,
 				},
 			},
-			Model{
+			expected: Model{
 				Id:                types.StringValue("pid,zid"),
 				ProjectId:         types.StringValue("pid"),
 				ZoneId:            types.StringValue("zid"),
@@ -60,15 +60,15 @@ func TestMapFields(t *testing.T) {
 				Primaries:         types.ListNull(types.StringType),
 				Visibility:        types.StringValue(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"values_ok",
-			Model{
+			description: "values_ok",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				ZoneId:    types.StringValue("zid"),
 			},
-			&dns.ZoneResponse{
+			input: &dns.ZoneResponse{
 				Zone: dns.Zone{
 					Id:                "zid",
 					Name:              "name",
@@ -97,7 +97,7 @@ func TestMapFields(t *testing.T) {
 					RecordCount:       new(int32(3)),
 				},
 			},
-			Model{
+			expected: Model{
 				Id:                types.StringValue("pid,zid"),
 				ProjectId:         types.StringValue("pid"),
 				ZoneId:            types.StringValue("zid"),
@@ -123,11 +123,11 @@ func TestMapFields(t *testing.T) {
 				IsReverseZone: types.BoolValue(false),
 				RecordCount:   types.Int64Value(3),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"primaries_unordered",
-			Model{
+			description: "primaries_unordered",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				ZoneId:    types.StringValue("zid"),
 				Primaries: types.ListValueMust(types.StringType, []attr.Value{
@@ -135,7 +135,7 @@ func TestMapFields(t *testing.T) {
 					types.StringValue("primary1"),
 				}),
 			},
-			&dns.ZoneResponse{
+			input: &dns.ZoneResponse{
 				Zone: dns.Zone{
 					Id:               "zid",
 					Name:             "name",
@@ -167,7 +167,7 @@ func TestMapFields(t *testing.T) {
 					RecordCount:       new(int32(3)),
 				},
 			},
-			Model{
+			expected: Model{
 				Id:                types.StringValue("pid,zid"),
 				ProjectId:         types.StringValue("pid"),
 				ZoneId:            types.StringValue("zid"),
@@ -194,16 +194,16 @@ func TestMapFields(t *testing.T) {
 				IsReverseZone: types.BoolValue(false),
 				RecordCount:   types.Int64Value(3),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nullable_fields_and_int_conversions_ok",
-			Model{
+			description: "nullable_fields_and_int_conversions_ok",
+			state: Model{
 				Id:        types.StringValue("pid,zid"),
 				ProjectId: types.StringValue("pid"),
 				ZoneId:    types.StringValue("zid"),
 			},
-			&dns.ZoneResponse{
+			input: &dns.ZoneResponse{
 				Zone: dns.Zone{
 					Id:                "zid",
 					Name:              "name",
@@ -231,7 +231,7 @@ func TestMapFields(t *testing.T) {
 					RecordCount:       new(int32(-2123456789)),
 				},
 			},
-			Model{
+			expected: Model{
 				Id:                types.StringValue("pid,zid"),
 				ProjectId:         types.StringValue("pid"),
 				ZoneId:            types.StringValue("zid"),
@@ -255,24 +255,24 @@ func TestMapFields(t *testing.T) {
 				IsReverseZone:     types.BoolNull(),
 				RecordCount:       types.Int64Value(-2123456789),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"response_nil_fail",
-			Model{},
-			nil,
-			Model{},
-			false,
+			description: "response_nil_fail",
+			state:       Model{},
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			Model{
+			description: "no_resource_id",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				ZoneId:    types.StringValue(""),
 			},
-			&dns.ZoneResponse{},
-			Model{},
-			false,
+			input:    &dns.ZoneResponse{},
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -304,21 +304,21 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Name:    types.StringValue("Name"),
 				DnsName: types.StringValue("DnsName"),
 			},
-			&dns.CreateZonePayload{
+			expected: &dns.CreateZonePayload{
 				Name:      "Name",
 				DnsName:   "DnsName",
 				Primaries: []string{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"mapping_with_conversions_ok",
-			&Model{
+			description: "mapping_with_conversions_ok",
+			input: &Model{
 				Name:          types.StringValue("Name"),
 				DnsName:       types.StringValue("DnsName"),
 				Acl:           types.StringValue("Acl"),
@@ -335,7 +335,7 @@ func TestToCreatePayload(t *testing.T) {
 				}),
 				IsReverseZone: types.BoolValue(true),
 			},
-			&dns.CreateZonePayload{
+			expected: &dns.CreateZonePayload{
 				Name:          "Name",
 				DnsName:       "DnsName",
 				Acl:           new("Acl"),
@@ -350,13 +350,13 @@ func TestToCreatePayload(t *testing.T) {
 				NegativeCache: new(int32(-4534534)),
 				IsReverseZone: new(true),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -388,18 +388,18 @@ func TestToPayloadUpdate(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"single_field_change_ok",
-			&Model{
+			description: "single_field_change_ok",
+			input: &Model{
 				Name: types.StringValue("Name"),
 			},
-			&dns.PartialUpdateZonePayload{
+			expected: &dns.PartialUpdateZonePayload{
 				Name: new("Name"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"mapping_with_conversions_ok",
-			&Model{
+			description: "mapping_with_conversions_ok",
+			input: &Model{
 				Name:              types.StringValue("Name"),
 				DnsName:           types.StringValue("DnsName"),
 				Acl:               types.StringValue("Acl"),
@@ -418,7 +418,7 @@ func TestToPayloadUpdate(t *testing.T) {
 				NegativeCache: types.Int32Value(-4534534),
 				IsReverseZone: types.BoolValue(true),
 			},
-			&dns.PartialUpdateZonePayload{
+			expected: &dns.PartialUpdateZonePayload{
 				Name:          new("Name"),
 				Acl:           new("Acl"),
 				Description:   new("Description"),
@@ -429,7 +429,7 @@ func TestToPayloadUpdate(t *testing.T) {
 				DefaultTTL:    new(int32(4534534)),
 				NegativeCache: new(int32(-4534534)),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -460,29 +460,29 @@ func TestDnsNameNoTrailingDot(t *testing.T) {
 		match       bool
 	}{
 		{
-			"normal domain without trailing dot",
-			"example.com",
-			true,
+			description: "normal domain without trailing dot",
+			input:       "example.com",
+			match:       true,
 		},
 		{
-			"single layer without trailing dot",
-			"example",
-			true,
+			description: "single layer without trailing dot",
+			input:       "example",
+			match:       true,
 		},
 		{
-			"domain with trailing dot",
-			"example.com.",
-			false,
+			description: "domain with trailing dot",
+			input:       "example.com.",
+			match:       false,
 		},
 		{
-			"only trailing dot",
-			".",
-			false,
+			description: "only trailing dot",
+			input:       ".",
+			match:       false,
 		},
 		{
-			"single layer with trailing dot",
-			"example.",
-			false,
+			description: "single layer with trailing dot",
+			input:       "example.",
+			match:       false,
 		},
 	}
 	for _, tt := range tests {

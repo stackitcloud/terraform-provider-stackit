@@ -25,19 +25,19 @@ func TestMapDataSourceFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"id_ok",
-			DataSourceModel{
+			description: "id_ok",
+			state: DataSourceModel{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id: "nid",
 				Ipv4: &iaas.NetworkIPv4{
 					Gateway: *iaas.NewNullableString(nil),
 				},
 			},
-			testRegion,
-			DataSourceModel{
+			region: testRegion,
+			expected: DataSourceModel{
 				Id:               types.StringValue("pid,region,nid"),
 				ProjectId:        types.StringValue("pid"),
 				NetworkId:        types.StringValue("nid"),
@@ -58,15 +58,15 @@ func TestMapDataSourceFields(t *testing.T) {
 				Region:           types.StringValue(testRegion),
 				VPCID:            types.StringNull(),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"values_ok",
-			DataSourceModel{
+			description: "values_ok",
+			state: DataSourceModel{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id:   "nid",
 				Name: "name",
 				Ipv4: &iaas.NetworkIPv4{
@@ -99,8 +99,8 @@ func TestMapDataSourceFields(t *testing.T) {
 				Dhcp:   new(true),
 				VpcId:  new("vpcId"),
 			},
-			testRegion,
-			DataSourceModel{
+			region: testRegion,
+			expected: DataSourceModel{
 				Id:        types.StringValue("pid,region,nid"),
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
@@ -136,11 +136,11 @@ func TestMapDataSourceFields(t *testing.T) {
 				DHCP:        types.BoolValue(true),
 				VPCID:       types.StringValue("vpcId"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv4_nameservers_changed_outside_tf",
-			DataSourceModel{
+			description: "ipv4_nameservers_changed_outside_tf",
+			state: DataSourceModel{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				IPv4Nameservers: types.ListValueMust(types.StringType, []attr.Value{
@@ -148,7 +148,7 @@ func TestMapDataSourceFields(t *testing.T) {
 					types.StringValue("ns2"),
 				}),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id: "nid",
 				Ipv4: &iaas.NetworkIPv4{
 					Nameservers: []string{
@@ -157,8 +157,8 @@ func TestMapDataSourceFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			DataSourceModel{
+			region: testRegion,
+			expected: DataSourceModel{
 				Id:              types.StringValue("pid,region,nid"),
 				ProjectId:       types.StringValue("pid"),
 				NetworkId:       types.StringValue("nid"),
@@ -173,11 +173,11 @@ func TestMapDataSourceFields(t *testing.T) {
 				Labels: types.MapNull(types.StringType),
 				Region: types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv6_nameservers_changed_outside_tf",
-			DataSourceModel{
+			description: "ipv6_nameservers_changed_outside_tf",
+			state: DataSourceModel{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				IPv6Nameservers: types.ListValueMust(types.StringType, []attr.Value{
@@ -185,7 +185,7 @@ func TestMapDataSourceFields(t *testing.T) {
 					types.StringValue("ns2"),
 				}),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id: "nid",
 				Ipv6: &iaas.NetworkIPv6{
 					Nameservers: []string{
@@ -194,8 +194,8 @@ func TestMapDataSourceFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			DataSourceModel{
+			region: testRegion,
+			expected: DataSourceModel{
 				Id:              types.StringValue("pid,region,nid"),
 				ProjectId:       types.StringValue("pid"),
 				NetworkId:       types.StringValue("nid"),
@@ -210,15 +210,15 @@ func TestMapDataSourceFields(t *testing.T) {
 				Labels: types.MapNull(types.StringType),
 				Region: types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv4_prefixes_changed_outside_tf",
-			DataSourceModel{
+			description: "ipv4_prefixes_changed_outside_tf",
+			state: DataSourceModel{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id: "nid",
 				Ipv4: &iaas.NetworkIPv4{
 					Prefixes: []string{
@@ -227,8 +227,8 @@ func TestMapDataSourceFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			DataSourceModel{
+			region: testRegion,
+			expected: DataSourceModel{
 				Id:               types.StringValue("pid,region,nid"),
 				ProjectId:        types.StringValue("pid"),
 				NetworkId:        types.StringValue("nid"),
@@ -246,11 +246,11 @@ func TestMapDataSourceFields(t *testing.T) {
 				}),
 				Region: types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv6_prefixes_changed_outside_tf",
-			DataSourceModel{
+			description: "ipv6_prefixes_changed_outside_tf",
+			state: DataSourceModel{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				IPv6Prefixes: types.ListValueMust(types.StringType, []attr.Value{
@@ -258,7 +258,7 @@ func TestMapDataSourceFields(t *testing.T) {
 					types.StringValue("fd12:3456:789a:2::/64"),
 				}),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id: "nid",
 				Ipv6: &iaas.NetworkIPv6{
 					Prefixes: []string{
@@ -267,8 +267,8 @@ func TestMapDataSourceFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			DataSourceModel{
+			region: testRegion,
+			expected: DataSourceModel{
 				Id:               types.StringValue("pid,region,nid"),
 				ProjectId:        types.StringValue("pid"),
 				NetworkId:        types.StringValue("nid"),
@@ -286,19 +286,19 @@ func TestMapDataSourceFields(t *testing.T) {
 				}),
 				Region: types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv4_ipv6_gateway_nil",
-			DataSourceModel{
+			description: "ipv4_ipv6_gateway_nil",
+			state: DataSourceModel{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id: "nid",
 			},
-			testRegion,
-			DataSourceModel{
+			region: testRegion,
+			expected: DataSourceModel{
 				Id:               types.StringValue("pid,region,nid"),
 				ProjectId:        types.StringValue("pid"),
 				NetworkId:        types.StringValue("nid"),
@@ -316,15 +316,15 @@ func TestMapDataSourceFields(t *testing.T) {
 				Routed:           types.BoolNull(),
 				Region:           types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"response_nil_fail",
-			DataSourceModel{},
-			nil,
-			testRegion,
-			DataSourceModel{},
-			false,
+			description: "response_nil_fail",
+			state:       DataSourceModel{},
+			input:       nil,
+			region:      testRegion,
+			expected:    DataSourceModel{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

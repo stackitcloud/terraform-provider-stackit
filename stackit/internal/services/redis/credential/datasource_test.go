@@ -22,16 +22,16 @@ func TestMapDataSourceFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			DataSourceModel{
+			description: "default_values",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 			},
-			&redis.CredentialsResponse{
+			input: &redis.CredentialsResponse{
 				Id:  "cid",
 				Raw: &redis.RawCredentials{},
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:               types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId:     types.StringValue("cid"),
 				InstanceId:       types.StringValue("iid"),
@@ -45,15 +45,15 @@ func TestMapDataSourceFields(t *testing.T) {
 				Uri:              types.StringNull(),
 				Username:         types.StringValue(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			DataSourceModel{
+			description: "simple_values",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 			},
-			&redis.CredentialsResponse{
+			input: &redis.CredentialsResponse{
 				Id: "cid",
 				Raw: &redis.RawCredentials{
 					Credentials: redis.Credentials{
@@ -70,7 +70,7 @@ func TestMapDataSourceFields(t *testing.T) {
 					},
 				},
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:           types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId: types.StringValue("cid"),
 				InstanceId:   types.StringValue("iid"),
@@ -87,11 +87,11 @@ func TestMapDataSourceFields(t *testing.T) {
 				Uri:              types.StringValue("uri"),
 				Username:         types.StringValue("username"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"hosts_unordered",
-			DataSourceModel{
+			description: "hosts_unordered",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 				Hosts: types.ListValueMust(types.StringType, []attr.Value{
@@ -100,7 +100,7 @@ func TestMapDataSourceFields(t *testing.T) {
 					types.StringValue("host_1"),
 				}),
 			},
-			&redis.CredentialsResponse{
+			input: &redis.CredentialsResponse{
 				Id: "cid",
 				Raw: &redis.RawCredentials{
 					Credentials: redis.Credentials{
@@ -118,7 +118,7 @@ func TestMapDataSourceFields(t *testing.T) {
 					},
 				},
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:           types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId: types.StringValue("cid"),
 				InstanceId:   types.StringValue("iid"),
@@ -136,15 +136,15 @@ func TestMapDataSourceFields(t *testing.T) {
 				Uri:              types.StringValue("uri"),
 				Username:         types.StringValue("username"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			DataSourceModel{
+			description: "null_fields_and_int_conversions",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 			},
-			&redis.CredentialsResponse{
+			input: &redis.CredentialsResponse{
 				Id: "cid",
 				Raw: &redis.RawCredentials{
 					Credentials: redis.Credentials{
@@ -158,7 +158,7 @@ func TestMapDataSourceFields(t *testing.T) {
 					},
 				},
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:               types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId:     types.StringValue("cid"),
 				InstanceId:       types.StringValue("iid"),
@@ -172,39 +172,39 @@ func TestMapDataSourceFields(t *testing.T) {
 				Uri:              types.StringNull(),
 				Username:         types.StringValue(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			DataSourceModel{
+			description: "nil_response",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 			},
-			nil,
-			DataSourceModel{},
-			false,
+			input:    nil,
+			expected: DataSourceModel{},
+			isValid:  false,
 		},
 		{
-			"no_resource_id",
-			DataSourceModel{
+			description: "no_resource_id",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 			},
-			&redis.CredentialsResponse{},
-			DataSourceModel{},
-			false,
+			input:    &redis.CredentialsResponse{},
+			expected: DataSourceModel{},
+			isValid:  false,
 		},
 		{
-			"nil_raw_credential",
-			DataSourceModel{
+			description: "nil_raw_credential",
+			state: DataSourceModel{
 				InstanceId: types.StringValue("iid"),
 				ProjectId:  types.StringValue("pid"),
 			},
-			&redis.CredentialsResponse{
+			input: &redis.CredentialsResponse{
 				Id: "cid",
 			},
-			DataSourceModel{},
-			false,
+			expected: DataSourceModel{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {

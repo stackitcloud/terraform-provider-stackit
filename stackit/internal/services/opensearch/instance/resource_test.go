@@ -91,9 +91,9 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&opensearch.Instance{},
-			Model{
+			description: "default_values",
+			input:       &opensearch.Instance{},
+			expected: Model{
 				Id:                 types.StringValue(fmt.Sprintf("pid,%s,iid", testRegion)),
 				InstanceId:         types.StringValue("iid"),
 				ProjectId:          types.StringValue("pid"),
@@ -107,11 +107,11 @@ func TestMapFields(t *testing.T) {
 				Parameters:         types.ObjectNull(parametersTypes),
 				Region:             types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&opensearch.Instance{
+			description: "simple_values",
+			input: &opensearch.Instance{
 				PlanId:             "plan",
 				CfGuid:             "cf",
 				CfSpaceGuid:        "space",
@@ -138,7 +138,7 @@ func TestMapFields(t *testing.T) {
 					"tls-protocols":          []string{"TLSv1.2", "TLSv1.3"},
 				},
 			},
-			Model{
+			expected: Model{
 				Id:                 types.StringValue(fmt.Sprintf("pid,%s,iid", testRegion)),
 				InstanceId:         types.StringValue("iid"),
 				ProjectId:          types.StringValue("pid"),
@@ -152,39 +152,39 @@ func TestMapFields(t *testing.T) {
 				Parameters:         fixtureModelParameters,
 				Region:             types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			&opensearch.Instance{},
-			Model{},
-			false,
+			description: "no_resource_id",
+			input:       &opensearch.Instance{},
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"wrong_param_types_1",
-			&opensearch.Instance{
+			description: "wrong_param_types_1",
+			input: &opensearch.Instance{
 				Parameters: map[string]any{
 					"sgw_acl": true,
 				},
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 		{
-			"wrong_param_types_2",
-			&opensearch.Instance{
+			description: "wrong_param_types_2",
+			input: &opensearch.Instance{
 				Parameters: map[string]any{
 					"sgw_acl": 1,
 				},
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -221,56 +221,56 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&opensearch.CreateInstancePayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &opensearch.CreateInstancePayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Name:       types.StringValue("name"),
 				PlanId:     types.StringValue("plan"),
 				Parameters: fixtureModelParameters,
 			},
-			&opensearch.CreateInstancePayload{
+			expected: &opensearch.CreateInstancePayload{
 				InstanceName: "name",
 				Parameters:   &fixtureInstanceParameters,
 				PlanId:       "plan",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Name:       types.StringValue(""),
 				PlanId:     types.StringValue(""),
 				Parameters: fixtureNullModelParameters,
 			},
-			&opensearch.CreateInstancePayload{
+			expected: &opensearch.CreateInstancePayload{
 				InstanceName: "",
 				Parameters:   &opensearch.InstanceParameters{},
 				PlanId:       "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_parameters",
-			&Model{
+			description: "nil_parameters",
+			input: &Model{
 				Name:   types.StringValue("name"),
 				PlanId: types.StringValue("plan"),
 			},
-			&opensearch.CreateInstancePayload{
+			expected: &opensearch.CreateInstancePayload{
 				InstanceName: "name",
 				PlanId:       "plan",
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -314,54 +314,54 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&opensearch.PartialUpdateInstancePayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &opensearch.PartialUpdateInstancePayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				PlanId:     types.StringValue("plan"),
 				Parameters: fixtureModelParameters,
 			},
-			&opensearch.PartialUpdateInstancePayload{
+			expected: &opensearch.PartialUpdateInstancePayload{
 				Parameters: &fixtureInstanceParameters,
 				PlanId:     new("plan"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				PlanId:     types.StringValue(""),
 				Parameters: fixtureNullModelParameters,
 			},
-			&opensearch.PartialUpdateInstancePayload{
+			expected: &opensearch.PartialUpdateInstancePayload{
 				Parameters: &opensearch.InstanceParameters{},
 				PlanId:     new(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_parameters",
-			&Model{
+			description: "nil_parameters",
+			input: &Model{
 				PlanId: types.StringValue("plan"),
 			},
-			&opensearch.PartialUpdateInstancePayload{
+			expected: &opensearch.PartialUpdateInstancePayload{
 				PlanId: new("plan"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"plugins empty slice",
-			&Model{
+			description: "plugins empty slice",
+			input: &Model{
 				PlanId: types.StringValue("plan"),
 				Parameters: types.ObjectValueMust(parametersTypes, map[string]attr.Value{
 					"sgw_acl":                types.StringValue("acl"),
@@ -389,7 +389,7 @@ func TestToUpdatePayload(t *testing.T) {
 					}),
 				}),
 			},
-			&opensearch.PartialUpdateInstancePayload{
+			expected: &opensearch.PartialUpdateInstancePayload{
 				Parameters: &opensearch.InstanceParameters{
 					SgwAcl:               new("acl"),
 					EnableMonitoring:     new(true),
@@ -411,7 +411,7 @@ func TestToUpdatePayload(t *testing.T) {
 				},
 				PlanId: new("plan"),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

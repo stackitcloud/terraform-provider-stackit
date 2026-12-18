@@ -19,17 +19,17 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"default_values",
-			&automation.VolumeAutomation{
+			description: "default_values",
+			input: &automation.VolumeAutomation{
 				Id: "automation_uid",
 			},
-			Model{
+			expected: Model{
 				ID:           types.StringValue("project_uid,eu01,automation_uid"),
 				ProjectId:    types.StringValue("project_uid"),
 				Region:       types.StringValue("eu01"),
@@ -37,11 +37,11 @@ func TestMapFields(t *testing.T) {
 				Name:         types.StringNull(),
 				Description:  types.StringNull(),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"empty_strings_for_name_and_description",
-			&automation.VolumeAutomation{
+			description: "empty_strings_for_name_and_description",
+			input: &automation.VolumeAutomation{
 				Id:          "automation_uid",
 				Name:        new(""),
 				Description: new(""),
@@ -55,7 +55,7 @@ func TestMapFields(t *testing.T) {
 					},
 				}),
 			},
-			Model{
+			expected: Model{
 				ID:           types.StringValue("project_uid,eu01,automation_uid"),
 				ProjectId:    types.StringValue("project_uid"),
 				Region:       types.StringValue("eu01"),
@@ -64,11 +64,11 @@ func TestMapFields(t *testing.T) {
 				Description:  types.StringValue(""),
 				Input:        jsontypes.NewNormalizedValue("{\"kind\":\"VolumeRecoveryPointManagementInput\",\"snapshotRetentionPolicy\":{\"kind\":\"indefinitely\"},\"volumeLabelSelector\":\"\"}"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"full_values_count",
-			&automation.VolumeAutomation{
+			description: "full_values_count",
+			input: &automation.VolumeAutomation{
 				Id:          "automation_uid",
 				TemplateId:  new("template_uid"),
 				Name:        new("name1"),
@@ -93,7 +93,7 @@ func TestMapFields(t *testing.T) {
 					}),
 				}),
 			},
-			Model{
+			expected: Model{
 				ID:           types.StringValue("project_uid,eu01,automation_uid"),
 				ProjectId:    types.StringValue("project_uid"),
 				Region:       types.StringValue("eu01"),
@@ -108,11 +108,11 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"full_values_indefinitely",
-			&automation.VolumeAutomation{
+			description: "full_values_indefinitely",
+			input: &automation.VolumeAutomation{
 				Id: "automation_uid",
 				Input: *automation.NewNullableVolumeAutomationInput(&automation.VolumeAutomationInput{
 					Kind: "VolumeRecoveryPointManagement",
@@ -123,7 +123,7 @@ func TestMapFields(t *testing.T) {
 					},
 				}),
 			},
-			Model{
+			expected: Model{
 				ID:           types.StringValue("project_uid,eu01,automation_uid"),
 				ProjectId:    types.StringValue("project_uid"),
 				Region:       types.StringValue("eu01"),
@@ -132,7 +132,7 @@ func TestMapFields(t *testing.T) {
 				Description:  types.StringNull(),
 				Input:        jsontypes.NewNormalizedValue("{\"kind\":\"VolumeRecoveryPointManagement\",\"snapshotRetentionPolicy\":{\"kind\":\"indefinitely\"}}"),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -169,28 +169,28 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"minimal",
-			&Model{
+			description: "minimal",
+			input: &Model{
 				TemplateId: types.StringValue("template_uid"),
 			},
-			&automation.CreateVolumeAutomationPayload{
+			expected: &automation.CreateVolumeAutomationPayload{
 				TemplateId:  "template_uid",
 				Name:        *automation.NewNullableString(nil),
 				Description: *automation.NewNullableString(nil),
 				Input:       *automation.NewNullableVolumeAutomationInput(nil),
 				Triggers:    *automation.NewNullableAutomationTriggers(nil),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"full_values_count",
-			&Model{
+			description: "full_values_count",
+			input: &Model{
 				TemplateId:  types.StringValue("template_uid"),
 				Name:        types.StringValue("name1"),
 				Description: types.StringValue("desc1"),
@@ -201,7 +201,7 @@ func TestToCreatePayload(t *testing.T) {
 					},
 				},
 			},
-			&automation.CreateVolumeAutomationPayload{
+			expected: &automation.CreateVolumeAutomationPayload{
 				TemplateId:  "template_uid",
 				Name:        *automation.NewNullableString(new("name1")),
 				Description: *automation.NewNullableString(new("desc1")),
@@ -225,7 +225,7 @@ func TestToCreatePayload(t *testing.T) {
 					}),
 				}),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -266,14 +266,14 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"nil_plan",
-			nil,
-			nil,
-			false,
+			description: "nil_plan",
+			plan:        nil,
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"full_values",
-			&Model{
+			description: "full_values",
+			plan: &Model{
 				Name:        types.StringValue("n"),
 				Description: types.StringValue("d"),
 				Input:       jsontypes.NewNormalizedValue("{\"kind\":\"VolumeRecoveryPointManagement\",\"snapshotRetentionPolicy\":{\"kind\":\"count\",\"value\":3}}\n"),
@@ -281,7 +281,7 @@ func TestToUpdatePayload(t *testing.T) {
 					Schedule: &scheduleTriggerModel{Rrule: types.StringValue("RRULE")},
 				},
 			},
-			&automation.PartialUpdateVolumeAutomationPayload{
+			expected: &automation.PartialUpdateVolumeAutomationPayload{
 				Name:        *automation.NewNullableString(new("n")),
 				Description: *automation.NewNullableString(new("d")),
 				Input: *automation.NewNullableVolumeAutomationInput(&automation.VolumeAutomationInput{
@@ -297,21 +297,21 @@ func TestToUpdatePayload(t *testing.T) {
 					Schedule: *automation.NewNullableAutomationScheduleTrigger(&automation.AutomationScheduleTrigger{Rrule: "RRULE"}),
 				}),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"clears_optional_fields",
-			&Model{
+			description: "clears_optional_fields",
+			plan: &Model{
 				Name:        types.StringNull(),
 				Description: types.StringNull(),
 			},
-			&automation.PartialUpdateVolumeAutomationPayload{
+			expected: &automation.PartialUpdateVolumeAutomationPayload{
 				Name:        *automation.NewNullableString(nil),
 				Description: *automation.NewNullableString(nil),
 				Input:       *automation.NewNullableVolumeAutomationInput(nil),
 				Triggers:    *automation.NewNullableAutomationTriggers(nil),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

@@ -27,31 +27,31 @@ func TestAdaptRegion(t *testing.T) {
 		wantRegion types.String
 	}{
 		{
-			"no configured region, use provider region",
-			args{
-				types.StringNull(),
-				"eu01",
+			name: "no configured region, use provider region",
+			args: args{
+				configRegion:  types.StringNull(),
+				defaultRegion: "eu01",
 			},
-			false,
-			types.StringValue("eu01"),
+			wantErr:    false,
+			wantRegion: types.StringValue("eu01"),
 		},
 		{
-			"no configured region, no provider region => want error",
-			args{
-				types.StringNull(),
-				"",
+			name: "no configured region, no provider region => want error",
+			args: args{
+				configRegion:  types.StringNull(),
+				defaultRegion: "",
 			},
-			true,
-			types.StringNull(),
+			wantErr:    true,
+			wantRegion: types.StringNull(),
 		},
 		{
-			"configuration region overrides provider region",
-			args{
-				types.StringValue("eu01-m"),
-				"eu01",
+			name: "configuration region overrides provider region",
+			args: args{
+				configRegion:  types.StringValue("eu01-m"),
+				defaultRegion: "eu01",
 			},
-			false,
-			types.StringValue("eu01-m"),
+			wantErr:    false,
+			wantRegion: types.StringValue("eu01-m"),
 		},
 	}
 	for _, tc := range testcases {
@@ -66,7 +66,7 @@ func TestAdaptRegion(t *testing.T) {
 				},
 			}
 
-			if diags := plan.Set(context.Background(), model{types.StringValue("unknown")}); diags.HasError() {
+			if diags := plan.Set(context.Background(), model{Region: types.StringValue("unknown")}); diags.HasError() {
 				t.Fatalf("cannot create test model: %v", diags)
 			}
 

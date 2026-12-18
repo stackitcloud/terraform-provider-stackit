@@ -19,20 +19,20 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			Model{
+			description: "default_values",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				ZoneId:    types.StringValue("zid"),
 				Name:      types.StringValue("rname"),
 			},
-			&dns.RecordSetResponse{
+			input: &dns.RecordSetResponse{
 				Rrset: dns.RecordSet{
 					Id:   "rid",
 					Name: "rname",
 					Ttl:  120,
 				},
 			},
-			Model{
+			expected: Model{
 				Id:          types.StringValue("pid,zid,rid"),
 				RecordSetId: types.StringValue("rid"),
 				ZoneId:      types.StringValue("zid"),
@@ -47,15 +47,15 @@ func TestMapFields(t *testing.T) {
 				TTL:         types.Int32Value(120),
 				Type:        types.StringValue(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			Model{
+			description: "simple_values",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				ZoneId:    types.StringValue("zid"),
 			},
-			&dns.RecordSetResponse{
+			input: &dns.RecordSetResponse{
 				Rrset: dns.RecordSet{
 					Id:      "rid",
 					Active:  new(true),
@@ -71,7 +71,7 @@ func TestMapFields(t *testing.T) {
 					Type:  "A",
 				},
 			},
-			Model{
+			expected: Model{
 				Id:          types.StringValue("pid,zid,rid"),
 				RecordSetId: types.StringValue("rid"),
 				ZoneId:      types.StringValue("zid"),
@@ -89,11 +89,11 @@ func TestMapFields(t *testing.T) {
 				TTL:   types.Int32Value(1),
 				Type:  types.StringValue("A"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"unordered_records",
-			Model{
+			description: "unordered_records",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				ZoneId:    types.StringValue("zid"),
 				Records: types.ListValueMust(types.StringType, []attr.Value{
@@ -101,7 +101,7 @@ func TestMapFields(t *testing.T) {
 					types.StringValue("record_1"),
 				}),
 			},
-			&dns.RecordSetResponse{
+			input: &dns.RecordSetResponse{
 				Rrset: dns.RecordSet{
 					Id:      "rid",
 					Active:  new(true),
@@ -117,7 +117,7 @@ func TestMapFields(t *testing.T) {
 					Type:  "A",
 				},
 			},
-			Model{
+			expected: Model{
 				Id:          types.StringValue("pid,zid,rid"),
 				RecordSetId: types.StringValue("rid"),
 				ZoneId:      types.StringValue("zid"),
@@ -135,16 +135,16 @@ func TestMapFields(t *testing.T) {
 				TTL:   types.Int32Value(1),
 				Type:  types.StringValue("A"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			Model{
+			description: "null_fields_and_int_conversions",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				ZoneId:    types.StringValue("zid"),
 				Name:      types.StringValue("other-name"),
 			},
-			&dns.RecordSetResponse{
+			input: &dns.RecordSetResponse{
 				Rrset: dns.RecordSet{
 					Id:      "rid",
 					Active:  nil,
@@ -157,7 +157,7 @@ func TestMapFields(t *testing.T) {
 					Type:    "A",
 				},
 			},
-			Model{
+			expected: Model{
 				Id:          types.StringValue("pid,zid,rid"),
 				RecordSetId: types.StringValue("rid"),
 				ZoneId:      types.StringValue("zid"),
@@ -172,27 +172,27 @@ func TestMapFields(t *testing.T) {
 				TTL:         types.Int32Value(2123456789),
 				Type:        types.StringValue("A"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			Model{
+			description: "nil_response",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				ZoneId:    types.StringValue("zid"),
 			},
-			nil,
-			Model{},
-			false,
+			input:    nil,
+			expected: Model{},
+			isValid:  false,
 		},
 		{
-			"no_resource_id",
-			Model{
+			description: "no_resource_id",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				ZoneId:    types.StringValue("zid"),
 			},
-			&dns.RecordSetResponse{},
-			Model{},
-			false,
+			input:    &dns.RecordSetResponse{},
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -224,16 +224,16 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default values",
-			&Model{},
-			&dns.CreateRecordSetPayload{
+			description: "default values",
+			input:       &Model{},
+			expected: &dns.CreateRecordSetPayload{
 				Records: []dns.RecordPayload{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Comment: types.StringValue("comment"),
 				Name:    types.StringValue("name"),
 				Records: types.ListValueMust(types.StringType, []attr.Value{
@@ -243,7 +243,7 @@ func TestToCreatePayload(t *testing.T) {
 				TTL:  types.Int32Value(1),
 				Type: types.StringValue("A"),
 			},
-			&dns.CreateRecordSetPayload{
+			expected: &dns.CreateRecordSetPayload{
 				Comment: new("comment"),
 				Name:    "name",
 				Records: []dns.RecordPayload{
@@ -253,31 +253,31 @@ func TestToCreatePayload(t *testing.T) {
 				Ttl:  new(int32(1)),
 				Type: "A",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Comment: types.StringNull(),
 				Name:    types.StringValue(""),
 				Records: types.ListValueMust(types.StringType, nil),
 				TTL:     types.Int32Value(2123456789),
 				Type:    types.StringValue("A"),
 			},
-			&dns.CreateRecordSetPayload{
+			expected: &dns.CreateRecordSetPayload{
 				Comment: nil,
 				Name:    "",
 				Records: []dns.RecordPayload{},
 				Ttl:     new(int32(2123456789)),
 				Type:    "A",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -309,16 +309,16 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&dns.PartialUpdateRecordSetPayload{
+			description: "default_values",
+			input:       &Model{},
+			expected: &dns.PartialUpdateRecordSetPayload{
 				Records: []dns.RecordPayload{},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Comment: types.StringValue("comment"),
 				Name:    types.StringValue("name"),
 				Records: types.ListValueMust(types.StringType, []attr.Value{
@@ -327,7 +327,7 @@ func TestToUpdatePayload(t *testing.T) {
 				}),
 				TTL: types.Int32Value(1),
 			},
-			&dns.PartialUpdateRecordSetPayload{
+			expected: &dns.PartialUpdateRecordSetPayload{
 				Comment: new("comment"),
 				Name:    new("name"),
 				Records: []dns.RecordPayload{
@@ -336,29 +336,29 @@ func TestToUpdatePayload(t *testing.T) {
 				},
 				Ttl: new(int32(1)),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Comment: types.StringNull(),
 				Name:    types.StringValue(""),
 				Records: types.ListValueMust(types.StringType, nil),
 				TTL:     types.Int32Value(2123456789),
 			},
-			&dns.PartialUpdateRecordSetPayload{
+			expected: &dns.PartialUpdateRecordSetPayload{
 				Comment: nil,
 				Name:    new(""),
 				Records: []dns.RecordPayload{},
 				Ttl:     new(int32(2123456789)),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

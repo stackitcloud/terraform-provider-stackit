@@ -40,15 +40,15 @@ func TestMapDatasourceFields(t *testing.T) {
 		isValid  bool
 	}{
 		{
-			"default_values",
-			&dataSourceModel{
+			name: "default_values",
+			state: &dataSourceModel{
 				Id:             testId,
 				ProjectId:      testProjectId,
 				ResourcePoolId: testResourcePoolId,
 				Region:         types.StringValue("eu01"),
 			},
-			"eu01",
-			&[]sfs.ResourcePoolSnapshot{
+			region: "eu01",
+			input: &[]sfs.ResourcePoolSnapshot{
 				{
 					Comment:              *sfs.NewNullableString(new("comment 1")),
 					CreatedAt:            new(testTime),
@@ -66,7 +66,7 @@ func TestMapDatasourceFields(t *testing.T) {
 					LogicalSizeGigabytes: new(int32(50)),
 				},
 			},
-			&dataSourceModel{
+			expected: &dataSourceModel{
 				Id:             testId,
 				ProjectId:      testProjectId,
 				ResourcePoolId: testResourcePoolId,
@@ -90,7 +90,7 @@ func TestMapDatasourceFields(t *testing.T) {
 					})),
 				}),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

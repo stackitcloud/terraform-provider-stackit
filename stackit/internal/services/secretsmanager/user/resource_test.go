@@ -17,12 +17,12 @@ func TestMapFields(t *testing.T) {
 		isValid       bool
 	}{
 		{
-			"default_values",
-			&secretsmanager.User{
+			description: "default_values",
+			input: &secretsmanager.User{
 				Id: "uid",
 			},
-			nil,
-			Model{
+			modelPassword: nil,
+			expected: Model{
 				Id:                types.StringValue("pid,iid,uid"),
 				UserId:            types.StringValue("uid"),
 				InstanceId:        types.StringValue("iid"),
@@ -33,19 +33,19 @@ func TestMapFields(t *testing.T) {
 				Password:          types.StringNull(),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&secretsmanager.User{
+			description: "simple_values",
+			input: &secretsmanager.User{
 				Id:          "uid",
 				Description: "description",
 				Write:       false,
 				Username:    "username",
 				Password:    "password",
 			},
-			nil,
-			Model{
+			modelPassword: nil,
+			expected: Model{
 				Id:                types.StringValue("pid,iid,uid"),
 				UserId:            types.StringValue("uid"),
 				InstanceId:        types.StringValue("iid"),
@@ -56,32 +56,32 @@ func TestMapFields(t *testing.T) {
 				Password:          types.StringValue("password"),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			nil,
-			Model{},
-			false,
+			description:   "nil_response",
+			input:         nil,
+			modelPassword: nil,
+			expected:      Model{},
+			isValid:       false,
 		},
 		{
-			"no_resource_id",
-			&secretsmanager.User{},
-			nil,
-			Model{},
-			false,
+			description:   "no_resource_id",
+			input:         &secretsmanager.User{},
+			modelPassword: nil,
+			expected:      Model{},
+			isValid:       false,
 		},
 		{
-			"no_password_in_response_1",
-			&secretsmanager.User{
+			description: "no_password_in_response_1",
+			input: &secretsmanager.User{
 				Id:          "uid",
 				Description: "description",
 				Write:       false,
 				Username:    "username",
 			},
-			new("password"),
-			Model{
+			modelPassword: new("password"),
+			expected: Model{
 				Id:                types.StringValue("pid,iid,uid"),
 				UserId:            types.StringValue("uid"),
 				InstanceId:        types.StringValue("iid"),
@@ -92,19 +92,19 @@ func TestMapFields(t *testing.T) {
 				Password:          types.StringValue("password"),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"no_password_in_response_2",
-			&secretsmanager.User{
+			description: "no_password_in_response_2",
+			input: &secretsmanager.User{
 				Id:          "uid",
 				Description: "description",
 				Write:       false,
 				Username:    "username",
 				Password:    "",
 			},
-			new("password"),
-			Model{
+			modelPassword: new("password"),
+			expected: Model{
 				Id:                types.StringValue("pid,iid,uid"),
 				UserId:            types.StringValue("uid"),
 				InstanceId:        types.StringValue("iid"),
@@ -115,7 +115,7 @@ func TestMapFields(t *testing.T) {
 				Password:          types.StringValue("password"),
 				RotateWhenChanged: types.MapNull(types.StringType),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -156,55 +156,55 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&secretsmanager.CreateUserPayload{
+			description: "default_values",
+			input:       &Model{},
+			expected: &secretsmanager.CreateUserPayload{
 				Description: "",
 				Write:       false,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Description:  types.StringValue("description"),
 				WriteEnabled: types.BoolValue(false),
 			},
-			&secretsmanager.CreateUserPayload{
+			expected: &secretsmanager.CreateUserPayload{
 				Description: "description",
 				Write:       false,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields",
-			&Model{
+			description: "null_fields",
+			input: &Model{
 				Description:  types.StringNull(),
 				WriteEnabled: types.BoolNull(),
 			},
-			&secretsmanager.CreateUserPayload{
+			expected: &secretsmanager.CreateUserPayload{
 				Description: "",
 				Write:       false,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"empty_fields",
-			&Model{
+			description: "empty_fields",
+			input: &Model{
 				Description:  types.StringValue(""),
 				WriteEnabled: types.BoolNull(),
 			},
-			&secretsmanager.CreateUserPayload{
+			expected: &secretsmanager.CreateUserPayload{
 				Description: "",
 				Write:       false,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -236,31 +236,31 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&secretsmanager.UpdateUserPayload{
+			description: "default_values",
+			input:       &Model{},
+			expected: &secretsmanager.UpdateUserPayload{
 				Description: nil,
 				Write:       nil,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Description:  types.StringValue(""),
 				WriteEnabled: types.BoolValue(false),
 			},
-			&secretsmanager.UpdateUserPayload{
+			expected: &secretsmanager.UpdateUserPayload{
 				Description: new(""),
 				Write:       new(false),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

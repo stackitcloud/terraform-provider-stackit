@@ -19,12 +19,12 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&logmeSdk.CredentialsResponse{
+			description: "default_values",
+			input: &logmeSdk.CredentialsResponse{
 				Id:  "cid",
 				Raw: &logmeSdk.RawCredentials{},
 			},
-			Model{
+			expected: Model{
 				Id:           types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId: types.StringValue("cid"),
 				InstanceId:   types.StringValue("iid"),
@@ -36,11 +36,11 @@ func TestMapFields(t *testing.T) {
 				Username:     types.StringValue(""),
 				Region:       types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&logmeSdk.CredentialsResponse{
+			description: "simple_values",
+			input: &logmeSdk.CredentialsResponse{
 				Id: "cid",
 				Raw: &logmeSdk.RawCredentials{
 					Credentials: logmeSdk.Credentials{
@@ -52,7 +52,7 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			Model{
+			expected: Model{
 				Id:           types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId: types.StringValue("cid"),
 				InstanceId:   types.StringValue("iid"),
@@ -64,11 +64,11 @@ func TestMapFields(t *testing.T) {
 				Username:     types.StringValue("username"),
 				Region:       types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&logmeSdk.CredentialsResponse{
+			description: "null_fields_and_int_conversions",
+			input: &logmeSdk.CredentialsResponse{
 				Id: "cid",
 				Raw: &logmeSdk.RawCredentials{
 					Credentials: logmeSdk.Credentials{
@@ -80,7 +80,7 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			Model{
+			expected: Model{
 				Id:           types.StringValue(fmt.Sprintf("pid,%s,iid,cid", testRegion)),
 				CredentialId: types.StringValue("cid"),
 				InstanceId:   types.StringValue("iid"),
@@ -92,27 +92,27 @@ func TestMapFields(t *testing.T) {
 				Username:     types.StringValue(""),
 				Region:       types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			&logmeSdk.CredentialsResponse{},
-			Model{},
-			false,
+			description: "no_resource_id",
+			input:       &logmeSdk.CredentialsResponse{},
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"nil_raw_credential",
-			&logmeSdk.CredentialsResponse{
+			description: "nil_raw_credential",
+			input: &logmeSdk.CredentialsResponse{
 				Id: "cid",
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {

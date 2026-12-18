@@ -19,16 +19,16 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default values",
-			Model{
+			description: "default values",
+			state: Model{
 				KeyRingId: types.StringValue("krid"),
 				ProjectId: types.StringValue("pid"),
 			},
-			&kms.KeyRing{
+			input: &kms.KeyRing{
 				Id:          "krid",
 				DisplayName: "display-name",
 			},
-			Model{
+			expected: Model{
 				Description: types.StringNull(),
 				DisplayName: types.StringValue("display-name"),
 				KeyRingId:   types.StringValue("krid"),
@@ -36,20 +36,20 @@ func TestMapFields(t *testing.T) {
 				ProjectId:   types.StringValue("pid"),
 				Region:      types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"values_ok",
-			Model{
+			description: "values_ok",
+			state: Model{
 				KeyRingId: types.StringValue("krid"),
 				ProjectId: types.StringValue("pid"),
 			},
-			&kms.KeyRing{
+			input: &kms.KeyRing{
 				Description: new("descr"),
 				DisplayName: "name",
 				Id:          "krid",
 			},
-			Model{
+			expected: Model{
 				Description: types.StringValue("descr"),
 				DisplayName: types.StringValue("name"),
 				KeyRingId:   types.StringValue("krid"),
@@ -57,14 +57,14 @@ func TestMapFields(t *testing.T) {
 				ProjectId:   types.StringValue("pid"),
 				Region:      types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			Model{},
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			state:       Model{},
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -101,38 +101,38 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&kms.CreateKeyRingPayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &kms.CreateKeyRingPayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				DisplayName: types.StringValue("name"),
 			},
-			&kms.CreateKeyRingPayload{
+			expected: &kms.CreateKeyRingPayload{
 				DisplayName: "name",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields",
-			&Model{
+			description: "null_fields",
+			input: &Model{
 				DisplayName: types.StringValue(""),
 				Description: types.StringValue(""),
 			},
-			&kms.CreateKeyRingPayload{
+			expected: &kms.CreateKeyRingPayload{
 				DisplayName: "",
 				Description: new(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

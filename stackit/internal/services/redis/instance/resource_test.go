@@ -78,9 +78,9 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&redis.Instance{},
-			Model{
+			description: "default_values",
+			input:       &redis.Instance{},
+			expected: Model{
 				Id:                 types.StringValue(fmt.Sprintf("pid,%s,iid", testRegion)),
 				InstanceId:         types.StringValue("iid"),
 				ProjectId:          types.StringValue("pid"),
@@ -94,11 +94,11 @@ func TestMapFields(t *testing.T) {
 				CfOrganizationGuid: types.StringValue(""),
 				Parameters:         types.ObjectNull(parametersTypes),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&redis.Instance{
+			description: "simple_values",
+			input: &redis.Instance{
 				PlanId:             "plan",
 				CfGuid:             "cf",
 				CfSpaceGuid:        "space",
@@ -132,7 +132,7 @@ func TestMapFields(t *testing.T) {
 					"tls-protocols":           "TLSv1.2",
 				},
 			},
-			Model{
+			expected: Model{
 				Id:                 types.StringValue(fmt.Sprintf("pid,%s,iid", testRegion)),
 				InstanceId:         types.StringValue("iid"),
 				ProjectId:          types.StringValue("pid"),
@@ -146,39 +146,39 @@ func TestMapFields(t *testing.T) {
 				CfOrganizationGuid: types.StringValue("org"),
 				Parameters:         fixtureModelParameters,
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			&redis.Instance{},
-			Model{},
-			false,
+			description: "no_resource_id",
+			input:       &redis.Instance{},
+			expected:    Model{},
+			isValid:     false,
 		},
 		{
-			"wrong_param_types_1",
-			&redis.Instance{
+			description: "wrong_param_types_1",
+			input: &redis.Instance{
 				Parameters: map[string]any{
 					"sgw_acl": true,
 				},
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 		{
-			"wrong_param_types_2",
-			&redis.Instance{
+			description: "wrong_param_types_2",
+			input: &redis.Instance{
 				Parameters: map[string]any{
 					"sgw_acl": 1,
 				},
 			},
-			Model{},
-			false,
+			expected: Model{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -215,56 +215,56 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&redis.CreateInstancePayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &redis.CreateInstancePayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				Name:       types.StringValue("name"),
 				PlanId:     types.StringValue("plan"),
 				Parameters: fixtureModelParameters,
 			},
-			&redis.CreateInstancePayload{
+			expected: &redis.CreateInstancePayload{
 				InstanceName: "name",
 				Parameters:   &fixtureInstanceParameters,
 				PlanId:       "plan",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				Name:       types.StringValue(""),
 				PlanId:     types.StringValue(""),
 				Parameters: fixtureModelParameters,
 			},
-			&redis.CreateInstancePayload{
+			expected: &redis.CreateInstancePayload{
 				InstanceName: "",
 				Parameters:   &fixtureInstanceParameters,
 				PlanId:       "",
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_parameters",
-			&Model{
+			description: "nil_parameters",
+			input: &Model{
 				Name:   types.StringValue("name"),
 				PlanId: types.StringValue("plan"),
 			},
-			&redis.CreateInstancePayload{
+			expected: &redis.CreateInstancePayload{
 				InstanceName: "name",
 				PlanId:       "plan",
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -308,50 +308,50 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&Model{},
-			&redis.PartialUpdateInstancePayload{},
-			true,
+			description: "default_values",
+			input:       &Model{},
+			expected:    &redis.PartialUpdateInstancePayload{},
+			isValid:     true,
 		},
 		{
-			"simple_values",
-			&Model{
+			description: "simple_values",
+			input: &Model{
 				PlanId:     types.StringValue("plan"),
 				Parameters: fixtureModelParameters,
 			},
-			&redis.PartialUpdateInstancePayload{
+			expected: &redis.PartialUpdateInstancePayload{
 				Parameters: &fixtureInstanceParameters,
 				PlanId:     new("plan"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&Model{
+			description: "null_fields_and_int_conversions",
+			input: &Model{
 				PlanId:     types.StringValue(""),
 				Parameters: fixtureModelParameters,
 			},
-			&redis.PartialUpdateInstancePayload{
+			expected: &redis.PartialUpdateInstancePayload{
 				Parameters: &fixtureInstanceParameters,
 				PlanId:     new(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_model",
-			nil,
-			nil,
-			false,
+			description: "nil_model",
+			input:       nil,
+			expected:    nil,
+			isValid:     false,
 		},
 		{
-			"nil_parameters",
-			&Model{
+			description: "nil_parameters",
+			input: &Model{
 				PlanId: types.StringValue("plan"),
 			},
-			&redis.PartialUpdateInstancePayload{
+			expected: &redis.PartialUpdateInstancePayload{
 				PlanId: new("plan"),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

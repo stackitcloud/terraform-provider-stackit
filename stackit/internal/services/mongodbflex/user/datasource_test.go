@@ -19,12 +19,12 @@ func TestMapDataSourceFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&mongodbflex.GetUserResponse{
+			description: "default_values",
+			input: &mongodbflex.GetUserResponse{
 				Item: &mongodbflex.InstanceResponseUser{},
 			},
-			testRegion,
-			DataSourceModel{
+			region: testRegion,
+			expected: DataSourceModel{
 				Id:         types.StringValue(fmt.Sprintf("%s,%s,%s,%s", projectId, testRegion, instanceId, userId)),
 				UserId:     types.StringValue(userId),
 				InstanceId: types.StringValue(instanceId),
@@ -35,11 +35,11 @@ func TestMapDataSourceFields(t *testing.T) {
 				Host:       types.StringNull(),
 				Port:       types.Int64Null(),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&mongodbflex.GetUserResponse{
+			description: "simple_values",
+			input: &mongodbflex.GetUserResponse{
 				Item: &mongodbflex.InstanceResponseUser{
 					Roles: []string{
 						"role_1",
@@ -52,8 +52,8 @@ func TestMapDataSourceFields(t *testing.T) {
 					Port:     new(int64(1234)),
 				},
 			},
-			testRegion,
-			DataSourceModel{
+			region: testRegion,
+			expected: DataSourceModel{
 				Id:         types.StringValue(fmt.Sprintf("%s,%s,%s,%s", projectId, testRegion, instanceId, userId)),
 				UserId:     types.StringValue(userId),
 				InstanceId: types.StringValue(instanceId),
@@ -68,11 +68,11 @@ func TestMapDataSourceFields(t *testing.T) {
 				Host: types.StringValue("host"),
 				Port: types.Int64Value(1234),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"null_fields_and_int_conversions",
-			&mongodbflex.GetUserResponse{
+			description: "null_fields_and_int_conversions",
+			input: &mongodbflex.GetUserResponse{
 				Item: &mongodbflex.InstanceResponseUser{
 					Id:       new(userId),
 					Roles:    []string{},
@@ -82,8 +82,8 @@ func TestMapDataSourceFields(t *testing.T) {
 					Port:     new(int64(2123456789)),
 				},
 			},
-			testRegion,
-			DataSourceModel{
+			region: testRegion,
+			expected: DataSourceModel{
 				Id:         types.StringValue(fmt.Sprintf("%s,%s,%s,%s", projectId, testRegion, instanceId, userId)),
 				UserId:     types.StringValue(userId),
 				InstanceId: types.StringValue(instanceId),
@@ -94,30 +94,30 @@ func TestMapDataSourceFields(t *testing.T) {
 				Host:       types.StringNull(),
 				Port:       types.Int64Value(2123456789),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			testRegion,
-			DataSourceModel{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			region:      testRegion,
+			expected:    DataSourceModel{},
+			isValid:     false,
 		},
 		{
-			"nil_response_2",
-			&mongodbflex.GetUserResponse{},
-			testRegion,
-			DataSourceModel{},
-			false,
+			description: "nil_response_2",
+			input:       &mongodbflex.GetUserResponse{},
+			region:      testRegion,
+			expected:    DataSourceModel{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			&mongodbflex.GetUserResponse{
+			description: "no_resource_id",
+			input: &mongodbflex.GetUserResponse{
 				Item: &mongodbflex.InstanceResponseUser{},
 			},
-			testRegion,
-			DataSourceModel{},
-			false,
+			region:   testRegion,
+			expected: DataSourceModel{},
+			isValid:  false,
 		},
 	}
 	for _, tt := range tests {

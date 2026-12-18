@@ -22,11 +22,11 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&objectstorage.GetBucketResponse{
+			description: "default_values",
+			input: &objectstorage.GetBucketResponse{
 				Bucket: objectstorage.Bucket{},
 			},
-			Model{
+			expected: Model{
 				Id:                    types.StringValue(id),
 				Name:                  types.StringValue("bname"),
 				ProjectId:             types.StringValue("pid"),
@@ -35,18 +35,18 @@ func TestMapFields(t *testing.T) {
 				Region:                types.StringValue("eu01"),
 				ObjectLock:            types.BoolValue(false),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&objectstorage.GetBucketResponse{
+			description: "simple_values",
+			input: &objectstorage.GetBucketResponse{
 				Bucket: objectstorage.Bucket{
 					UrlPathStyle:          "url/path/style",
 					UrlVirtualHostedStyle: "url/virtual/hosted/style",
 					ObjectLockEnabled:     true,
 				},
 			},
-			Model{
+			expected: Model{
 				Id:                    types.StringValue(id),
 				Name:                  types.StringValue("bname"),
 				ProjectId:             types.StringValue("pid"),
@@ -55,17 +55,17 @@ func TestMapFields(t *testing.T) {
 				URLVirtualHostedStyle: types.StringValue("url/virtual/hosted/style"),
 				Region:                types.StringValue("eu01"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"empty_strings",
-			&objectstorage.GetBucketResponse{
+			description: "empty_strings",
+			input: &objectstorage.GetBucketResponse{
 				Bucket: objectstorage.Bucket{
 					UrlPathStyle:          "",
 					UrlVirtualHostedStyle: "",
 				},
 			},
-			Model{
+			expected: Model{
 				Id:                    types.StringValue(id),
 				Name:                  types.StringValue("bname"),
 				ProjectId:             types.StringValue("pid"),
@@ -74,13 +74,13 @@ func TestMapFields(t *testing.T) {
 				Region:                types.StringValue("eu01"),
 				ObjectLock:            types.BoolValue(false),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			Model{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

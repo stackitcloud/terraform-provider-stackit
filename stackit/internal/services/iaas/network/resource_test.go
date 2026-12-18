@@ -23,19 +23,19 @@ func TestMapFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"id_ok",
-			Model{
+			description: "id_ok",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id: "nid",
 				Ipv4: &iaas.NetworkIPv4{
 					Gateway: *iaas.NewNullableString(nil),
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:                    types.StringValue("pid,region,nid"),
 				ProjectId:             types.StringValue("pid"),
 				NetworkId:             types.StringValue("nid"),
@@ -58,15 +58,15 @@ func TestMapFields(t *testing.T) {
 				IPv4VpcNetworkRangeId: types.StringNull(),
 				IPv6VpcNetworkRangeId: types.StringNull(),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"values_ok",
-			Model{
+			description: "values_ok",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id:   "nid",
 				Name: "name",
 				Ipv4: &iaas.NetworkIPv4{
@@ -95,8 +95,8 @@ func TestMapFields(t *testing.T) {
 				Dhcp:   new(true),
 				VpcId:  new("vpcId"),
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:        types.StringValue("pid,region,nid"),
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
@@ -134,11 +134,11 @@ func TestMapFields(t *testing.T) {
 				IPv4VpcNetworkRangeId: types.StringValue("vpcNetworkRangeIdv4"),
 				IPv6VpcNetworkRangeId: types.StringValue("vpcNetworkRangeIdv6"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv4_nameservers_changed_outside_tf",
-			Model{
+			description: "ipv4_nameservers_changed_outside_tf",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				IPv4Nameservers: types.ListValueMust(types.StringType, []attr.Value{
@@ -146,7 +146,7 @@ func TestMapFields(t *testing.T) {
 					types.StringValue("ns2"),
 				}),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id: "nid",
 				Ipv4: &iaas.NetworkIPv4{
 					Nameservers: []string{
@@ -155,8 +155,8 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:              types.StringValue("pid,region,nid"),
 				ProjectId:       types.StringValue("pid"),
 				NetworkId:       types.StringValue("nid"),
@@ -171,11 +171,11 @@ func TestMapFields(t *testing.T) {
 				Labels: types.MapNull(types.StringType),
 				Region: types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv6_nameservers_changed_outside_tf",
-			Model{
+			description: "ipv6_nameservers_changed_outside_tf",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				Name:      types.StringValue(""),
@@ -184,7 +184,7 @@ func TestMapFields(t *testing.T) {
 					types.StringValue("ns2"),
 				}),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id: "nid",
 				Ipv6: &iaas.NetworkIPv6{
 					Nameservers: []string{
@@ -193,8 +193,8 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:              types.StringValue("pid,region,nid"),
 				ProjectId:       types.StringValue("pid"),
 				NetworkId:       types.StringValue("nid"),
@@ -209,15 +209,15 @@ func TestMapFields(t *testing.T) {
 				Labels: types.MapNull(types.StringType),
 				Region: types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv4_prefixes_changed_outside_tf",
-			Model{
+			description: "ipv4_prefixes_changed_outside_tf",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id: "nid",
 				Ipv4: &iaas.NetworkIPv4{
 					Prefixes: []string{
@@ -226,8 +226,8 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:               types.StringValue("pid,region,nid"),
 				ProjectId:        types.StringValue("pid"),
 				NetworkId:        types.StringValue("nid"),
@@ -245,11 +245,11 @@ func TestMapFields(t *testing.T) {
 				}),
 				Region: types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv6_prefixes_changed_outside_tf",
-			Model{
+			description: "ipv6_prefixes_changed_outside_tf",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				IPv6Prefixes: types.ListValueMust(types.StringType, []attr.Value{
@@ -257,7 +257,7 @@ func TestMapFields(t *testing.T) {
 					types.StringValue("fd12:3456:789a:2::/64"),
 				}),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id: "nid",
 				Ipv6: &iaas.NetworkIPv6{
 					Prefixes: []string{
@@ -266,8 +266,8 @@ func TestMapFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:               types.StringValue("pid,region,nid"),
 				ProjectId:        types.StringValue("pid"),
 				NetworkId:        types.StringValue("nid"),
@@ -285,19 +285,19 @@ func TestMapFields(t *testing.T) {
 				IPv6Prefix: types.StringValue("fd12:3456:789a:1::/64"),
 				Region:     types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv4_ipv6_gateway_nil",
-			Model{
+			description: "ipv4_ipv6_gateway_nil",
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 			},
-			&iaas.Network{
+			input: &iaas.Network{
 				Id: "nid",
 			},
-			testRegion,
-			Model{
+			region: testRegion,
+			expected: Model{
 				Id:               types.StringValue("pid,region,nid"),
 				ProjectId:        types.StringValue("pid"),
 				NetworkId:        types.StringValue("nid"),
@@ -315,15 +315,15 @@ func TestMapFields(t *testing.T) {
 				Routed:           types.BoolNull(),
 				Region:           types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"response_nil_fail",
-			Model{},
-			nil,
-			testRegion,
-			Model{},
-			false,
+			description: "response_nil_fail",
+			state:       Model{},
+			input:       nil,
+			region:      testRegion,
+			expected:    Model{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
@@ -355,8 +355,8 @@ func TestToCreatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Name: types.StringValue("name"),
 				IPv4Nameservers: types.ListValueMust(types.StringType, []attr.Value{
 					types.StringValue("ns1"),
@@ -370,7 +370,7 @@ func TestToCreatePayload(t *testing.T) {
 				IPv4Prefix:  types.StringValue("prefix"),
 				DHCP:        types.BoolValue(true),
 			},
-			&iaas.CreateNetworkPayload{
+			expected: &iaas.CreateNetworkPayload{
 				Name: "name",
 				Ipv4: &iaas.CreateNetworkIPv4{
 					CreateNetworkIPv4WithPrefix: &iaas.CreateNetworkIPv4WithPrefix{
@@ -388,7 +388,7 @@ func TestToCreatePayload(t *testing.T) {
 				Routed: new(false),
 				Dhcp:   new(true),
 			},
-			true,
+			isValid: true,
 		},
 		{
 			description: "vpc set",
@@ -421,8 +421,8 @@ func TestToCreatePayload(t *testing.T) {
 			isValid: true,
 		},
 		{
-			"ipv4_nameservers_okay",
-			&Model{
+			description: "ipv4_nameservers_okay",
+			input: &Model{
 				Name: types.StringValue("name"),
 				IPv4Nameservers: types.ListValueMust(types.StringType, []attr.Value{
 					types.StringValue("ns1"),
@@ -435,7 +435,7 @@ func TestToCreatePayload(t *testing.T) {
 				IPv4Gateway: types.StringValue("gateway"),
 				IPv4Prefix:  types.StringValue("prefix"),
 			},
-			&iaas.CreateNetworkPayload{
+			expected: &iaas.CreateNetworkPayload{
 				Name: "name",
 				Ipv4: &iaas.CreateNetworkIPv4{
 					CreateNetworkIPv4WithPrefix: &iaas.CreateNetworkIPv4WithPrefix{
@@ -452,11 +452,11 @@ func TestToCreatePayload(t *testing.T) {
 				},
 				Routed: new(false),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv4_nameservers_null",
-			&Model{
+			description: "ipv4_nameservers_null",
+			input: &Model{
 				Name:            types.StringValue("name"),
 				IPv4Nameservers: types.ListNull(types.StringType),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
@@ -466,7 +466,7 @@ func TestToCreatePayload(t *testing.T) {
 				IPv4Gateway: types.StringValue("gateway"),
 				IPv4Prefix:  types.StringValue("prefix"),
 			},
-			&iaas.CreateNetworkPayload{
+			expected: &iaas.CreateNetworkPayload{
 				Name: "name",
 				Ipv4: &iaas.CreateNetworkIPv4{
 					CreateNetworkIPv4WithPrefix: &iaas.CreateNetworkIPv4WithPrefix{
@@ -480,11 +480,11 @@ func TestToCreatePayload(t *testing.T) {
 				},
 				Routed: new(false),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv4_nameservers_empty_slice",
-			&Model{
+			description: "ipv4_nameservers_empty_slice",
+			input: &Model{
 				Name:            types.StringValue("name"),
 				IPv4Nameservers: types.ListValueMust(types.StringType, []attr.Value{}),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
@@ -494,7 +494,7 @@ func TestToCreatePayload(t *testing.T) {
 				IPv4Gateway: types.StringValue("gateway"),
 				IPv4Prefix:  types.StringValue("prefix"),
 			},
-			&iaas.CreateNetworkPayload{
+			expected: &iaas.CreateNetworkPayload{
 				Name: "name",
 				Ipv4: &iaas.CreateNetworkIPv4{
 					CreateNetworkIPv4WithPrefix: &iaas.CreateNetworkIPv4WithPrefix{
@@ -508,11 +508,11 @@ func TestToCreatePayload(t *testing.T) {
 				},
 				Routed: new(false),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv6_default_ok",
-			&Model{
+			description: "ipv6_default_ok",
+			input: &Model{
 				Name: types.StringValue("name"),
 				IPv6Nameservers: types.ListValueMust(types.StringType, []attr.Value{
 					types.StringValue("ns1"),
@@ -525,7 +525,7 @@ func TestToCreatePayload(t *testing.T) {
 				IPv6Gateway: types.StringValue("gateway"),
 				IPv6Prefix:  types.StringValue("prefix"),
 			},
-			&iaas.CreateNetworkPayload{
+			expected: &iaas.CreateNetworkPayload{
 				Name: "name",
 				Ipv6: &iaas.CreateNetworkIPv6{
 					CreateNetworkIPv6WithPrefix: &iaas.CreateNetworkIPv6WithPrefix{
@@ -542,11 +542,11 @@ func TestToCreatePayload(t *testing.T) {
 				},
 				Routed: new(false),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv6_nameserver_null",
-			&Model{
+			description: "ipv6_nameserver_null",
+			input: &Model{
 				Name:            types.StringValue("name"),
 				IPv6Nameservers: types.ListNull(types.StringType),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
@@ -556,7 +556,7 @@ func TestToCreatePayload(t *testing.T) {
 				IPv6Gateway: types.StringValue("gateway"),
 				IPv6Prefix:  types.StringValue("prefix"),
 			},
-			&iaas.CreateNetworkPayload{
+			expected: &iaas.CreateNetworkPayload{
 				Name: "name",
 				Ipv6: &iaas.CreateNetworkIPv6{
 					CreateNetworkIPv6WithPrefix: &iaas.CreateNetworkIPv6WithPrefix{
@@ -570,11 +570,11 @@ func TestToCreatePayload(t *testing.T) {
 				},
 				Routed: new(false),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv6_nameserver_empty_list",
-			&Model{
+			description: "ipv6_nameserver_empty_list",
+			input: &Model{
 				Name:            types.StringValue("name"),
 				IPv6Nameservers: types.ListValueMust(types.StringType, []attr.Value{}),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
@@ -584,7 +584,7 @@ func TestToCreatePayload(t *testing.T) {
 				IPv6Gateway: types.StringValue("gateway"),
 				IPv6Prefix:  types.StringValue("prefix"),
 			},
-			&iaas.CreateNetworkPayload{
+			expected: &iaas.CreateNetworkPayload{
 				Name: "name",
 				Ipv6: &iaas.CreateNetworkIPv6{
 					CreateNetworkIPv6WithPrefix: &iaas.CreateNetworkIPv6WithPrefix{
@@ -598,7 +598,7 @@ func TestToCreatePayload(t *testing.T) {
 				},
 				Routed: new(false),
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {
@@ -631,8 +631,8 @@ func TestToUpdatePayload(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_ok",
-			&Model{
+			description: "default_ok",
+			input: &Model{
 				Name: types.StringValue("name"),
 				IPv4Nameservers: types.ListValueMust(types.StringType, []attr.Value{
 					types.StringValue("ns1"),
@@ -645,12 +645,12 @@ func TestToUpdatePayload(t *testing.T) {
 				IPv4Gateway: types.StringValue("gateway"),
 				DHCP:        types.BoolValue(true),
 			},
-			Model{
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				Labels:    types.MapNull(types.StringType),
 			},
-			&iaas.PartialUpdateNetworkPayload{
+			expected: &iaas.PartialUpdateNetworkPayload{
 				Name: new("name"),
 				Ipv4: &iaas.UpdateNetworkIPv4Body{
 					Gateway: *iaas.NewNullableString(new("gateway")),
@@ -664,11 +664,11 @@ func TestToUpdatePayload(t *testing.T) {
 				},
 				Dhcp: new(true),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv4_nameservers_okay",
-			&Model{
+			description: "ipv4_nameservers_okay",
+			input: &Model{
 				Name: types.StringValue("name"),
 				IPv4Nameservers: types.ListValueMust(types.StringType, []attr.Value{
 					types.StringValue("ns1"),
@@ -680,12 +680,12 @@ func TestToUpdatePayload(t *testing.T) {
 				Routed:      types.BoolValue(true),
 				IPv4Gateway: types.StringValue("gateway"),
 			},
-			Model{
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				Labels:    types.MapNull(types.StringType),
 			},
-			&iaas.PartialUpdateNetworkPayload{
+			expected: &iaas.PartialUpdateNetworkPayload{
 				Name: new("name"),
 				Ipv4: &iaas.UpdateNetworkIPv4Body{
 					Gateway: *iaas.NewNullableString(new("gateway")),
@@ -698,11 +698,11 @@ func TestToUpdatePayload(t *testing.T) {
 					"key": "value",
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv4_gateway_nil",
-			&Model{
+			description: "ipv4_gateway_nil",
+			input: &Model{
 				Name: types.StringValue("name"),
 				IPv4Nameservers: types.ListValueMust(types.StringType, []attr.Value{
 					types.StringValue("ns1"),
@@ -713,12 +713,12 @@ func TestToUpdatePayload(t *testing.T) {
 				}),
 				Routed: types.BoolValue(true),
 			},
-			Model{
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				Labels:    types.MapNull(types.StringType),
 			},
-			&iaas.PartialUpdateNetworkPayload{
+			expected: &iaas.PartialUpdateNetworkPayload{
 				Name: new("name"),
 				Ipv4: &iaas.UpdateNetworkIPv4Body{
 					Nameservers: []string{
@@ -730,11 +730,11 @@ func TestToUpdatePayload(t *testing.T) {
 					"key": "value",
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv4_nameservers_null",
-			&Model{
+			description: "ipv4_nameservers_null",
+			input: &Model{
 				Name:            types.StringValue("name"),
 				IPv4Nameservers: types.ListNull(types.StringType),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
@@ -742,23 +742,23 @@ func TestToUpdatePayload(t *testing.T) {
 				}),
 				Routed: types.BoolValue(true),
 			},
-			Model{
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				Labels:    types.MapNull(types.StringType),
 			},
-			&iaas.PartialUpdateNetworkPayload{
+			expected: &iaas.PartialUpdateNetworkPayload{
 				Name: new("name"),
 				Ipv4: nil,
 				Labels: map[string]any{
 					"key": "value",
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv4_nameservers_null_and_gateway_set",
-			&Model{
+			description: "ipv4_nameservers_null_and_gateway_set",
+			input: &Model{
 				Name:            types.StringValue("name"),
 				IPv4Nameservers: types.ListNull(types.StringType),
 				IPv4Gateway:     types.StringValue("gateway"),
@@ -767,12 +767,12 @@ func TestToUpdatePayload(t *testing.T) {
 				}),
 				Routed: types.BoolValue(true),
 			},
-			Model{
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				Labels:    types.MapNull(types.StringType),
 			},
-			&iaas.PartialUpdateNetworkPayload{
+			expected: &iaas.PartialUpdateNetworkPayload{
 				Name: new("name"),
 				Ipv4: &iaas.UpdateNetworkIPv4Body{
 					Gateway: *iaas.NewNullableString(new("gateway")),
@@ -781,11 +781,11 @@ func TestToUpdatePayload(t *testing.T) {
 					"key": "value",
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv6_default_ok",
-			&Model{
+			description: "ipv6_default_ok",
+			input: &Model{
 				Name: types.StringValue("name"),
 				IPv6Nameservers: types.ListValueMust(types.StringType, []attr.Value{
 					types.StringValue("ns1"),
@@ -797,12 +797,12 @@ func TestToUpdatePayload(t *testing.T) {
 				Routed:      types.BoolValue(true),
 				IPv6Gateway: types.StringValue("gateway"),
 			},
-			Model{
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				Labels:    types.MapNull(types.StringType),
 			},
-			&iaas.PartialUpdateNetworkPayload{
+			expected: &iaas.PartialUpdateNetworkPayload{
 				Name: new("name"),
 				Ipv6: &iaas.UpdateNetworkIPv6Body{
 					Gateway: *iaas.NewNullableString(new("gateway")),
@@ -815,11 +815,11 @@ func TestToUpdatePayload(t *testing.T) {
 					"key": "value",
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv6_gateway_nil",
-			&Model{
+			description: "ipv6_gateway_nil",
+			input: &Model{
 				Name: types.StringValue("name"),
 				IPv6Nameservers: types.ListValueMust(types.StringType, []attr.Value{
 					types.StringValue("ns1"),
@@ -830,12 +830,12 @@ func TestToUpdatePayload(t *testing.T) {
 				}),
 				Routed: types.BoolValue(true),
 			},
-			Model{
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				Labels:    types.MapNull(types.StringType),
 			},
-			&iaas.PartialUpdateNetworkPayload{
+			expected: &iaas.PartialUpdateNetworkPayload{
 				Name: new("name"),
 				Ipv6: &iaas.UpdateNetworkIPv6Body{
 					Nameservers: []string{
@@ -847,11 +847,11 @@ func TestToUpdatePayload(t *testing.T) {
 					"key": "value",
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv6_nameserver_null",
-			&Model{
+			description: "ipv6_nameserver_null",
+			input: &Model{
 				Name:            types.StringValue("name"),
 				IPv6Nameservers: types.ListNull(types.StringType),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
@@ -860,12 +860,12 @@ func TestToUpdatePayload(t *testing.T) {
 				Routed:      types.BoolValue(true),
 				IPv6Gateway: types.StringValue("gateway"),
 			},
-			Model{
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				Labels:    types.MapNull(types.StringType),
 			},
-			&iaas.PartialUpdateNetworkPayload{
+			expected: &iaas.PartialUpdateNetworkPayload{
 				Name: new("name"),
 				Ipv6: &iaas.UpdateNetworkIPv6Body{
 					Nameservers: nil,
@@ -875,11 +875,11 @@ func TestToUpdatePayload(t *testing.T) {
 					"key": "value",
 				},
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"ipv6_nameserver_empty_list",
-			&Model{
+			description: "ipv6_nameserver_empty_list",
+			input: &Model{
 				Name:            types.StringValue("name"),
 				IPv6Nameservers: types.ListValueMust(types.StringType, []attr.Value{}),
 				Labels: types.MapValueMust(types.StringType, map[string]attr.Value{
@@ -888,12 +888,12 @@ func TestToUpdatePayload(t *testing.T) {
 				Routed:      types.BoolValue(true),
 				IPv6Gateway: types.StringValue("gateway"),
 			},
-			Model{
+			state: Model{
 				ProjectId: types.StringValue("pid"),
 				NetworkId: types.StringValue("nid"),
 				Labels:    types.MapNull(types.StringType),
 			},
-			&iaas.PartialUpdateNetworkPayload{
+			expected: &iaas.PartialUpdateNetworkPayload{
 				Name: new("name"),
 				Ipv6: &iaas.UpdateNetworkIPv6Body{
 					Nameservers: []string{},
@@ -903,7 +903,7 @@ func TestToUpdatePayload(t *testing.T) {
 					"key": "value",
 				},
 			},
-			true,
+			isValid: true,
 		},
 	}
 	for _, tt := range tests {

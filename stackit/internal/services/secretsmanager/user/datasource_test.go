@@ -16,11 +16,11 @@ func TestMapDataSourceFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"default_values",
-			&secretsmanager.User{
+			description: "default_values",
+			input: &secretsmanager.User{
 				Id: "uid",
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:           types.StringValue("pid,iid,uid"),
 				UserId:       types.StringValue("uid"),
 				InstanceId:   types.StringValue("iid"),
@@ -29,17 +29,17 @@ func TestMapDataSourceFields(t *testing.T) {
 				WriteEnabled: types.BoolValue(false),
 				Username:     types.StringValue(""),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&secretsmanager.User{
+			description: "simple_values",
+			input: &secretsmanager.User{
 				Id:          "uid",
 				Description: "description",
 				Write:       false,
 				Username:    "username",
 			},
-			DataSourceModel{
+			expected: DataSourceModel{
 				Id:           types.StringValue("pid,iid,uid"),
 				UserId:       types.StringValue("uid"),
 				InstanceId:   types.StringValue("iid"),
@@ -48,19 +48,19 @@ func TestMapDataSourceFields(t *testing.T) {
 				WriteEnabled: types.BoolValue(false),
 				Username:     types.StringValue("username"),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			DataSourceModel{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			expected:    DataSourceModel{},
+			isValid:     false,
 		},
 		{
-			"no_resource_id",
-			&secretsmanager.User{},
-			DataSourceModel{},
-			false,
+			description: "no_resource_id",
+			input:       &secretsmanager.User{},
+			expected:    DataSourceModel{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {

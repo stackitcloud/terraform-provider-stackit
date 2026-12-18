@@ -44,6 +44,9 @@ resource "stackit_ske_cluster" "example" {
   audit = {
     enabled = true
   }
+  labels = {
+    "env" = "production"
+  }
 }
 ```
 
@@ -64,6 +67,7 @@ To keep your Terraform plans clean and readable, always append new node pools to
 - `extensions` (Attributes) A single extensions block as defined below. (see [below for nested schema](#nestedatt--extensions))
 - `hibernations` (Attributes List) One or more hibernation block as defined below. (see [below for nested schema](#nestedatt--hibernations))
 - `kubernetes_version_min` (String) The minimum Kubernetes version. This field will be used to set the minimum kubernetes version on creation/update of the cluster. If unset, the latest supported Kubernetes version will be used. SKE automatically updates the cluster Kubernetes version if you have set `maintenance.enable_kubernetes_version_updates` to true or if there is a mandatory update, as described in [General information for Kubernetes & OS updates](https://docs.stackit.cloud/products/runtime/kubernetes-engine/basics/operations/version-updates/). To get the current kubernetes version being used for your cluster, use the read-only `kubernetes_version_used` field.
+- `labels` (Map of String) Labels are key-value string pairs which can be attached to the cluster.
 - `maintenance` (Attributes) A single maintenance block as defined below. (see [below for nested schema](#nestedatt--maintenance))
 - `network` (Attributes) Network block as defined below. (see [below for nested schema](#nestedatt--network))
 - `region` (String) The resource region. If not defined, the provider region is used.
@@ -152,7 +156,6 @@ Optional:
 
 - `acl` (Attributes) Cluster access control configuration. (see [below for nested schema](#nestedatt--extensions--acl))
 - `application_load_balancer` (Attributes) Application Load Balancer extension. (see [below for nested schema](#nestedatt--extensions--application_load_balancer))
-- `argus` (Attributes, Deprecated) A single argus block as defined below. This field is deprecated and will be removed 06 January 2026. (see [below for nested schema](#nestedatt--extensions--argus))
 - `dns` (Attributes) DNS extension configuration (see [below for nested schema](#nestedatt--extensions--dns))
 - `observability` (Attributes) A single observability block as defined below. (see [below for nested schema](#nestedatt--extensions--observability))
 
@@ -171,18 +174,6 @@ Required:
 Optional:
 
 - `enabled` (Boolean) Enables the application load balancer extension. Note: This feature is in private preview. Enabling application load balancer extension is only possible for enabled accounts. Otherwise the request will be rejected. Default value will change to true once the private preview phase is over.
-
-
-<a id="nestedatt--extensions--argus"></a>
-### Nested Schema for `extensions.argus`
-
-Required:
-
-- `enabled` (Boolean) Flag to enable/disable Argus extensions.
-
-Optional:
-
-- `argus_instance_id` (String) Argus instance ID to choose which Argus instance is used. Required when enabled is set to `true`.
 
 
 <a id="nestedatt--extensions--dns"></a>

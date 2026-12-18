@@ -20,23 +20,23 @@ func TestMapSchedulesDataSourceFields(t *testing.T) {
 		isValid     bool
 	}{
 		{
-			"empty response",
-			&serverupdate.GetUpdateSchedulesResponse{
+			description: "empty response",
+			input: &serverupdate.GetUpdateSchedulesResponse{
 				Items: []serverupdate.UpdateSchedule{},
 			},
-			testRegion,
-			schedulesDataSourceModel{
+			region: testRegion,
+			expected: schedulesDataSourceModel{
 				ID:        types.StringValue("project_uid,region,server_uid"),
 				ProjectId: types.StringValue("project_uid"),
 				ServerId:  types.StringValue("server_uid"),
 				Items:     nil,
 				Region:    types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"simple_values",
-			&serverupdate.GetUpdateSchedulesResponse{
+			description: "simple_values",
+			input: &serverupdate.GetUpdateSchedulesResponse{
 				Items: []serverupdate.UpdateSchedule{
 					{
 						Id:                5,
@@ -47,8 +47,8 @@ func TestMapSchedulesDataSourceFields(t *testing.T) {
 					},
 				},
 			},
-			testRegion,
-			schedulesDataSourceModel{
+			region: testRegion,
+			expected: schedulesDataSourceModel{
 				ID:        types.StringValue("project_uid,region,server_uid"),
 				ServerId:  types.StringValue("server_uid"),
 				ProjectId: types.StringValue("project_uid"),
@@ -63,14 +63,14 @@ func TestMapSchedulesDataSourceFields(t *testing.T) {
 				},
 				Region: types.StringValue(testRegion),
 			},
-			true,
+			isValid: true,
 		},
 		{
-			"nil_response",
-			nil,
-			testRegion,
-			schedulesDataSourceModel{},
-			false,
+			description: "nil_response",
+			input:       nil,
+			region:      testRegion,
+			expected:    schedulesDataSourceModel{},
+			isValid:     false,
 		},
 	}
 	for _, tt := range tests {
