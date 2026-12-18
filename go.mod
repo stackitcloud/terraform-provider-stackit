@@ -42,6 +42,7 @@ require (
 	github.com/stackitcloud/stackit-sdk-go/services/redis v1.6.2
 	github.com/stackitcloud/stackit-sdk-go/services/registry v0.3.3
 	github.com/stackitcloud/stackit-sdk-go/services/resourcemanager v0.28.3
+	github.com/stackitcloud/stackit-sdk-go/services/runcommand v1.10.1
 	github.com/stackitcloud/stackit-sdk-go/services/scf v0.11.3
 	github.com/stackitcloud/stackit-sdk-go/services/secretsmanager v0.21.3
 	github.com/stackitcloud/stackit-sdk-go/services/serverbackup v1.9.2

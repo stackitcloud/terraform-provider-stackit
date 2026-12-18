@@ -1,0 +1,229 @@
+package runcommand_test
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-testing/config"
+	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/stackitcloud/stackit-sdk-go/core/oapierror"
+	resourcemanager "github.com/stackitcloud/stackit-sdk-go/services/resourcemanager/v0api"
+	runcommand "github.com/stackitcloud/stackit-sdk-go/services/runcommand/v2api"
+	serviceenablement "github.com/stackitcloud/stackit-sdk-go/services/serviceenablement/v2api"
+	serviceenablementWait "github.com/stackitcloud/stackit-sdk-go/services/serviceenablement/v2api/wait"
+
+	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
+	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/testutil"
+)
+
+const (
+	productId = "run-command"
+	// runCommandServiceId is the service which has to be enabled in a project to use the run command API
+	runCommandServiceId = "cloud.stackit.run-command"
+)
+
+var (
+	//go:embed testdata/project.tf
+	projectConfig string
+
+	//go:embed testdata/action.tf
+	actionConfig string
+)
+
+func TestAccRunCommandAction(t *testing.T) {
+	testutil.PrintMetadata(t, testutil.AccTestMetadata{
+		ProductId: productId,
+	})
+
+	randSuffix := acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum)
+
+	testConfigVars := config.Variables{
+		"parent_container_id": config.StringVariable(testutil.TestProjectParentContainerID),
+		"project_name":        config.StringVariable(fmt.Sprintf("tf-acc-run-cmd-%s", randSuffix)),
+		"owner_email":         config.StringVariable(testutil.TestProjectServiceAccountEmail),
+		"server_name":         config.StringVariable(fmt.Sprintf("tf-acc-srv-%s", randSuffix)),
+		"network_name":        config.StringVariable(fmt.Sprintf("tf-acc-net-%s", randSuffix)),
+		"security_group_name": config.StringVariable(fmt.Sprintf("tf-acc-sg-%s", randSuffix)),
+		"machine_type":        config.StringVariable("s3i.2"),
+		"region":              config.StringVariable(testutil.Region),
+		"availability_zone":   config.StringVariable("eu01-1"),
+		"script":              config.StringVariable("echo 'acceptance test' > /root/acc-test.txt"),
+	}
+
+	providerConfig := testutil.NewConfigBuilder().EnableBetaResources(true).BuildProviderConfig()
+
+	// projectId is the id of the project created in the first step
+	var projectId string
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutil.TestAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckProjectDestroy,
+		Steps: []resource.TestStep{
+			// Step 1: create a dedicated project for this test (incl. network setup)
+			{
+				Config:          providerConfig + "\n" + projectConfig,
+				ConfigVariables: testConfigVars,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrSet("stackit_resourcemanager_project.project", "project_id"),
+					resource.TestCheckResourceAttr("stackit_network_interface.nic", "security", "true"),
+					resource.TestCheckResourceAttrPair("stackit_network_interface.nic", "security_group_ids.0", "stackit_security_group.sg", "security_group_id"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.dhcp_egress", "direction", "egress"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.dhcp_egress", "protocol.name", "udp"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.dhcp_egress", "port_range.min", "67"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.dhcp_egress", "port_range.max", "67"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.agent_metadata_egress", "direction", "egress"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.agent_metadata_egress", "protocol.name", "tcp"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.agent_metadata_egress", "ip_range", "169.254.169.254/32"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.agent_metadata_egress", "port_range.min", "80"),
+					resource.TestCheckResourceAttr("stackit_security_group_rule.agent_metadata_egress", "port_range.max", "80"),
+					func(s *terraform.State) error {
+						rs, ok := s.RootModule().Resources["stackit_resourcemanager_project.project"]
+						if !ok {
+							return fmt.Errorf("stackit_resourcemanager_project.project not found in state")
+						}
+
+						projectId = rs.Primary.Attributes["project_id"]
+
+						return nil
+					},
+				),
+			},
+			// Step 2: enable the run command service in the project, create the server and trigger the action
+			{
+				PreConfig: func() {
+					if err := enableRunCommandService(context.Background(), projectId, testutil.Region); err != nil {
+						t.Fatalf("enabling run command service: %v", err)
+					}
+				},
+				Config:          providerConfig + "\n" + projectConfig + "\n" + actionConfig,
+				ConfigVariables: testConfigVars,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrSet("stackit_server.server", "server_id"),
+					resource.TestCheckResourceAttrPair("stackit_server.server", "project_id", "stackit_resourcemanager_project.project", "project_id"),
+					resource.TestCheckResourceAttr("stackit_server.server", "availability_zone", "eu01-1"),
+					testAccCheckRunCommandExecuted,
+				),
+			},
+		},
+	})
+}
+
+// enableRunCommandService enables the run command service for the given project via the service enablement API
+// and waits until it's enabled. The provider can't enable this service, so the test calls the SDK directly.
+func enableRunCommandService(ctx context.Context, projectId, region string) error {
+	if projectId == "" {
+		return fmt.Errorf("project id is empty")
+	}
+
+	client, err := serviceenablement.NewAPIClient(
+		testutil.NewConfigBuilder().BuildClientOptions(testutil.ServiceEnablementCustomEndpoint, false)...,
+	)
+	if err != nil {
+		return fmt.Errorf("creating service enablement client: %w", err)
+	}
+
+	if err := client.DefaultAPI.EnableServiceRegional(ctx, region, projectId, runCommandServiceId).Execute(); err != nil {
+		return fmt.Errorf("calling API: %w", err)
+	}
+
+	if _, err := serviceenablementWait.EnableServiceWaitHandler(ctx, client.DefaultAPI, region, projectId, runCommandServiceId).WaitWithContext(ctx); err != nil {
+		return fmt.Errorf("waiting for service enablement: %w", err)
+	}
+
+	return nil
+}
+
+// testAccCheckRunCommandExecuted verifies that at least one command was recorded
+// for the server after the action_trigger fired.
+func testAccCheckRunCommandExecuted(s *terraform.State) error {
+	ctx := context.Background()
+
+	client, err := runcommand.NewAPIClient(
+		testutil.NewConfigBuilder().BuildClientOptions(testutil.RunCommandCustomEndpoint, false)...,
+	)
+	if err != nil {
+		return fmt.Errorf("creating run command client: %w", err)
+	}
+
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != "stackit_server" {
+			continue
+		}
+		// Terraform ID format: "[project_id],[region],[server_id]"
+		parts := strings.Split(rs.Primary.ID, core.Separator)
+		if len(parts) < 3 {
+			return fmt.Errorf("unexpected server ID format: %s", rs.Primary.ID)
+		}
+
+		projectId, region, serverId := parts[0], parts[1], parts[2]
+
+		cmdsResp, err := client.DefaultAPI.ListCommands(ctx, projectId, serverId, region).Execute()
+		if err != nil {
+			return fmt.Errorf("listing commands for server %s: %w", serverId, err)
+		}
+
+		if cmdsResp == nil || len(cmdsResp.GetItems()) == 0 {
+			return fmt.Errorf("expected at least one command for server %s, got none", serverId)
+		}
+
+		return nil
+	}
+
+	return fmt.Errorf("no stackit_server resource found in state")
+}
+
+// testAccCheckProjectDestroy verifies that the project created by the test was deleted. All other resources
+// (server, network interface, network) live in this project and are deleted together with it. Once the project is
+// gone, the IaaS API responds with 403 for them, so they can't be checked individually.
+func testAccCheckProjectDestroy(s *terraform.State) error {
+	ctx := context.Background()
+
+	client, err := resourcemanager.NewAPIClient(
+		testutil.NewConfigBuilder().BuildClientOptions(testutil.ResourceManagerCustomEndpoint, false)...,
+	)
+	if err != nil {
+		return fmt.Errorf("creating resource manager client: %w", err)
+	}
+
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != "stackit_resourcemanager_project" {
+			continue
+		}
+
+		containerId := rs.Primary.Attributes["container_id"]
+
+		project, err := client.DefaultAPI.GetProject(ctx, containerId).Execute()
+		if err == nil && project.LifecycleState == resourcemanager.LIFECYCLESTATE_DELETING {
+			continue
+		}
+
+		if checkErr := checkProjectDeleted(err, "project", containerId); checkErr != nil {
+			return checkErr
+		}
+	}
+
+	return nil
+}
+
+// checkProjectDeleted returns nil only if err is an API error with status 404 or 403, which is the evidence that the
+// project was actually deleted: once a project is deleted, the service account loses its access to it, so the API
+// responds with 403 instead of 404. Any other outcome (no error, other status codes, transport errors) fails the check.
+func checkProjectDeleted(err error, resourceKind, id string) error {
+	if err == nil {
+		return fmt.Errorf("%s %s still exists after destroy", resourceKind, id)
+	}
+
+	oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err)
+	if ok && (oapiErr.StatusCode == http.StatusNotFound || oapiErr.StatusCode == http.StatusForbidden) {
+		return nil
+	}
+
+	return fmt.Errorf("checking deletion of %s %s: %w", resourceKind, id, err)
+}
