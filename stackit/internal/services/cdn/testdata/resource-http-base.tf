@@ -38,6 +38,14 @@ variable "query_string_vary_parameters" {
 }
 variable "log_sink_type" {}
 variable "logs_display_name" {}
+variable "default_root_object" {
+  type    = string
+  default = null
+}
+variable "custom_404_error_response" {
+  type    = string
+  default = null
+}
 
 # dns
 variable "dns_zone_name" {}
@@ -106,10 +114,12 @@ resource "stackit_cdn_distribution" "distribution" {
       enable_tls_10 = var.tls_enable_tls_10
       enable_tls_11 = var.tls_enable_tls_11
     }
-    strip_response_cookies = var.strip_response_cookies
-    forward_host_header    = var.forward_host_header
-    monthly_limit_bytes    = var.monthly_limit_bytes
-    default_cache_duration = var.default_cache_duration
+    strip_response_cookies    = var.strip_response_cookies
+    forward_host_header       = var.forward_host_header
+    monthly_limit_bytes       = var.monthly_limit_bytes
+    default_cache_duration    = var.default_cache_duration
+    default_root_object       = var.default_root_object
+    custom_404_error_response = var.custom_404_error_response
     cache_config = {
       cache_key_headers            = var.cache_key_headers
       query_string_vary_enabled    = var.query_string_vary_enabled
