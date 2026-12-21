@@ -1,7 +1,6 @@
 package groups
 
 import (
-	"regexp"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -10,30 +9,21 @@ import (
 )
 
 func TestMapGroupsDataSourceFields(t *testing.T) {
-	orgId := "test-org-id"
-
-	nameA := "group-a"
-	nameB := "group-b"
-	nameC := "special-group-c"
-
-	idA := "uuid-1"
-	idB := "uuid-2"
-	idC := "uuid-3"
+	const orgId = "test-org-id"
 
 	tests := []struct {
 		description   string
-		apiItems      []identity.GetGroupResponse
+		apiItems      []identity.Group
 		initialModel  Model
-		regexStr      string
 		expectedModel Model
 		isValid       bool
 	}{
 		{
-			description: "default_sort_descending",
-			apiItems: []identity.GetGroupResponse{
-				{DisplayName: &nameA, Id: &idA},
-				{DisplayName: &nameC, Id: &idC},
-				{DisplayName: &nameB, Id: &idB},
+			description: "map_multiple_groups",
+			apiItems: []identity.Group{
+				{Id: "uuid-1", DisplayName: "group-a", Description: "Description A"},
+				{Id: "uuid-2", DisplayName: "group-b", Description: "Description B"},
+				{Id: "uuid-3", DisplayName: "group-c", Description: ""},
 			},
 			initialModel: Model{
 				OrganizationId: types.StringValue(orgId),
@@ -44,63 +34,31 @@ func TestMapGroupsDataSourceFields(t *testing.T) {
 				OrganizationId: types.StringValue(orgId),
 				SortAscending:  types.BoolNull(),
 				Items: []GroupItem{
-					{DisplayName: types.StringValue(nameC), GroupId: types.StringValue(idC), Description: types.StringNull()},
-					{DisplayName: types.StringValue(nameB), GroupId: types.StringValue(idB), Description: types.StringNull()},
-					{DisplayName: types.StringValue(nameA), GroupId: types.StringValue(idA), Description: types.StringNull()},
+					{GroupId: types.StringValue("uuid-1"), DisplayName: types.StringValue("group-a"), Description: types.StringValue("Description A")},
+					{GroupId: types.StringValue("uuid-2"), DisplayName: types.StringValue("group-b"), Description: types.StringValue("Description B")},
+					{GroupId: types.StringValue("uuid-3"), DisplayName: types.StringValue("group-c"), Description: types.StringValue("")},
 				},
 			},
 			isValid: true,
 		},
 		{
-			description: "sort_ascending",
-			apiItems: []identity.GetGroupResponse{
-				{DisplayName: &nameC, Id: &idC},
-				{DisplayName: &nameA, Id: &idA},
-				{DisplayName: &nameB, Id: &idB},
-			},
+			description: "empty_api_items",
+			apiItems:    []identity.Group{},
 			initialModel: Model{
 				OrganizationId: types.StringValue(orgId),
-				SortAscending:  types.BoolValue(true),
+				SortAscending:  types.BoolNull(),
 			},
 			expectedModel: Model{
 				Id:             types.StringValue(orgId),
 				OrganizationId: types.StringValue(orgId),
-				SortAscending:  types.BoolValue(true),
-				Items: []GroupItem{
-					{DisplayName: types.StringValue(nameA), GroupId: types.StringValue(idA), Description: types.StringNull()},
-					{DisplayName: types.StringValue(nameB), GroupId: types.StringValue(idB), Description: types.StringNull()},
-					{DisplayName: types.StringValue(nameC), GroupId: types.StringValue(idC), Description: types.StringNull()},
-				},
-			},
-			isValid: true,
-		},
-		{
-			description: "regex_filter_match",
-			apiItems: []identity.GetGroupResponse{
-				{DisplayName: &nameA, Id: &idA},
-				{DisplayName: &nameB, Id: &idB},
-				{DisplayName: &nameC, Id: &idC},
-			},
-			initialModel: Model{
-				OrganizationId:   types.StringValue(orgId),
-				DisplayNameRegex: types.StringValue(`.*special-.*`),
-				SortAscending:    types.BoolValue(true),
-			},
-			regexStr: `.*special-.*`,
-			expectedModel: Model{
-				Id:               types.StringValue(orgId),
-				OrganizationId:   types.StringValue(orgId),
-				DisplayNameRegex: types.StringValue(`.*special-.*`),
-				SortAscending:    types.BoolValue(true),
-				Items: []GroupItem{
-					{DisplayName: types.StringValue(nameC), GroupId: types.StringValue(idC), Description: types.StringNull()},
-				},
+				SortAscending:  types.BoolNull(),
+				Items:          []GroupItem{},
 			},
 			isValid: true,
 		},
 		{
 			description:  "nil_model",
-			apiItems:     []identity.GetGroupResponse{},
+			apiItems:     []identity.Group{},
 			initialModel: Model{},
 			isValid:      false,
 		},
@@ -108,18 +66,13 @@ func TestMapGroupsDataSourceFields(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.description, func(t *testing.T) {
-			var compiledRegex *regexp.Regexp
-			if tt.regexStr != "" {
-				compiledRegex = regexp.MustCompile(tt.regexStr)
-			}
-
 			var modelPtr *Model
 			if tt.description != "nil_model" {
 				modelCopy := tt.initialModel
 				modelPtr = &modelCopy
 			}
 
-			err := mapGroupsDataSourceFields(tt.apiItems, modelPtr, compiledRegex)
+			err := mapGroupsDataSourceFields(tt.apiItems, modelPtr)
 
 			if !tt.isValid && err == nil {
 				t.Fatalf("Should have failed")
