@@ -3,8 +3,6 @@ package groups
 import (
 	"context"
 	"fmt"
-	"regexp"
-	"sort"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -31,11 +29,11 @@ type GroupItem struct {
 
 // Model represents the Model for the plural data source.
 type Model struct {
-	Id               types.String `tfsdk:"id"`
-	OrganizationId   types.String `tfsdk:"organization_id"`
-	DisplayNameRegex types.String `tfsdk:"display_name_regex"`
-	SortAscending    types.Bool   `tfsdk:"sort_ascending"`
-	Items            []GroupItem  `tfsdk:"items"`
+	Id             types.String `tfsdk:"id"`
+	OrganizationId types.String `tfsdk:"organization_id"`
+	DisplayName    types.String `tfsdk:"display_name"`
+	SortAscending  types.Bool   `tfsdk:"sort_ascending"`
+	Items          []GroupItem  `tfsdk:"items"`
 }
 
 func NewGroupsDataSource() datasource.DataSource {
@@ -76,8 +74,8 @@ func (r *groupsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 					validate.NoSeparator(),
 				},
 			},
-			"display_name_regex": schema.StringAttribute{
-				Description: "Optional regular expression to filter groups by display name.",
+			"display_name": schema.StringAttribute{
+				Description: "Optional filter to list groups by display name.",
 				Optional:    true,
 			},
 			"sort_ascending": schema.BoolAttribute{
@@ -119,33 +117,55 @@ func (r *groupsDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	ctx = core.InitProviderContext(ctx)
 	orgId := model.OrganizationId.ValueString()
 
-	var compiledRegex *regexp.Regexp
-	var err error
-	if !model.DisplayNameRegex.IsNull() && model.DisplayNameRegex.ValueString() != "" {
-		compiledRegex, err = regexp.Compile(model.DisplayNameRegex.ValueString())
+	const pageSize = 100
+	var pageToken string
+	var allGroups []identity.Group
+	for {
+		listReq := r.client.ListGroups(ctx, orgId).PageSize(pageSize)
+
+		if !model.DisplayName.IsNull() && !model.DisplayName.IsUnknown() && model.DisplayName.ValueString() != "" {
+			listReq = listReq.DisplayName(model.DisplayName.ValueString())
+		}
+
+		if !model.SortAscending.IsNull() && !model.SortAscending.IsUnknown() && model.SortAscending.ValueBool() {
+			listReq = listReq.OrderBy("display_name asc")
+		} else {
+			listReq = listReq.OrderBy("display_name desc")
+		}
+
+		if pageToken != "" {
+			listReq = listReq.PageToken(pageToken)
+		}
+
+		listGroupsResp, err := listReq.Execute()
 		if err != nil {
-			core.LogAndAddError(ctx, &resp.Diagnostics, "Invalid display_name_regex", err.Error())
+			utils.LogError(
+				ctx,
+				&resp.Diagnostics,
+				err,
+				"Reading identity groups",
+				fmt.Sprintf("Failed to read groups in organization %q.", orgId),
+				map[int]string{},
+			)
+			resp.State.RemoveResource(ctx)
+
 			return
 		}
+
+		ctx = core.LogResponse(ctx)
+
+		if listGroupsResp != nil {
+			allGroups = append(allGroups, listGroupsResp.Groups...)
+		}
+
+		if listGroupsResp == nil || !listGroupsResp.HasNextPageToken() || listGroupsResp.GetNextPageToken() == "" {
+			break
+		}
+
+		pageToken = listGroupsResp.GetNextPageToken()
 	}
 
-	listGroupsResp, err := r.client.ListGroups(ctx, orgId).Execute()
-	if err != nil {
-		utils.LogError(
-			ctx,
-			&resp.Diagnostics,
-			err,
-			"Reading identity groups",
-			fmt.Sprintf("Failed to read groups in organization %q.", orgId),
-			map[int]string{},
-		)
-		resp.State.RemoveResource(ctx)
-		return
-	}
-
-	ctx = core.LogResponse(ctx)
-
-	err = mapGroupsDataSourceFields(listGroupsResp.Groups, &model, compiledRegex)
+	err := mapGroupsDataSourceFields(allGroups, &model)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading identity groups", fmt.Sprintf("Error processing API response: %v", err))
 		return
@@ -155,53 +175,24 @@ func (r *groupsDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	resp.Diagnostics.Append(diags...)
 }
 
-func mapGroupsDataSourceFields(apiItems []identity.GetGroupResponse, model *Model, compiledRegex *regexp.Regexp) error {
+func mapGroupsDataSourceFields(apiItems []identity.Group, model *Model) error {
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
 
-	var matchedItems []GroupItem
-
-	for _, group := range apiItems {
-		name := ""
-		if group.DisplayName != nil {
-			name = *group.DisplayName
-		}
-
-		if compiledRegex != nil && !compiledRegex.MatchString(name) {
-			continue
-		}
-
+	items := make([]GroupItem, len(apiItems))
+	for i := range apiItems {
 		item := GroupItem{
-			GroupId:     types.StringValue(*group.Id),
-			DisplayName: types.StringValue(name),
+			GroupId:     types.StringValue(apiItems[i].Id),
+			DisplayName: types.StringValue(apiItems[i].DisplayName),
+			Description: types.StringValue(apiItems[i].Description),
 		}
 
-		if group.Description != nil {
-			item.Description = types.StringValue(*group.Description)
-		} else {
-			item.Description = types.StringNull()
-		}
-
-		matchedItems = append(matchedItems, item)
+		items[i] = item
 	}
-
-	sortAsc := false
-	if !model.SortAscending.IsNull() && !model.SortAscending.IsUnknown() {
-		sortAsc = model.SortAscending.ValueBool()
-	}
-
-	sort.SliceStable(matchedItems, func(i, j int) bool {
-		nameA := matchedItems[i].DisplayName.ValueString()
-		nameB := matchedItems[j].DisplayName.ValueString()
-		if sortAsc {
-			return nameA < nameB
-		}
-		return nameA > nameB
-	})
 
 	model.Id = model.OrganizationId
-	model.Items = matchedItems
+	model.Items = items
 
 	return nil
 }
