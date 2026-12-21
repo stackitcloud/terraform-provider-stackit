@@ -117,3 +117,6 @@ require (
 	google.golang.org/grpc v1.83.2 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )
+
+// DO NOT MERGE ONTO MAIN: temporary local override to use internal SFS SDK for NFS server development
+replace github.com/stackitcloud/stackit-sdk-go/services/sfs => ../../stackit-sdk-go-internal/services/sfs
