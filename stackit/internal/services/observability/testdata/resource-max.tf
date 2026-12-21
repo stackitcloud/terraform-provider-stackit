@@ -60,6 +60,7 @@ variable "logalertgroup_for_time" {}
 variable "logalertgroup_label" {}
 variable "logalertgroup_annotation" {}
 variable "logalertgroup_interval" {}
+variable "logalertgroup_record_rule_name" {}
 
 variable "scrapeconfig_name" {}
 variable "scrapeconfig_metrics_path" {}
@@ -209,6 +210,13 @@ resource "stackit_observability_logalertgroup" "logalertgroup" {
       },
       annotations = {
         annotation1 = var.logalertgroup_annotation
+      }
+    },
+    {
+      record     = var.logalertgroup_record_rule_name
+      expression = var.logalertgroup_expression
+      labels = {
+        label1 = var.logalertgroup_label
       }
     }
   ]

@@ -122,6 +122,10 @@ func (d *logAlertGroupDataSource) Schema(_ context.Context, _ datasource.SchemaR
 							ElementType: types.StringType,
 							Computed:    true,
 						},
+						"record": schema.StringAttribute{
+							Description: descriptions["record"],
+							Computed:    true,
+						},
 					},
 				},
 			},
