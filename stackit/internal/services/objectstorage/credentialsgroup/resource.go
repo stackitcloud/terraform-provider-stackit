@@ -418,8 +418,14 @@ func readCredentialsGroups(ctx context.Context, model *Model, region string, cli
 		return found, fmt.Errorf("nil response from GET credentials groups")
 	}
 
+	// Display names are not unique, so the name is only a fallback when no ID is known. Matching the
+	// name as well would map the fields of another group with the same name onto this resource.
+	matchByID := model.CredentialsGroupId.ValueString() != ""
 	for _, credentialsGroup := range credentialsGroupsResp.CredentialsGroups {
-		if credentialsGroup.CredentialsGroupId != model.CredentialsGroupId.ValueString() && credentialsGroup.DisplayName != model.Name.ValueString() {
+		if matchByID && credentialsGroup.CredentialsGroupId != model.CredentialsGroupId.ValueString() {
+			continue
+		}
+		if !matchByID && credentialsGroup.DisplayName != model.Name.ValueString() {
 			continue
 		}
 

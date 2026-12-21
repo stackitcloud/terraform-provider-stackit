@@ -286,3 +286,64 @@ func TestReadCredentialsGroups(t *testing.T) {
 		})
 	}
 }
+
+func TestReadCredentialsGroupsMatching(t *testing.T) {
+	duplicate := objectstorage.CredentialsGroup{
+		CredentialsGroupId: "other-cid",
+		DisplayName:        "name",
+		Urn:                "other-urn",
+	}
+	own := objectstorage.CredentialsGroup{
+		CredentialsGroupId: "cid",
+		DisplayName:        "name",
+		Urn:                "urn",
+	}
+
+	tests := []struct {
+		description   string
+		groups        []objectstorage.CredentialsGroup
+		model         Model
+		expectedFound bool
+		expectedURN   string
+	}{
+		{
+			description:   "duplicate_name_listed_first",
+			groups:        []objectstorage.CredentialsGroup{duplicate, own},
+			model:         Model{ProjectId: types.StringValue("pid"), CredentialsGroupId: types.StringValue("cid"), Name: types.StringValue("name")},
+			expectedFound: true,
+			expectedURN:   "urn",
+		},
+		{
+			description:   "deleted_group_with_same_name_left",
+			groups:        []objectstorage.CredentialsGroup{duplicate},
+			model:         Model{ProjectId: types.StringValue("pid"), CredentialsGroupId: types.StringValue("cid"), Name: types.StringValue("name")},
+			expectedFound: false,
+		},
+		{
+			description:   "name_fallback_without_id",
+			groups:        []objectstorage.CredentialsGroup{duplicate},
+			model:         Model{ProjectId: types.StringValue("pid"), CredentialsGroupId: types.StringNull(), Name: types.StringValue("name")},
+			expectedFound: true,
+			expectedURN:   "other-urn",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.description, func(t *testing.T) {
+			client := newAPIMock(&mockSettings{
+				listCredentialsGroupsResp: &objectstorage.ListCredentialsGroupsResponse{CredentialsGroups: tt.groups},
+			})
+
+			model := tt.model
+			found, err := readCredentialsGroups(context.Background(), &model, "eu01", client)
+			if err != nil {
+				t.Fatalf("Should not have failed: %v", err)
+			}
+			if found != tt.expectedFound {
+				t.Fatalf("Found = %t, want %t", found, tt.expectedFound)
+			}
+			if found && model.URN.ValueString() != tt.expectedURN {
+				t.Fatalf("URN = %q, want %q", model.URN.ValueString(), tt.expectedURN)
+			}
+		})
+	}
+}
