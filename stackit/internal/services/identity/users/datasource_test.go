@@ -1,7 +1,6 @@
 package users
 
 import (
-	"regexp"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -10,34 +9,21 @@ import (
 )
 
 func TestMapUsersDataSourceFields(t *testing.T) {
-	orgId := "test-org-id"
-
-	emailA := "alice@example.com"
-	emailB := "bob@example.com"
-	emailC := "charlie@stackit.cloud"
-
-	nameA := "Alice"
-	nameB := "Bob"
-	nameC := "Charlie"
-
-	idA := "uuid-1"
-	idB := "uuid-2"
-	idC := "uuid-3"
+	const orgId = "test-org-id"
 
 	tests := []struct {
 		description   string
-		apiItems      []identity.GetUserResponse
+		apiItems      []identity.User
 		initialModel  Model
-		regexStr      string
 		expectedModel Model
 		isValid       bool
 	}{
 		{
-			description: "default_sort_descending",
-			apiItems: []identity.GetUserResponse{
-				{Email: &emailA, Id: &idA, DisplayName: &nameA},
-				{Email: &emailC, Id: &idC, DisplayName: &nameC},
-				{Email: &emailB, Id: &idB, DisplayName: &nameB},
+			description: "map_multiple_users",
+			apiItems: []identity.User{
+				{Id: "uuid-1", Email: "alice@example.com", DisplayName: "Alice"},
+				{Id: "uuid-2", Email: "bob@example.com", DisplayName: "Bob"},
+				{Id: "uuid-3", Email: "charlie@stackit.cloud", DisplayName: ""},
 			},
 			initialModel: Model{
 				OrganizationId: types.StringValue(orgId),
@@ -47,64 +33,32 @@ func TestMapUsersDataSourceFields(t *testing.T) {
 				Id:             types.StringValue(orgId),
 				OrganizationId: types.StringValue(orgId),
 				SortAscending:  types.BoolNull(),
-				Items: []Item{
-					{Email: types.StringValue(emailC), UserId: types.StringValue(idC), DisplayName: types.StringValue(nameC)},
-					{Email: types.StringValue(emailB), UserId: types.StringValue(idB), DisplayName: types.StringValue(nameB)},
-					{Email: types.StringValue(emailA), UserId: types.StringValue(idA), DisplayName: types.StringValue(nameA)},
+				Items: []UserItem{
+					{UserId: types.StringValue("uuid-1"), Email: types.StringValue("alice@example.com"), DisplayName: types.StringValue("Alice")},
+					{UserId: types.StringValue("uuid-2"), Email: types.StringValue("bob@example.com"), DisplayName: types.StringValue("Bob")},
+					{UserId: types.StringValue("uuid-3"), Email: types.StringValue("charlie@stackit.cloud"), DisplayName: types.StringValue("")},
 				},
 			},
 			isValid: true,
 		},
 		{
-			description: "sort_ascending",
-			apiItems: []identity.GetUserResponse{
-				{Email: &emailC, Id: &idC, DisplayName: &nameC},
-				{Email: &emailA, Id: &idA, DisplayName: &nameA},
-				{Email: &emailB, Id: &idB, DisplayName: &nameB},
-			},
+			description: "empty_api_items",
+			apiItems:    []identity.User{},
 			initialModel: Model{
 				OrganizationId: types.StringValue(orgId),
-				SortAscending:  types.BoolValue(true),
+				SortAscending:  types.BoolValue(false),
 			},
 			expectedModel: Model{
 				Id:             types.StringValue(orgId),
 				OrganizationId: types.StringValue(orgId),
-				SortAscending:  types.BoolValue(true),
-				Items: []Item{
-					{Email: types.StringValue(emailA), UserId: types.StringValue(idA), DisplayName: types.StringValue(nameA)},
-					{Email: types.StringValue(emailB), UserId: types.StringValue(idB), DisplayName: types.StringValue(nameB)},
-					{Email: types.StringValue(emailC), UserId: types.StringValue(idC), DisplayName: types.StringValue(nameC)},
-				},
-			},
-			isValid: true,
-		},
-		{
-			description: "regex_filter_match",
-			apiItems: []identity.GetUserResponse{
-				{Email: &emailA, Id: &idA, DisplayName: &nameA},
-				{Email: &emailB, Id: &idB, DisplayName: &nameB},
-				{Email: &emailC, Id: &idC, DisplayName: &nameC},
-			},
-			initialModel: Model{
-				OrganizationId: types.StringValue(orgId),
-				EmailRegex:     types.StringValue(`.*@stackit\.cloud`),
-				SortAscending:  types.BoolValue(true),
-			},
-			regexStr: `.*@stackit\.cloud`,
-			expectedModel: Model{
-				Id:             types.StringValue(orgId),
-				OrganizationId: types.StringValue(orgId),
-				EmailRegex:     types.StringValue(`.*@stackit\.cloud`),
-				SortAscending:  types.BoolValue(true),
-				Items: []Item{
-					{Email: types.StringValue(emailC), UserId: types.StringValue(idC), DisplayName: types.StringValue(nameC)},
-				},
+				SortAscending:  types.BoolValue(false),
+				Items:          []UserItem{},
 			},
 			isValid: true,
 		},
 		{
 			description:  "nil_model",
-			apiItems:     []identity.GetUserResponse{},
+			apiItems:     []identity.User{},
 			initialModel: Model{},
 			isValid:      false,
 		},
@@ -112,18 +66,13 @@ func TestMapUsersDataSourceFields(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.description, func(t *testing.T) {
-			var compiledRegex *regexp.Regexp
-			if tt.regexStr != "" {
-				compiledRegex = regexp.MustCompile(tt.regexStr)
-			}
-
 			var modelPtr *Model
 			if tt.description != "nil_model" {
 				modelCopy := tt.initialModel
 				modelPtr = &modelCopy
 			}
 
-			err := mapUsersDataSourceFields(tt.apiItems, modelPtr, compiledRegex)
+			err := mapUsersDataSourceFields(tt.apiItems, modelPtr)
 
 			if !tt.isValid && err == nil {
 				t.Fatalf("Should have failed")
