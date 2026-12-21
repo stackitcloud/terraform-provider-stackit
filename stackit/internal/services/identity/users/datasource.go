@@ -3,8 +3,6 @@ package users
 import (
 	"context"
 	"fmt"
-	"regexp"
-	"sort"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -22,7 +20,7 @@ var (
 	_ datasource.DataSource = &usersDataSource{}
 )
 
-type Item struct {
+type UserItem struct {
 	UserId      types.String `tfsdk:"user_id"`
 	Email       types.String `tfsdk:"email"`
 	DisplayName types.String `tfsdk:"display_name"`
@@ -31,9 +29,9 @@ type Item struct {
 type Model struct {
 	Id             types.String `tfsdk:"id"`
 	OrganizationId types.String `tfsdk:"organization_id"`
-	EmailRegex     types.String `tfsdk:"email_regex"`
+	DisplayName    types.String `tfsdk:"display_name"`
 	SortAscending  types.Bool   `tfsdk:"sort_ascending"`
-	Items          []Item       `tfsdk:"items"`
+	Items          []UserItem   `tfsdk:"items"`
 }
 
 func NewUsersDataSource() datasource.DataSource {
@@ -59,8 +57,8 @@ func (r *usersDataSource) Metadata(_ context.Context, req datasource.MetadataReq
 
 func (r *usersDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Lists STACKIT Identity users in an organization, optionally filtered by email.",
-		Description:         "Lists STACKIT Identity users in an organization, optionally filtered by email.",
+		MarkdownDescription: "Lists STACKIT Identity users in an organization, optionally filtered by display name.",
+		Description:         "Lists STACKIT Identity users in an organization, optionally filtered by display name.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "Terraform's internal resource ID, structured as \"`organization_id`\".",
@@ -74,12 +72,12 @@ func (r *usersDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 					validate.NoSeparator(),
 				},
 			},
-			"email_regex": schema.StringAttribute{
-				Description: "Optional regular expression to filter users by email.",
+			"display_name": schema.StringAttribute{
+				Description: "Optional filter to list users by display name.",
 				Optional:    true,
 			},
 			"sort_ascending": schema.BoolAttribute{
-				Description: "If set to `true`, users are sorted in ascending lexicographical order by email. Defaults to `false` (descending).",
+				Description: "If set to `true`, users are sorted in ascending lexicographical order by display name. Defaults to `false` (descending).",
 				Optional:    true,
 			},
 			"items": schema.ListNestedAttribute{
@@ -117,33 +115,55 @@ func (r *usersDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	ctx = core.InitProviderContext(ctx)
 	orgId := model.OrganizationId.ValueString()
 
-	var compiledRegex *regexp.Regexp
-	var err error
-	if !model.EmailRegex.IsNull() && model.EmailRegex.ValueString() != "" {
-		compiledRegex, err = regexp.Compile(model.EmailRegex.ValueString())
+	const pageSize = 100
+	var pageToken string
+	var allUsers []identity.User
+	for {
+		listReq := r.client.ListUsers(ctx, orgId).PageSize(pageSize)
+
+		if !model.DisplayName.IsNull() && !model.DisplayName.IsUnknown() && model.DisplayName.ValueString() != "" {
+			listReq = listReq.DisplayName(model.DisplayName.ValueString())
+		}
+
+		if !model.SortAscending.IsNull() && !model.SortAscending.IsUnknown() && model.SortAscending.ValueBool() {
+			listReq = listReq.OrderBy("display_name asc")
+		} else {
+			listReq = listReq.OrderBy("display_name desc")
+		}
+
+		if pageToken != "" {
+			listReq = listReq.PageToken(pageToken)
+		}
+
+		listUsersResp, err := listReq.Execute()
 		if err != nil {
-			core.LogAndAddError(ctx, &resp.Diagnostics, "Invalid email_regex", err.Error())
+			utils.LogError(
+				ctx,
+				&resp.Diagnostics,
+				err,
+				"Reading identity users",
+				fmt.Sprintf("Failed to read users in organization %q.", orgId),
+				map[int]string{},
+			)
+			resp.State.RemoveResource(ctx)
+
 			return
 		}
+
+		ctx = core.LogResponse(ctx)
+
+		if listUsersResp != nil {
+			allUsers = append(allUsers, listUsersResp.Users...)
+		}
+
+		if listUsersResp == nil || !listUsersResp.HasNextPageToken() || listUsersResp.GetNextPageToken() == "" {
+			break
+		}
+
+		pageToken = listUsersResp.GetNextPageToken()
 	}
 
-	listUsersResp, err := r.client.ListUsers(ctx, orgId).Execute()
-	if err != nil {
-		utils.LogError(
-			ctx,
-			&resp.Diagnostics,
-			err,
-			"Reading identity users",
-			fmt.Sprintf("Failed to read users in organization %q.", orgId),
-			map[int]string{},
-		)
-		resp.State.RemoveResource(ctx)
-		return
-	}
-
-	ctx = core.LogResponse(ctx)
-
-	err = mapUsersDataSourceFields(listUsersResp.Users, &model, compiledRegex)
+	err := mapUsersDataSourceFields(allUsers, &model)
 	if err != nil {
 		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading identity users", fmt.Sprintf("Error processing API response: %v", err))
 		return
@@ -153,53 +173,24 @@ func (r *usersDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	resp.Diagnostics.Append(diags...)
 }
 
-func mapUsersDataSourceFields(apiItems []identity.GetUserResponse, model *Model, compiledRegex *regexp.Regexp) error {
+func mapUsersDataSourceFields(apiItems []identity.User, model *Model) error {
 	if model == nil {
 		return fmt.Errorf("model input is nil")
 	}
 
-	var matchedItems []Item
-
-	for _, u := range apiItems {
-		email := ""
-		if u.Email != nil {
-			email = *u.Email
+	items := make([]UserItem, len(apiItems))
+	for i := range apiItems {
+		item := UserItem{
+			UserId:      types.StringValue(apiItems[i].Id),
+			Email:       types.StringValue(apiItems[i].Email),
+			DisplayName: types.StringValue(apiItems[i].DisplayName),
 		}
 
-		if compiledRegex != nil && !compiledRegex.MatchString(email) {
-			continue
-		}
-
-		item := Item{
-			UserId: types.StringValue(*u.Id),
-			Email:  types.StringValue(email),
-		}
-
-		if u.DisplayName != nil {
-			item.DisplayName = types.StringValue(*u.DisplayName)
-		} else {
-			item.DisplayName = types.StringNull()
-		}
-
-		matchedItems = append(matchedItems, item)
+		items[i] = item
 	}
-
-	sortAsc := false
-	if !model.SortAscending.IsNull() && !model.SortAscending.IsUnknown() {
-		sortAsc = model.SortAscending.ValueBool()
-	}
-
-	sort.SliceStable(matchedItems, func(i, j int) bool {
-		emailA := matchedItems[i].Email.ValueString()
-		emailB := matchedItems[j].Email.ValueString()
-		if sortAsc {
-			return emailA < emailB
-		}
-		return emailA > emailB
-	})
 
 	model.Id = model.OrganizationId
-	model.Items = matchedItems
+	model.Items = items
 
 	return nil
 }
