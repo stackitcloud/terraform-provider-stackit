@@ -29,6 +29,8 @@ data "stackit_identity_user" "user" {
 
 ### Read-Only
 
+- `created_at` (String) Timestamp of the creation date.
 - `display_name` (String) Display name of the user.
 - `email` (String) Email address of the user.
 - `id` (String) Terraform's internal resource ID, structured as "`organization_id`,`user_id`".
+- `origin` (String) The system of origin for the resource.
