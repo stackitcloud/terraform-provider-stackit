@@ -146,15 +146,15 @@ func (d *instanceDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 				Computed:    true,
 			},
 			"metrics_retention_days": schema.Int32Attribute{
-				Description: "Specifies for how many days the raw metrics are kept. Default is set to `90`.",
+				Description: "Specifies for how many days the raw metrics are kept. All raw resolution metrics that are older than 40 hours are downsampled at a 5m resolution. Default is set to `90`.",
 				Computed:    true,
 			},
 			"metrics_retention_days_5m_downsampling": schema.Int32Attribute{
-				Description: "Specifies for how many days the 5m downsampled metrics are kept. must be less than the value of the general retention. Default is set to `90`.",
+				Description: "Specifies for how many days the 5m downsampled metrics are kept. All 5m resolution metrics older than 10 days are downsampled at a 1h resolution. Default is set to `90`.",
 				Computed:    true,
 			},
 			"metrics_retention_days_1h_downsampling": schema.Int32Attribute{
-				Description: "Specifies for how many days the 1h downsampled metrics are kept. must be less than the value of the 5m downsampling retention. Default is set to `90`.",
+				Description: "Specifies for how many days the 1h downsampled metrics are kept. Default is set to `90`.",
 				Computed:    true,
 			},
 			"metrics_url": schema.StringAttribute{
