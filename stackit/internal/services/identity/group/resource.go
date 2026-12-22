@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -124,12 +123,10 @@ func (r *groupResource) Create(ctx context.Context, req resource.CreateRequest, 
 	orgId := model.OrganizationId.ValueString()
 	ctx = tflog.SetField(ctx, "organization_id", orgId)
 
-	payload := identity.CreateGroupPayload{
-		DisplayName: model.DisplayName.ValueString(),
-	}
-	if !model.Description.IsNull() && !model.Description.IsUnknown() {
-		desc := model.Description.ValueString()
-		payload.Description = &desc
+	payload, err := toCreatePayload(&model)
+	if err != nil {
+		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating identity group", fmt.Sprintf("Mapping create payload: %v", err))
+		return
 	}
 
 	groupResp, err := r.client.CreateGroup(ctx, orgId).CreateGroupPayload(payload).Execute()
@@ -140,18 +137,12 @@ func (r *groupResource) Create(ctx context.Context, req resource.CreateRequest, 
 
 	ctx = core.LogResponse(ctx)
 
-	model.Id = types.StringValue(fmt.Sprintf("%s,%s", orgId, *groupResp.Id))
-	model.GroupId = types.StringValue(*groupResp.Id)
-	if groupResp.DisplayName != nil {
-		model.DisplayName = types.StringValue(*groupResp.DisplayName)
-	}
-	if groupResp.Description != nil {
-		model.Description = types.StringValue(*groupResp.Description)
+	if err = mapCreateFields(groupResp, &model); err != nil {
+		core.LogAndAddError(ctx, &resp.Diagnostics, "Error creating identity group", fmt.Sprintf("Processing API response: %v", err))
+		return
 	}
 
-	time.Sleep(5 * time.Second)
-
-	diags = resp.State.Set(ctx, model)
+	diags = resp.State.Set(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -184,13 +175,9 @@ func (r *groupResource) Read(ctx context.Context, req resource.ReadRequest, resp
 
 	ctx = core.LogResponse(ctx)
 
-	if groupResp.DisplayName != nil {
-		model.DisplayName = types.StringValue(*groupResp.DisplayName)
-	}
-	if groupResp.Description != nil {
-		model.Description = types.StringValue(*groupResp.Description)
-	} else {
-		model.Description = types.StringNull()
+	if err = mapFields(groupResp, &model); err != nil {
+		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading identity group", fmt.Sprintf("Processing API response: %v", err))
+		return
 	}
 
 	diags = resp.State.Set(ctx, &model)
@@ -209,9 +196,10 @@ func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	orgId := model.OrganizationId.ValueString()
 	groupId := model.GroupId.ValueString()
 
-	payload := identity.UpdateGroupPayload{
-		DisplayName: model.DisplayName.ValueString(),
-		Description: model.Description.ValueString(),
+	payload, err := toUpdatePayload(&model)
+	if err != nil {
+		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating identity group", fmt.Sprintf("Mapping update payload: %v", err))
+		return
 	}
 
 	updateResp, err := r.client.UpdateGroup(ctx, orgId, groupId).UpdateGroupPayload(payload).Execute()
@@ -222,13 +210,9 @@ func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	ctx = core.LogResponse(ctx)
 
-	if updateResp.DisplayName != nil {
-		model.DisplayName = types.StringValue(*updateResp.DisplayName)
-	}
-	if updateResp.Description != nil {
-		model.Description = types.StringValue(*updateResp.Description)
-	} else {
-		model.Description = types.StringNull()
+	if err = mapUpdateFields(updateResp, &model); err != nil {
+		core.LogAndAddError(ctx, &resp.Diagnostics, "Error updating identity group", fmt.Sprintf("Processing API response: %v", err))
+		return
 	}
 
 	diags = resp.State.Set(ctx, &model)
@@ -246,7 +230,6 @@ func (r *groupResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	ctx = core.InitProviderContext(ctx)
 	orgId := model.OrganizationId.ValueString()
 	groupId := model.GroupId.ValueString()
-
 	err := r.client.DeleteGroup(ctx, orgId, groupId).Execute()
 	if err != nil {
 		var oapiErr *oapierror.GenericOpenAPIError
@@ -268,7 +251,7 @@ func (r *groupResource) ImportState(ctx context.Context, req resource.ImportStat
 	if len(idParts) != 2 || idParts[0] == "" || idParts[1] == "" {
 		core.LogAndAddError(ctx, &resp.Diagnostics,
 			"Error importing identity group",
-			fmt.Sprintf("Expected import identifier with format: [organization_id],[group_id]  Got: %q", req.ID),
+			fmt.Sprintf("Expected import identifier with format: [organization_id]%s[group_id]. Got: %q", core.Separator, req.ID),
 		)
 		return
 	}
@@ -279,27 +262,54 @@ func (r *groupResource) ImportState(ctx context.Context, req resource.ImportStat
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("organization_id"), orgId)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("group_id"), groupId)...)
+
 	tflog.Info(ctx, "Identity group state imported")
 }
 
-func toCreatePayload(model *Model) (*identity.CreateGroupPayload, error) {
+func toCreatePayload(model *Model) (identity.CreateGroupPayload, error) {
 	if model == nil {
-		return nil, fmt.Errorf("nil model")
+		return identity.CreateGroupPayload{}, fmt.Errorf("nil model")
 	}
 
-	payload := &identity.CreateGroupPayload{
+	return identity.CreateGroupPayload{
 		DisplayName: model.DisplayName.ValueString(),
-	}
-
-	if !model.Description.IsNull() && !model.Description.IsUnknown() {
-		desc := model.Description.ValueString()
-		payload.Description = &desc
-	}
-
-	return payload, nil
+		Description: model.Description.ValueStringPointer(),
+	}, nil
 }
 
-func mapFields(resp *identity.GetGroupResponse, model *Model) error {
+func toUpdatePayload(model *Model) (identity.UpdateGroupPayload, error) {
+	if model == nil {
+		return identity.UpdateGroupPayload{}, fmt.Errorf("nil model")
+	}
+
+	return identity.UpdateGroupPayload{
+		DisplayName: model.DisplayName.ValueString(),
+		Description: model.Description.ValueStringPointer(),
+	}, nil
+}
+
+func mapCreateFields(resp *identity.CreateGroupResponse, model *Model) error {
+	if resp == nil {
+		return fmt.Errorf("response input is nil")
+	}
+	if model == nil {
+		return fmt.Errorf("model input is nil")
+	}
+	if resp.Id == nil {
+		return fmt.Errorf("response id is nil")
+	}
+
+	orgId := model.OrganizationId.ValueString()
+
+	model.Id = types.StringValue(fmt.Sprintf("%s%s%s", orgId, core.Separator, *resp.Id))
+	model.GroupId = types.StringPointerValue(resp.Id)
+	model.DisplayName = types.StringPointerValue(resp.DisplayName)
+	model.Description = types.StringPointerValue(resp.Description)
+
+	return nil
+}
+
+func mapFields(resp *identity.Group, model *Model) error {
 	if resp == nil {
 		return fmt.Errorf("response input is nil")
 	}
@@ -309,20 +319,24 @@ func mapFields(resp *identity.GetGroupResponse, model *Model) error {
 
 	orgId := model.OrganizationId.ValueString()
 
-	if resp.Id != nil {
-		model.Id = types.StringValue(fmt.Sprintf("%s,%s", orgId, *resp.Id))
-		model.GroupId = types.StringValue(*resp.Id)
+	model.Id = types.StringValue(fmt.Sprintf("%s%s%s", orgId, core.Separator, resp.Id))
+	model.GroupId = types.StringValue(resp.Id)
+	model.DisplayName = types.StringValue(resp.DisplayName)
+	model.Description = types.StringValue(resp.Description)
+
+	return nil
+}
+
+func mapUpdateFields(resp *identity.UpdateGroupResponse, model *Model) error {
+	if resp == nil {
+		return fmt.Errorf("response input is nil")
+	}
+	if model == nil {
+		return fmt.Errorf("model input is nil")
 	}
 
-	if resp.DisplayName != nil {
-		model.DisplayName = types.StringValue(*resp.DisplayName)
-	}
-
-	if resp.Description != nil {
-		model.Description = types.StringValue(*resp.Description)
-	} else {
-		model.Description = types.StringNull()
-	}
+	model.DisplayName = types.StringPointerValue(resp.DisplayName)
+	model.Description = types.StringPointerValue(resp.Description)
 
 	return nil
 }
