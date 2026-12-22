@@ -3,6 +3,7 @@ package members
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -55,16 +56,25 @@ func (r *memberDataSource) Metadata(_ context.Context, req datasource.MetadataRe
 }
 
 func (r *memberDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	descriptions := map[string]string{
+		"id":              "Terraform's internal resource ID, structured as \"`organization_id`,`group_id`\".",
+		"organization_id": "STACKIT Organization ID.",
+		"group_id":        "The internal UUID of the group.",
+		"members":         "List of members associated with the group.",
+		"member_id":       "The ID of the member (user, service account, or group).",
+		"member_type":     "The type of the member (e.g., user, service_account, group).",
+	}
+
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Gets the list of members for a STACKIT Identity group.",
 		Description:         "Gets the list of members for a STACKIT Identity group.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "Terraform's internal resource ID, structured as \"`organization_id`,`group_id`\".",
+				Description: descriptions["id"],
 				Computed:    true,
 			},
 			"organization_id": schema.StringAttribute{
-				Description: "STACKIT Organization ID.",
+				Description: descriptions["organization_id"],
 				Required:    true,
 				Validators: []validator.String{
 					validate.UUID(),
@@ -72,7 +82,7 @@ func (r *memberDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 				},
 			},
 			"group_id": schema.StringAttribute{
-				Description: "The internal UUID of the group.",
+				Description: descriptions["group_id"],
 				Required:    true,
 				Validators: []validator.String{
 					validate.UUID(),
@@ -80,16 +90,16 @@ func (r *memberDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 				},
 			},
 			"members": schema.ListNestedAttribute{
-				Description: "List of members associated with the group.",
+				Description: descriptions["members"],
 				Computed:    true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
-							Description: "The ID of the member (user, service account, or group).",
+							Description: descriptions["member_id"],
 							Computed:    true,
 						},
 						"type": schema.StringAttribute{
-							Description: "The type of the member (e.g., user, service_account, group).",
+							Description: descriptions["member_type"],
 							Computed:    true,
 						},
 					},
@@ -111,26 +121,74 @@ func (r *memberDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	orgId := model.OrganizationId.ValueString()
 	groupId := model.GroupId.ValueString()
 
-	membersResp, err := r.client.ListGroupMembers(ctx, orgId, groupId).Execute()
+	const pageSize = 30
+	var pageToken string
+	var allMembers []identity.Member
+	for {
+		listReq := r.client.ListGroupMembers(ctx, orgId, groupId).PageSize(pageSize)
+
+		if pageToken != "" {
+			listReq = listReq.PageToken(pageToken)
+		}
+
+		listMembersResp, err := listReq.Execute()
+		if err != nil {
+			utils.LogError(
+				ctx,
+				&resp.Diagnostics,
+				err,
+				"Reading identity group members",
+				fmt.Sprintf("Failed to read members for group %q in organization %q.", groupId, orgId),
+				map[int]string{
+					http.StatusNotFound: "Group not found or forbidden access.",
+				},
+			)
+			resp.State.RemoveResource(ctx)
+
+			return
+		}
+
+		ctx = core.LogResponse(ctx)
+
+		if listMembersResp != nil {
+			allMembers = append(allMembers, listMembersResp.Members...)
+		}
+
+		if listMembersResp == nil || !listMembersResp.HasNextPageToken() || listMembersResp.GetNextPageToken() == "" {
+			break
+		}
+
+		pageToken = listMembersResp.GetNextPageToken()
+	}
+
+	err := mapMembersDataSourceFields(allMembers, &model)
 	if err != nil {
-		utils.LogError(
-			ctx,
-			&resp.Diagnostics,
-			err,
-			"Reading identity group members",
-			fmt.Sprintf("Failed to read members for group %q in organization %q.", groupId, orgId),
-			map[int]string{404: "Group not found or forbidden access."},
-		)
-		resp.State.RemoveResource(ctx)
+		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading identity group members", fmt.Sprintf("Error processing API response: %v", err))
 		return
 	}
 
-	ctx = core.LogResponse(ctx)
-
-	model.Id = types.StringValue(fmt.Sprintf("%s,%s", orgId, groupId))
-
-	mapMembersResponse(membersResp, &model)
-
 	diags = resp.State.Set(ctx, &model)
 	resp.Diagnostics.Append(diags...)
+}
+
+func mapMembersDataSourceFields(apiItems []identity.Member, model *Model) error {
+	if model == nil {
+		return fmt.Errorf("model input is nil")
+	}
+
+	members := make([]MemberItem, len(apiItems))
+	for i := range apiItems {
+		members[i] = MemberItem{
+			Id:   types.StringPointerValue(apiItems[i].Id),
+			Type: types.StringPointerValue((*string)(apiItems[i].Type)),
+		}
+	}
+
+	orgId := model.OrganizationId.ValueString()
+	groupId := model.GroupId.ValueString()
+
+	model.Id = types.StringValue(fmt.Sprintf("%s%s%s", orgId, core.Separator, groupId))
+	model.Members = members
+
+	return nil
 }
