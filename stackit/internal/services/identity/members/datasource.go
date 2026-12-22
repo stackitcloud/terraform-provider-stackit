@@ -62,7 +62,7 @@ func (r *memberDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 		"group_id":        "The internal UUID of the group.",
 		"members":         "List of members associated with the group.",
 		"member_id":       "The ID of the member (user, service account, or group).",
-		"member_type":     "The type of the member (e.g., user, service_account, group).",
+		"member_type":     "The type of the member. Valid values are `user`, `service_account`, `group`.",
 	}
 
 	resp.Schema = schema.Schema{
