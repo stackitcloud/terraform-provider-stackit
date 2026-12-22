@@ -31,4 +31,4 @@ Gets the list of members for a STACKIT Identity group.
 Read-Only:
 
 - `id` (String) The ID of the member (user, service account, or group).
-- `type` (String) The type of the member (e.g., user, service_account, group).
+- `type` (String) The type of the member. Valid values are `user`, `service_account`, `group`.
