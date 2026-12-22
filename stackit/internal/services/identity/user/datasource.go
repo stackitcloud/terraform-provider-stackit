@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -28,6 +29,8 @@ type Model struct {
 	UserId         types.String `tfsdk:"user_id"`
 	Email          types.String `tfsdk:"email"`
 	DisplayName    types.String `tfsdk:"display_name"`
+	Origin         types.String `tfsdk:"origin"`
+	CreatedAt      types.String `tfsdk:"created_at"`
 }
 
 func NewUserDataSource() datasource.DataSource {
@@ -52,16 +55,26 @@ func (r *userDataSource) Metadata(_ context.Context, req datasource.MetadataRequ
 }
 
 func (r *userDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	descriptions := map[string]string{
+		"id":              "Terraform's internal resource ID, structured as \"`organization_id`,`user_id`\".",
+		"organization_id": "STACKIT Organization ID to which the user belongs.",
+		"user_id":         "The internal UUID of the user to look up.",
+		"email":           "Email address of the user.",
+		"display_name":    "Display name of the user.",
+		"origin":          "The system of origin for the resource.",
+		"created_at":      "Timestamp of the creation date.",
+	}
+
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Gets details about a STACKIT Identity user in an organization.",
 		Description:         "Gets details about a STACKIT Identity user in an organization.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "Terraform's internal resource ID, structured as \"`organization_id`,`user_id`\".",
+				Description: descriptions["id"],
 				Computed:    true,
 			},
 			"organization_id": schema.StringAttribute{
-				Description: "STACKIT Organization ID to which the user belongs.",
+				Description: descriptions["organization_id"],
 				Required:    true,
 				Validators: []validator.String{
 					validate.UUID(),
@@ -69,7 +82,7 @@ func (r *userDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				},
 			},
 			"user_id": schema.StringAttribute{
-				Description: "The internal UUID of the user to look up.",
+				Description: descriptions["user_id"],
 				Required:    true,
 				Validators: []validator.String{
 					validate.UUID(),
@@ -77,11 +90,19 @@ func (r *userDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				},
 			},
 			"email": schema.StringAttribute{
-				Description: "Email address of the user.",
+				Description: descriptions["email"],
 				Computed:    true,
 			},
 			"display_name": schema.StringAttribute{
-				Description: "Display name of the user.",
+				Description: descriptions["display_name"],
+				Computed:    true,
+			},
+			"origin": schema.StringAttribute{
+				Description: descriptions["origin"],
+				Computed:    true,
+			},
+			"created_at": schema.StringAttribute{
+				Description: descriptions["created_at"],
 				Computed:    true,
 			},
 		},
@@ -110,7 +131,7 @@ func (r *userDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 			"Reading identity user",
 			fmt.Sprintf("Failed to read user %q in organization %q.", userId, orgId),
 			map[int]string{
-				404: "User not found or forbidden access.",
+				http.StatusNotFound: "User not found or forbidden access.",
 			},
 		)
 		resp.State.RemoveResource(ctx)
@@ -119,10 +140,31 @@ func (r *userDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 
 	ctx = core.LogResponse(ctx)
 
-	model.Id = types.StringValue(fmt.Sprintf("%s,%s", orgId, userId))
-	model.Email = types.StringValue(userResp.Email)
-	model.DisplayName = types.StringValue(userResp.DisplayName)
+	if err = mapUserDataSourceFields(userResp, &model); err != nil {
+		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading identity user", fmt.Sprintf("Error processing API response: %v", err))
+		return
+	}
 
 	diags = resp.State.Set(ctx, &model)
 	resp.Diagnostics.Append(diags...)
+}
+
+func mapUserDataSourceFields(resp *identity.User, model *Model) error {
+	if resp == nil {
+		return fmt.Errorf("response input is nil")
+	}
+	if model == nil {
+		return fmt.Errorf("model input is nil")
+	}
+
+	orgId := model.OrganizationId.ValueString()
+	userId := model.UserId.ValueString()
+
+	model.Id = types.StringValue(fmt.Sprintf("%s%s%s", orgId, core.Separator, userId))
+	model.Email = types.StringValue(resp.Email)
+	model.DisplayName = types.StringValue(resp.DisplayName)
+	model.Origin = types.StringValue(string(resp.Origin))
+	model.CreatedAt = types.StringValue(resp.CreatedAt)
+
+	return nil
 }
