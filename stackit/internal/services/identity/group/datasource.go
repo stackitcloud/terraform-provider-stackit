@@ -3,6 +3,7 @@ package group
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -104,11 +105,8 @@ func (r *groupDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	}
 
 	ctx = core.InitProviderContext(ctx)
-
 	orgId := model.OrganizationId.ValueString()
 	groupId := model.GroupId.ValueString()
-
-	// Call the Identity API to get the specific group
 	groupResp, err := r.client.GetGroup(ctx, orgId, groupId).Execute()
 	if err != nil {
 		utils.LogError(
@@ -118,29 +116,39 @@ func (r *groupDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 			"Reading identity group",
 			fmt.Sprintf("Failed to read group %q in organization %q.", groupId, orgId),
 			map[int]string{
-				404: "Group not found or forbidden access.",
+				http.StatusNotFound: "Group not found or forbidden access.",
 			},
 		)
 		resp.State.RemoveResource(ctx)
+
 		return
 	}
 
 	ctx = core.LogResponse(ctx)
 
-	model.Id = types.StringValue(fmt.Sprintf("%s,%s", orgId, groupId))
-
-	if groupResp.DisplayName != nil {
-		model.DisplayName = types.StringValue(*groupResp.DisplayName)
-	} else {
-		model.DisplayName = types.StringNull()
-	}
-
-	if groupResp.Description != nil {
-		model.Description = types.StringValue(*groupResp.Description)
-	} else {
-		model.Description = types.StringNull()
+	if err = mapGroupDataSourceFields(groupResp, &model); err != nil {
+		core.LogAndAddError(ctx, &resp.Diagnostics, "Error reading identity group", fmt.Sprintf("Error processing API response: %v", err))
+		return
 	}
 
 	diags = resp.State.Set(ctx, &model)
 	resp.Diagnostics.Append(diags...)
+}
+
+func mapGroupDataSourceFields(resp *identity.Group, model *Model) error {
+	if resp == nil {
+		return fmt.Errorf("response input is nil")
+	}
+	if model == nil {
+		return fmt.Errorf("model input is nil")
+	}
+
+	orgId := model.OrganizationId.ValueString()
+	groupId := model.GroupId.ValueString()
+
+	model.Id = types.StringValue(fmt.Sprintf("%s,%s", orgId, groupId))
+	model.DisplayName = types.StringValue(resp.DisplayName)
+	model.Description = types.StringValue(resp.Description)
+
+	return nil
 }
