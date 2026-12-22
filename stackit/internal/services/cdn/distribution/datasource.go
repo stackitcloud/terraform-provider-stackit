@@ -65,6 +65,8 @@ var dataSourceConfigTypes = map[string]attr.Type{
 	"log_sink": types.ObjectType{
 		AttrTypes: dataSourcelogSinkTypes,
 	},
+	"default_root_object":       types.StringType,
+	"custom_404_error_response": types.StringType,
 }
 
 type distributionDataSource struct {
@@ -226,6 +228,14 @@ func (r *distributionDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 					"monthly_limit_bytes": schema.Int64Attribute{
 						Computed:    true,
 						Description: schemaDescriptions["config_monthly_limit_bytes"],
+					},
+					"default_root_object": schema.StringAttribute{
+						Computed:    true,
+						Description: schemaDescriptions["config_default_root_object"],
+					},
+					"custom_404_error_response": schema.StringAttribute{
+						Computed:    true,
+						Description: schemaDescriptions["config_custom_404_error_response"],
 					},
 					"optimizer": schema.SingleNestedAttribute{
 						Description: schemaDescriptions["config_optimizer"],
@@ -815,6 +825,20 @@ func mapDataSourceFields(ctx context.Context, distribution *cdnSdk.Distribution,
 		monthlyLimitBytes = types.Int64Null()
 	}
 
+	var defaultRootObject types.String
+	if distribution.Config.DefaultRootObject.IsSet() {
+		defaultRootObject = types.StringPointerValue(distribution.Config.DefaultRootObject.Get())
+	} else {
+		defaultRootObject = types.StringNull()
+	}
+
+	var custom404ErrorResponse types.String
+	if distribution.Config.Custom404ErrorResponse.IsSet() {
+		custom404ErrorResponse = types.StringPointerValue(distribution.Config.Custom404ErrorResponse.Get())
+	} else {
+		custom404ErrorResponse = types.StringNull()
+	}
+
 	// LogSink: the data source only exposes the non-sensitive attributes
 	// (type, push_url). Credentials are intentionally excluded.
 	logSinkVal, err := mapLogSinkDataSource(distribution.Config.LogSink)
@@ -824,20 +848,22 @@ func mapDataSourceFields(ctx context.Context, distribution *cdnSdk.Distribution,
 
 	// Use dataSourceConfigTypes
 	cfg, diags := types.ObjectValue(dataSourceConfigTypes, map[string]attr.Value{
-		"backend":                backend,
-		"regions":                modelRegions,
-		"blocked_countries":      modelBlockedCountries,
-		"blocked_ips":            modelBlockedIps,
-		"default_cache_duration": defaultCacheDuration,
-		"monthly_limit_bytes":    monthlyLimitBytes,
-		"optimizer":              optimizerVal,
-		"redirects":              redirectsVal,
-		"waf":                    wafVal,
-		"tls":                    tlsVal,
-		"cache_config":           cacheConfigVal,
-		"log_sink":               logSinkVal,
-		"strip_response_cookies": types.BoolValue(distribution.Config.StripResponseCookies),
-		"forward_host_header":    types.BoolValue(distribution.Config.ForwardHostHeader),
+		"backend":                   backend,
+		"regions":                   modelRegions,
+		"blocked_countries":         modelBlockedCountries,
+		"blocked_ips":               modelBlockedIps,
+		"default_cache_duration":    defaultCacheDuration,
+		"monthly_limit_bytes":       monthlyLimitBytes,
+		"optimizer":                 optimizerVal,
+		"redirects":                 redirectsVal,
+		"waf":                       wafVal,
+		"tls":                       tlsVal,
+		"cache_config":              cacheConfigVal,
+		"log_sink":                  logSinkVal,
+		"strip_response_cookies":    types.BoolValue(distribution.Config.StripResponseCookies),
+		"forward_host_header":       types.BoolValue(distribution.Config.ForwardHostHeader),
+		"default_root_object":       defaultRootObject,
+		"custom_404_error_response": custom404ErrorResponse,
 	})
 	if diags.HasError() {
 		return core.DiagsToError(diags)
