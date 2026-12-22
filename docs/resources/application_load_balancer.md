@@ -279,6 +279,7 @@ resource "stackit_application_load_balancer" "example" {
 - `id` (String) Terraform's internal resource ID. It is structured as `project_id`,`region`,`name`.
 - `load_balancer_security_group` (Attributes) Security Group permitting network traffic from the LoadBalancer to the targets. Useful when disableTargetSecurityGroupAssignment=true to manually assign target security groups to targets. (see [below for nested schema](#nestedatt--load_balancer_security_group))
 - `private_address` (String)
+- `status` (String) Status of the Application Load Balancer. Possible values are: `STATUS_UNSPECIFIED`, `STATUS_PENDING`, `STATUS_READY`, `STATUS_ERROR`, `STATUS_TERMINATING`.
 - `target_security_group` (Attributes) Security Group that allows the targets to receive traffic from the LoadBalancer. Useful when disableTargetSecurityGroupAssignment=true to manually assign target security groups to targets. (see [below for nested schema](#nestedatt--target_security_group))
 - `version` (String) Application Load Balancer resource version. Used for concurrency safe updates.
 
@@ -448,6 +449,20 @@ Required:
 - `ok_status` (Set of String) List of HTTP status codes that indicate a healthy response.
 - `path` (String) Path to send the health check request to.
 
+Optional:
+
+- `tls` (Attributes) TLS configuration for HTTP health checks. (see [below for nested schema](#nestedatt--target_pools--active_health_check--http_health_checks--tls))
+
+<a id="nestedatt--target_pools--active_health_check--http_health_checks--tls"></a>
+### Nested Schema for `target_pools.active_health_check.http_health_checks.tls`
+
+Optional:
+
+- `custom_ca` (String) Specifies a custom Certificate Authority (CA). When provided, the health check will trust certificates signed by this CA, in addition to any system-trusted CAs. `enabled` needs to be set to true and `skip_certificate_validation` to false for this option.
+- `enabled` (Boolean) Enable TLS for HTTP health checks.
+- `skip_certificate_validation` (Boolean) Bypass certificate validation for TLS HTTP health checks. This option is insecure and meant for testing purposes only.
+
+
 
 
 <a id="nestedatt--target_pools--tls_config"></a>
@@ -467,6 +482,7 @@ Optional:
 Optional:
 
 - `access_control` (Attributes) Use this option to limit the IP ranges that can use the Application Load Balancer. (see [below for nested schema](#nestedatt--options--access_control))
+- `access_logs` (Boolean) Enable per-request access logs on the Application Load Balancer. Defaults to false. Enable only when the Application Load Balancer's expected traffic volume can be sustained by the downstream logging pipeline, as access-log volume scales linearly with request rate. Requires STACKIT Telemetry Hub or STACKIT Observability to be set up for the logs to be viewable.
 - `ephemeral_address` (Boolean) This option automates the handling of the external IP address for an Application Load Balancer. If set to true a new IP address will be automatically created. It will also be automatically deleted when the Load Balancer is deleted.
 - `observability` (Attributes) We offer Load Balancer observability via STACKIT Observability or external solutions. (see [below for nested schema](#nestedatt--options--observability))
 - `private_network_only` (Boolean) Application Load Balancer is accessible only via a private network ip address. Not changeable after creation.

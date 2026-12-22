@@ -182,6 +182,7 @@ func fixtureModel(explicitBool *bool, mods ...func(m *Model)) *Model {
 						),
 					},
 				),
+				"access_logs":          types.BoolPointerValue(explicitBool),
 				"ephemeral_address":    types.BoolPointerValue(explicitBool),
 				"private_network_only": types.BoolPointerValue(explicitBool),
 				"observability": types.ObjectValueMust(
@@ -208,6 +209,7 @@ func fixtureModel(explicitBool *bool, mods ...func(m *Model)) *Model {
 		PlanId:         types.StringValue("p10"),
 		PrivateAddress: types.StringValue("10.1.11.0"),
 		Region:         types.StringValue(region),
+		Status:         types.StringValue(string(albSdk.LOADBALANCERSTATUS_STATUS_READY)),
 		TargetPools: types.ListValueMust(
 			types.ObjectType{AttrTypes: targetPoolTypes},
 			[]attr.Value{
@@ -256,6 +258,14 @@ func fixtureModel(explicitBool *bool, mods ...func(m *Model)) *Model {
 											},
 										),
 										"path": types.StringValue("/health"),
+										"tls": types.ObjectValueMust(
+											tlsConfigTypes,
+											map[string]attr.Value{
+												"enabled":                     types.BoolPointerValue(explicitBool),
+												"custom_ca":                   types.StringValue("-----BEGIN CERTIFICATE-----\nMIIDCzCCAfOgAwIBAgIUTyPsTWC9ly7o+wNFYm0uu1+P8IEwDQYJKoZIhvcNAQEL\nBQAwFTETMBEGA1UEAwwKTXlDdXN0b21DQTAeFw0yNTAyMTkxOTI0MjBaFw0yNjAy\nMTkxOTI0MjBaMBUxEzARBgNVBAMMCk15Q3VzdG9tQ0EwggEiMA0GCSqGSIb3DQEB\nAQUAA4IBDwAwggEKAoIBAQCQMEYKbiNxU37fEwBOxkvCshBR+0MwxwLW8Mi3/pvo\nn3huxjcm7EaKW9r7kIaoHXbTS1tnO6rHAHKBDxzuoYD7C2SMSiLxddquNRvpkLaP\n8qAXneQY2VP7LzsAgsC04PKG0YC1NgF5sJGsiWIRGIm+csYLnPMnwaAGx4IvY6mH\nAmM64b6QRCg36LK+P6N9KTvSQLvvmFdkA2sDToCmN/Amp6xNDFq+aQGLwdQQqHDP\nTaUqPmEyiFHKvFUaFMNQVk8B1Om8ASo69m8U3Eat4ZOVW1titE393QkOdA6ZypMC\nrJJpeNNLLJq3mIOWOd7GEyAvjUfmJwGhqEFS7lMG67hnAgMBAAGjUzBRMB0GA1Ud\nDgQWBBSk/IM5jaOAJL3/Knyq3cVva04YZDAfBgNVHSMEGDAWgBSk/IM5jaOAJL3/\nKnyq3cVva04YZDAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQBe\nZ/mE8rNIbNbHQep/VppshaZUzgdy4nsmh0wvxMuHIQP0KHrxLCkhOn7A9fu4mY/P\nQ+8QqlnjTsM4cqiuFcd5V1Nk9VF/e5X3HXCDHh/jBFw+O5TGVAR/7DBw31lYv/Lt\nHakkjQCdawuvH3osO/UkElM/i2KC+iYBavTenm97AR7WGgW15/MIqxNaYE+nJth/\ndcVD0b5qSuYQaEmZ3CzMUi188R+go5ozCf2cOaa+3/LEYAaI3vKiSE8KTsshyoKm\nO6YZqrVxQCWCDTOsd28k7lHt8wJ+jzYcjCu60DUpg1ZpY+ZnmrE8vPPDb/zXhBn6\n/llXTWOUjmuTKnGsIDP5\n-----END CERTIFICATE-----"),
+												"skip_certificate_validation": types.BoolPointerValue(explicitBool),
+											},
+										),
 									},
 								),
 							},
@@ -296,6 +306,7 @@ func fixtureModelNull(mods ...func(m *Model)) *Model {
 		PlanId:                         types.StringNull(),
 		PrivateAddress:                 types.StringNull(),
 		Region:                         types.StringNull(),
+		Status:                         types.StringNull(),
 		TargetPools:                    types.ListNull(types.ObjectType{AttrTypes: targetPoolTypes}),
 		TargetSecurityGroup:            types.ObjectNull(targetSecurityGroupType),
 		Version:                        types.StringNull(),
@@ -436,11 +447,17 @@ func fixtureApplicationLoadBalancer(explicitBool *bool, mods ...func(m *albSdk.L
 					HttpHealthChecks: &albSdk.HttpHealthChecks{
 						Path:       new("/health"),
 						OkStatuses: []string{"200", "201"},
+						Tls: &albSdk.TlsConfig{
+							Enabled:                   explicitBool,
+							SkipCertificateValidation: explicitBool,
+							CustomCa:                  new("LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURDekNDQWZPZ0F3SUJBZ0lVVHlQc1RXQzlseTdvK3dORlltMHV1MStQOElFd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0ZURVRNQkVHQTFVRUF3d0tUWGxEZFhOMGIyMURRVEFlRncweU5UQXlNVGt4T1RJME1qQmFGdzB5TmpBeQpNVGt4T1RJME1qQmFNQlV4RXpBUkJnTlZCQU1NQ2sxNVEzVnpkRzl0UTBFd2dnRWlNQTBHQ1NxR1NJYjNEUUVCCkFRVUFBNElCRHdBd2dnRUtBb0lCQVFDUU1FWUtiaU54VTM3ZkV3Qk94a3ZDc2hCUiswTXd4d0xXOE1pMy9wdm8KbjNodXhqY203RWFLVzlyN2tJYW9IWGJUUzF0bk82ckhBSEtCRHh6dW9ZRDdDMlNNU2lMeGRkcXVOUnZwa0xhUAo4cUFYbmVRWTJWUDdMenNBZ3NDMDRQS0cwWUMxTmdGNXNKR3NpV0lSR0ltK2NzWUxuUE1ud2FBR3g0SXZZNm1ICkFtTTY0YjZRUkNnMzZMSytQNk45S1R2U1FMdnZtRmRrQTJzRFRvQ21OL0FtcDZ4TkRGcSthUUdMd2RRUXFIRFAKVGFVcVBtRXlpRkhLdkZVYUZNTlFWazhCMU9tOEFTbzY5bThVM0VhdDRaT1ZXMXRpdEUzOTNRa09kQTZaeXBNQwpySkpwZU5OTExKcTNtSU9XT2Q3R0V5QXZqVWZtSndHaHFFRlM3bE1HNjdobkFnTUJBQUdqVXpCUk1CMEdBMVVkCkRnUVdCQlNrL0lNNWphT0FKTDMvS255cTNjVnZhMDRZWkRBZkJnTlZIU01FR0RBV2dCU2svSU01amFPQUpMMy8KS255cTNjVnZhMDRZWkRBUEJnTlZIUk1CQWY4RUJUQURBUUgvTUEwR0NTcUdTSWIzRFFFQkN3VUFBNElCQVFCZQpaL21FOHJOSWJOYkhRZXAvVnBwc2hhWlV6Z2R5NG5zbWgwd3Z4TXVISVFQMEtIcnhMQ2toT243QTlmdTRtWS9QClErOFFxbG5qVHNNNGNxaXVGY2Q1VjFOazlWRi9lNVgzSFhDREhoL2pCRncrTzVUR1ZBUi83REJ3MzFsWXYvTHQKSGFra2pRQ2Rhd3V2SDNvc08vVWtFbE0vaTJLQytpWUJhdlRlbm05N0FSN1dHZ1cxNS9NSXF4TmFZRStuSnRoLwpkY1ZEMGI1cVN1WVFhRW1aM0N6TVVpMTg4UitnbzVvekNmMmNPYWErMy9MRVlBYUkzdktpU0U4S1Rzc2h5b0ttCk82WVpxclZ4UUNXQ0RUT3NkMjhrN2xIdDh3SitqelljakN1NjBEVXBnMVpwWStabm1yRTh2UFBEYi96WGhCbjYKL2xsWFRXT1VqbXVUS25Hc0lEUDUKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQ=="),
+						},
 					},
 				},
 			},
 		},
 		Options: new(albSdk.LoadBalancerOptions{
+			AccessLogs:         explicitBool,
 			EphemeralAddress:   explicitBool,
 			PrivateNetworkOnly: explicitBool,
 			Observability: &albSdk.LoadbalancerOptionObservability{
@@ -516,6 +533,7 @@ func TestToCreatePayload(t *testing.T) {
 								),
 							},
 						),
+						"access_logs":          types.BoolPointerValue(nil),
 						"ephemeral_address":    types.BoolPointerValue(nil),
 						"private_network_only": types.BoolPointerValue(nil),
 						"observability": types.ObjectValueMust(
@@ -557,6 +575,7 @@ func TestToCreatePayload(t *testing.T) {
 								),
 							},
 						),
+						"access_logs":          types.BoolPointerValue(nil),
 						"ephemeral_address":    types.BoolPointerValue(nil),
 						"private_network_only": types.BoolPointerValue(nil),
 						"observability": types.ObjectValueMust(
@@ -871,10 +890,81 @@ func TestMapFields(t *testing.T) {
 			isValid: true,
 		},
 		{
+			description: "mapHttpHealthChecks with nil tls",
+			input: fixtureApplicationLoadBalancer(nil, func(m *albSdk.LoadBalancer) {
+				m.TargetPools[0].ActiveHealthCheck.HttpHealthChecks.Tls = nil
+			}),
+			output: &Model{
+				ProjectId: types.StringValue(projectID),
+			},
+			region: testRegion,
+			expected: fixtureModel(new(false), func(m *Model) {
+				m.TargetPools = types.ListValueMust(
+					types.ObjectType{AttrTypes: targetPoolTypes},
+					[]attr.Value{
+						types.ObjectValueMust(
+							targetPoolTypes,
+							map[string]attr.Value{
+								"name":        types.StringValue(targetPoolName),
+								"target_port": types.Int32Value(80),
+								"targets": types.SetValueMust(
+									types.ObjectType{AttrTypes: targetTypes},
+									[]attr.Value{
+										types.ObjectValueMust(
+											targetTypes,
+											map[string]attr.Value{
+												"display_name": types.StringValue("test-backend-server"),
+												"ip":           types.StringValue("192.168.0.218"),
+											},
+										),
+									},
+								),
+								"tls_config": types.ObjectValueMust(
+									tlsConfigTypes,
+									map[string]attr.Value{
+										"enabled":                     types.BoolValue(false),
+										"custom_ca":                   types.StringValue("-----BEGIN CERTIFICATE-----\nMIIDCzCCAfOgAwIBAgIUTyPsTWC9ly7o+wNFYm0uu1+P8IEwDQYJKoZIhvcNAQEL\nBQAwFTETMBEGA1UEAwwKTXlDdXN0b21DQTAeFw0yNTAyMTkxOTI0MjBaFw0yNjAy\nMTkxOTI0MjBaMBUxEzARBgNVBAMMCk15Q3VzdG9tQ0EwggEiMA0GCSqGSIb3DQEB\nAQUAA4IBDwAwggEKAoIBAQCQMEYKbiNxU37fEwBOxkvCshBR+0MwxwLW8Mi3/pvo\nn3huxjcm7EaKW9r7kIaoHXbTS1tnO6rHAHKBDxzuoYD7C2SMSiLxddquNRvpkLaP\n8qAXneQY2VP7LzsAgsC04PKG0YC1NgF5sJGsiWIRGIm+csYLnPMnwaAGx4IvY6mH\nAmM64b6QRCg36LK+P6N9KTvSQLvvmFdkA2sDToCmN/Amp6xNDFq+aQGLwdQQqHDP\nTaUqPmEyiFHKvFUaFMNQVk8B1Om8ASo69m8U3Eat4ZOVW1titE393QkOdA6ZypMC\nrJJpeNNLLJq3mIOWOd7GEyAvjUfmJwGhqEFS7lMG67hnAgMBAAGjUzBRMB0GA1Ud\nDgQWBBSk/IM5jaOAJL3/Knyq3cVva04YZDAfBgNVHSMEGDAWgBSk/IM5jaOAJL3/\nKnyq3cVva04YZDAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQBe\nZ/mE8rNIbNbHQep/VppshaZUzgdy4nsmh0wvxMuHIQP0KHrxLCkhOn7A9fu4mY/P\nQ+8QqlnjTsM4cqiuFcd5V1Nk9VF/e5X3HXCDHh/jBFw+O5TGVAR/7DBw31lYv/Lt\nHakkjQCdawuvH3osO/UkElM/i2KC+iYBavTenm97AR7WGgW15/MIqxNaYE+nJth/\ndcVD0b5qSuYQaEmZ3CzMUi188R+go5ozCf2cOaa+3/LEYAaI3vKiSE8KTsshyoKm\nO6YZqrVxQCWCDTOsd28k7lHt8wJ+jzYcjCu60DUpg1ZpY+ZnmrE8vPPDb/zXhBn6\n/llXTWOUjmuTKnGsIDP5\n-----END CERTIFICATE-----"),
+										"skip_certificate_validation": types.BoolValue(false),
+									},
+								),
+								"active_health_check": types.ObjectValueMust(
+									activeHealthCheckTypes,
+									map[string]attr.Value{
+										"alt_port":            types.Int32Value(8080),
+										"healthy_threshold":   types.Int32Value(1),
+										"interval":            types.StringValue("2s"),
+										"interval_jitter":     types.StringValue("3s"),
+										"timeout":             types.StringValue("4s"),
+										"unhealthy_threshold": types.Int32Value(5),
+										"http_health_checks": types.ObjectValueMust(
+											httpHealthChecksTypes,
+											map[string]attr.Value{
+												"ok_status": types.SetValueMust(
+													types.StringType,
+													[]attr.Value{
+														types.StringValue("200"),
+														types.StringValue("201"),
+													},
+												),
+												"path": types.StringValue("/health"),
+												"tls":  types.ObjectNull(tlsConfigTypes),
+											},
+										),
+									},
+								),
+							},
+						),
+					},
+				)
+			}),
+			isValid: true,
+		},
+		{
 			description: "mapOptions no response",
 			input: fixtureApplicationLoadBalancer(nil, func(m *albSdk.LoadBalancer) {
 				m.Options = &albSdk.LoadBalancerOptions{
 					AccessControl:      nil,
+					AccessLogs:         nil,
 					Observability:      nil,
 					EphemeralAddress:   nil,
 					PrivateNetworkOnly: nil,
@@ -886,6 +976,31 @@ func TestMapFields(t *testing.T) {
 			region: testRegion,
 			expected: fixtureModel(new(false), func(m *Model) {
 				m.Options = types.ObjectNull(optionsTypes)
+			}),
+			isValid: true,
+		},
+		{
+			description: "mapOptions only access_logs set",
+			input: fixtureApplicationLoadBalancer(nil, func(m *albSdk.LoadBalancer) {
+				m.Options = &albSdk.LoadBalancerOptions{
+					AccessLogs: new(true),
+				}
+			}),
+			output: &Model{
+				ProjectId: types.StringValue(projectID),
+			},
+			region: testRegion,
+			expected: fixtureModel(new(false), func(m *Model) {
+				m.Options = types.ObjectValueMust(
+					optionsTypes,
+					map[string]attr.Value{
+						"access_control":       types.ObjectNull(accessControlTypes),
+						"access_logs":          types.BoolValue(true),
+						"ephemeral_address":    types.BoolValue(false),
+						"private_network_only": types.BoolValue(false),
+						"observability":        types.ObjectNull(observabilityTypes),
+					},
+				)
 			}),
 			isValid: true,
 		},
@@ -1485,6 +1600,7 @@ func Test_toExternalAddress(t *testing.T) {
 				Options: types.ObjectValueMust(optionsTypes,
 					map[string]attr.Value{
 						"access_control":       types.ObjectNull(accessControlTypes),
+						"access_logs":          types.BoolNull(),
 						"observability":        types.ObjectNull(observabilityTypes),
 						"private_network_only": types.BoolNull(),
 						"ephemeral_address":    types.BoolNull(),
@@ -1500,6 +1616,7 @@ func Test_toExternalAddress(t *testing.T) {
 				Options: types.ObjectValueMust(optionsTypes,
 					map[string]attr.Value{
 						"access_control":       types.ObjectNull(accessControlTypes),
+						"access_logs":          types.BoolNull(),
 						"observability":        types.ObjectNull(observabilityTypes),
 						"private_network_only": types.BoolValue(true),
 						"ephemeral_address":    types.BoolValue(true),
@@ -1515,6 +1632,7 @@ func Test_toExternalAddress(t *testing.T) {
 				Options: types.ObjectValueMust(optionsTypes,
 					map[string]attr.Value{
 						"access_control":       types.ObjectNull(accessControlTypes),
+						"access_logs":          types.BoolNull(),
 						"observability":        types.ObjectNull(observabilityTypes),
 						"private_network_only": types.BoolValue(false),
 						"ephemeral_address":    types.BoolValue(false),
@@ -1530,6 +1648,7 @@ func Test_toExternalAddress(t *testing.T) {
 				Options: types.ObjectValueMust(optionsTypes,
 					map[string]attr.Value{
 						"access_control":       types.ObjectNull(accessControlTypes),
+						"access_logs":          types.BoolNull(),
 						"observability":        types.ObjectNull(observabilityTypes),
 						"private_network_only": types.BoolNull(),
 						"ephemeral_address":    types.BoolValue(true),
@@ -1545,6 +1664,7 @@ func Test_toExternalAddress(t *testing.T) {
 				Options: types.ObjectValueMust(optionsTypes,
 					map[string]attr.Value{
 						"access_control":       types.ObjectNull(accessControlTypes),
+						"access_logs":          types.BoolNull(),
 						"observability":        types.ObjectNull(observabilityTypes),
 						"private_network_only": types.BoolValue(true),
 						"ephemeral_address":    types.BoolNull(),
@@ -1560,6 +1680,7 @@ func Test_toExternalAddress(t *testing.T) {
 				Options: types.ObjectValueMust(optionsTypes,
 					map[string]attr.Value{
 						"access_control":       types.ObjectNull(accessControlTypes),
+						"access_logs":          types.BoolNull(),
 						"observability":        types.ObjectNull(observabilityTypes),
 						"private_network_only": types.BoolNull(),
 						"ephemeral_address":    types.BoolValue(false),
@@ -1575,6 +1696,7 @@ func Test_toExternalAddress(t *testing.T) {
 				Options: types.ObjectValueMust(optionsTypes,
 					map[string]attr.Value{
 						"access_control":       types.ObjectNull(accessControlTypes),
+						"access_logs":          types.BoolNull(),
 						"observability":        types.ObjectNull(observabilityTypes),
 						"private_network_only": types.BoolValue(false),
 						"ephemeral_address":    types.BoolNull(),
