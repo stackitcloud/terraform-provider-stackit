@@ -226,3 +226,86 @@ resource "stackit_sfs_resource_pool" "resourcepool" {
 		},
 	})
 }
+
+func TestSfsNFSServerXORValidation(t *testing.T) {
+	projectId := uuid.NewString()
+	vpcId := uuid.NewString()
+	snaId := uuid.NewString()
+
+	providerCfg := `
+provider "stackit" {
+	default_region = "eu01"
+	service_account_token = "mock-server-needs-no-auth"
+}
+`
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutil.TestAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: providerCfg + fmt.Sprintf(`
+resource "stackit_sfs_nfs_server" "example" {
+  project_id        = "%s"
+  name              = "my-nfs-server"
+  availability_zone = "eu01-m"
+  network = {
+    vpc = { id = "%s" }
+    sna = { id = "%s" }
+  }
+}
+`, projectId, vpcId, snaId),
+				ExpectError: regexp.MustCompile("Invalid Attribute Combination"),
+			},
+			{
+				Config: providerCfg + fmt.Sprintf(`
+resource "stackit_sfs_nfs_server" "example" {
+  project_id        = "%s"
+  name              = "my-nfs-server"
+  availability_zone = "eu01-m"
+  network = {}
+}
+`, projectId),
+				ExpectError: regexp.MustCompile("Invalid Attribute Combination"),
+			},
+			{
+				Config: providerCfg + fmt.Sprintf(`
+resource "stackit_sfs_nfs_server" "example" {
+  project_id        = "%s"
+  name              = "my-nfs-server"
+  availability_zone = "eu01-m"
+  network = {
+    vpc = { id = "%s" }
+  }
+  resource_pool_encryption = {
+    platform_managed = {}
+    kmip = {
+      primary_key_servers = ["kmip.example.com:5696"]
+      server_ca_certs     = ["ca-pem"]
+      client_identity = {
+        cert                   = "cert-pem"
+        private_key_wo         = "key-pem"
+        private_key_wo_version = 1
+      }
+    }
+  }
+}
+`, projectId, vpcId),
+				ExpectError: regexp.MustCompile("Invalid Attribute Combination"),
+			},
+			{
+				Config: providerCfg + fmt.Sprintf(`
+resource "stackit_sfs_nfs_server" "example" {
+  project_id        = "%s"
+  name              = "my-nfs-server"
+  availability_zone = "eu01-m"
+  network = {
+    vpc = { id = "%s" }
+  }
+  resource_pool_encryption = {}
+}
+`, projectId, vpcId),
+				ExpectError: regexp.MustCompile("Invalid Attribute Combination"),
+			},
+		},
+	})
+}
