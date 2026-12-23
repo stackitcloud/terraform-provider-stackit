@@ -17,7 +17,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stackitcloud/stackit-sdk-go/core/oapierror"
 	"github.com/stackitcloud/stackit-sdk-go/core/utils"
+	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
+	iaas_wait "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api/wait"
+	resourcemanager "github.com/stackitcloud/stackit-sdk-go/services/resourcemanager/v0api"
+	resourcemanager_wait "github.com/stackitcloud/stackit-sdk-go/services/resourcemanager/v0api/wait"
 	sfs "github.com/stackitcloud/stackit-sdk-go/services/sfs/v1api"
+	sfs_wait "github.com/stackitcloud/stackit-sdk-go/services/sfs/v1api/wait"
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
 	snapshot_policy "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/sfs/snapshot-policy"
@@ -195,9 +200,11 @@ var testConfigProjectLockVarsMin = config.Variables{
 // NFS Server - MIN
 
 var testConfigNFSServerVarsMin = config.Variables{
-	"project_id":        config.StringVariable(testutil.ProjectId),
-	"name":              config.StringVariable("tf-acc-" + acctest.RandStringFromCharSet(8, acctest.CharSetAlpha)),
-	"availability_zone": config.StringVariable("eu01-m"),
+	"organization_id":      config.StringVariable(testutil.OrganizationId),
+	"service_account_mail": config.StringVariable(testutil.TestProjectServiceAccountEmail),
+	"setup_name":           config.StringVariable("tf-acc-nfs-min-" + acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum)),
+	"name":                 config.StringVariable("tf-acc-" + acctest.RandStringFromCharSet(8, acctest.CharSetAlpha)),
+	"availability_zone":    config.StringVariable("eu01-m"),
 }
 
 var testConfigNFSServerVarsMinUpdated = func() config.Variables {
@@ -211,12 +218,14 @@ var testConfigNFSServerVarsMinUpdated = func() config.Variables {
 // NFS Server - MAX
 
 var testConfigNFSServerVarsMax = config.Variables{
-	"project_id":        config.StringVariable(testutil.ProjectId),
-	"region":            config.StringVariable(testutil.Region),
-	"name":              config.StringVariable("tf-acc-" + acctest.RandStringFromCharSet(8, acctest.CharSetAlpha)),
-	"availability_zone": config.StringVariable("eu01-m"),
-	"description":       config.StringVariable("Acceptance test NFS server"),
-	"label":             config.StringVariable("foo"),
+	"organization_id":      config.StringVariable(testutil.OrganizationId),
+	"service_account_mail": config.StringVariable(testutil.TestProjectServiceAccountEmail),
+	"setup_name":           config.StringVariable("tf-acc-nfs-max-" + acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum)),
+	"region":               config.StringVariable(testutil.Region),
+	"name":                 config.StringVariable("tf-acc-" + acctest.RandStringFromCharSet(8, acctest.CharSetAlpha)),
+	"availability_zone":    config.StringVariable("eu01-m"),
+	"description":          config.StringVariable("Acceptance test NFS server"),
+	"label":                config.StringVariable("foo"),
 }
 
 var testConfigNFSServerVarsMaxUpdated = func() config.Variables {
@@ -1079,14 +1088,17 @@ func TestAccNFSServerResourceMin(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutil.TestAccProtoV6ProviderFactories,
-		CheckDestroy:             testAccCheckDestroy,
+		CheckDestroy:             testAccCheckNFSServerDestroy,
 		Steps: []resource.TestStep{
 			// Creation
 			{
 				ConfigVariables: testConfigNFSServerVarsMin,
 				Config:          fmt.Sprintf("%s\n%s", testutil.NewConfigBuilder().BuildProviderConfig(), resourceNFSServerMinConfig),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "project_id", testutil.ProjectId),
+					resource.TestCheckResourceAttrPair(
+						"stackit_sfs_nfs_server.nfs_server", "project_id",
+						"stackit_resourcemanager_project.project", "project_id",
+					),
 					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "region", testutil.Region),
 					resource.TestCheckResourceAttrSet("stackit_sfs_nfs_server.nfs_server", "id"),
 					resource.TestCheckResourceAttrSet("stackit_sfs_nfs_server.nfs_server", "nfs_server_id"),
@@ -1096,7 +1108,7 @@ func TestAccNFSServerResourceMin(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "labels.%", "0"),
 					resource.TestCheckResourceAttrPair(
 						"stackit_sfs_nfs_server.nfs_server", "network.sna.id",
-						"data.stackit_iaas_project.current", "area_id",
+						"stackit_network_area.network_area", "network_area_id",
 					),
 					resource.TestCheckNoResourceAttr("stackit_sfs_nfs_server.nfs_server", "network.vpc.id"),
 					resource.TestCheckNoResourceAttr("stackit_sfs_nfs_server.nfs_server", "resource_pool_encryption.platform_managed.%"),
@@ -1118,7 +1130,10 @@ func TestAccNFSServerResourceMin(t *testing.T) {
 					testutil.NewConfigBuilder().BuildProviderConfig(), resourceNFSServerMinConfig,
 				),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("data.stackit_sfs_nfs_server.nfs_server_ds", "project_id", testutil.ProjectId),
+					resource.TestCheckResourceAttrPair(
+						"data.stackit_sfs_nfs_server.nfs_server_ds", "project_id",
+						"stackit_sfs_nfs_server.nfs_server", "project_id",
+					),
 					resource.TestCheckResourceAttr("data.stackit_sfs_nfs_server.nfs_server_ds", "region", testutil.Region),
 					resource.TestCheckResourceAttrPair(
 						"data.stackit_sfs_nfs_server.nfs_server_ds", "id",
@@ -1150,12 +1165,17 @@ func TestAccNFSServerResourceMin(t *testing.T) {
 						return "", fmt.Errorf("could not find resource stackit_sfs_nfs_server.nfs_server")
 					}
 
+					projectId, ok := res.Primary.Attributes["project_id"]
+					if !ok {
+						return "", fmt.Errorf("project id attribute not found")
+					}
+
 					nfsServerId, ok := res.Primary.Attributes["nfs_server_id"]
 					if !ok {
 						return "", fmt.Errorf("nfs server id attribute not found")
 					}
 
-					return testutil.ProjectId + "," + testutil.Region + "," + nfsServerId, nil
+					return projectId + "," + testutil.Region + "," + nfsServerId, nil
 				},
 				ImportState:       true,
 				ImportStateVerify: true,
@@ -1170,7 +1190,10 @@ func TestAccNFSServerResourceMin(t *testing.T) {
 					},
 				},
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "project_id", testutil.ProjectId),
+					resource.TestCheckResourceAttrPair(
+						"stackit_sfs_nfs_server.nfs_server", "project_id",
+						"stackit_resourcemanager_project.project", "project_id",
+					),
 					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "region", testutil.Region),
 					resource.TestCheckResourceAttrSet("stackit_sfs_nfs_server.nfs_server", "id"),
 					resource.TestCheckResourceAttrSet("stackit_sfs_nfs_server.nfs_server", "nfs_server_id"),
@@ -1180,7 +1203,7 @@ func TestAccNFSServerResourceMin(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "labels.%", "0"),
 					resource.TestCheckResourceAttrPair(
 						"stackit_sfs_nfs_server.nfs_server", "network.sna.id",
-						"data.stackit_iaas_project.current", "area_id",
+						"stackit_network_area.network_area", "network_area_id",
 					),
 				),
 			},
@@ -1196,14 +1219,17 @@ func TestAccNFSServerResourceMax(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutil.TestAccProtoV6ProviderFactories,
-		CheckDestroy:             testAccCheckDestroy,
+		CheckDestroy:             testAccCheckNFSServerDestroy,
 		Steps: []resource.TestStep{
 			// Creation
 			{
 				ConfigVariables: testConfigNFSServerVarsMax,
 				Config:          fmt.Sprintf("%s\n%s", testutil.NewConfigBuilder().BuildProviderConfig(), resourceNFSServerMaxConfig),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "project_id", testutil.ProjectId),
+					resource.TestCheckResourceAttrPair(
+						"stackit_sfs_nfs_server.nfs_server", "project_id",
+						"stackit_resourcemanager_project.project", "project_id",
+					),
 					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "region", testutil.Region),
 					resource.TestCheckResourceAttrSet("stackit_sfs_nfs_server.nfs_server", "id"),
 					resource.TestCheckResourceAttrSet("stackit_sfs_nfs_server.nfs_server", "nfs_server_id"),
@@ -1214,7 +1240,7 @@ func TestAccNFSServerResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "labels.label", testutil.ConvertConfigVariable(testConfigNFSServerVarsMax["label"])),
 					resource.TestCheckResourceAttrPair(
 						"stackit_sfs_nfs_server.nfs_server", "network.sna.id",
-						"data.stackit_iaas_project.current", "area_id",
+						"stackit_network_area.network_area", "network_area_id",
 					),
 					resource.TestCheckNoResourceAttr("stackit_sfs_nfs_server.nfs_server", "network.vpc.id"),
 					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "resource_pool_encryption.platform_managed.%", "0"),
@@ -1240,7 +1266,10 @@ func TestAccNFSServerResourceMax(t *testing.T) {
 					testutil.NewConfigBuilder().BuildProviderConfig(), resourceNFSServerMaxConfig,
 				),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("data.stackit_sfs_nfs_server.nfs_server_ds", "project_id", testutil.ProjectId),
+					resource.TestCheckResourceAttrPair(
+						"data.stackit_sfs_nfs_server.nfs_server_ds", "project_id",
+						"stackit_sfs_nfs_server.nfs_server", "project_id",
+					),
 					resource.TestCheckResourceAttr("data.stackit_sfs_nfs_server.nfs_server_ds", "region", testutil.Region),
 					resource.TestCheckResourceAttrPair(
 						"data.stackit_sfs_nfs_server.nfs_server_ds", "id",
@@ -1273,12 +1302,17 @@ func TestAccNFSServerResourceMax(t *testing.T) {
 						return "", fmt.Errorf("could not find resource stackit_sfs_nfs_server.nfs_server")
 					}
 
+					projectId, ok := res.Primary.Attributes["project_id"]
+					if !ok {
+						return "", fmt.Errorf("project id attribute not found")
+					}
+
 					nfsServerId, ok := res.Primary.Attributes["nfs_server_id"]
 					if !ok {
 						return "", fmt.Errorf("nfs server id attribute not found")
 					}
 
-					return testutil.ProjectId + "," + testutil.Region + "," + nfsServerId, nil
+					return projectId + "," + testutil.Region + "," + nfsServerId, nil
 				},
 				ImportState:             true,
 				ImportStateVerify:       true,
@@ -1294,7 +1328,10 @@ func TestAccNFSServerResourceMax(t *testing.T) {
 					},
 				},
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "project_id", testutil.ProjectId),
+					resource.TestCheckResourceAttrPair(
+						"stackit_sfs_nfs_server.nfs_server", "project_id",
+						"stackit_resourcemanager_project.project", "project_id",
+					),
 					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "region", testutil.Region),
 					resource.TestCheckResourceAttrSet("stackit_sfs_nfs_server.nfs_server", "id"),
 					resource.TestCheckResourceAttrSet("stackit_sfs_nfs_server.nfs_server", "nfs_server_id"),
@@ -1305,7 +1342,7 @@ func TestAccNFSServerResourceMax(t *testing.T) {
 					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "labels.label", testutil.ConvertConfigVariable(testConfigNFSServerVarsMaxUpdated()["label"])),
 					resource.TestCheckResourceAttrPair(
 						"stackit_sfs_nfs_server.nfs_server", "network.sna.id",
-						"data.stackit_iaas_project.current", "area_id",
+						"stackit_network_area.network_area", "network_area_id",
 					),
 					resource.TestCheckResourceAttr("stackit_sfs_nfs_server.nfs_server", "resource_pool_encryption.platform_managed.%", "0"),
 				),
@@ -1328,7 +1365,6 @@ func testAccCheckDestroy(s *terraform.State) error {
 	checkFunctions := []func(s *terraform.State) error{
 		testAccExportPolicyDestroy,
 		testAccResourcePoolDestroyed,
-		testAccNFSServerDestroyed,
 	}
 
 	var errs []error
@@ -1489,8 +1525,44 @@ func testAccProjectLockDestroyed(s *terraform.State) error {
 	return errors.Join(errs...)
 }
 
+func isIgnorableDestroyError(err error) bool {
+	if oapiErr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok {
+		return oapiErr.StatusCode == http.StatusForbidden ||
+			oapiErr.StatusCode == http.StatusNotFound ||
+			oapiErr.StatusCode == http.StatusGone
+	}
+
+	return false
+}
+
+func testAccCheckNFSServerDestroy(s *terraform.State) error {
+	checkFunctions := []func(s *terraform.State) error{
+		testAccNFSServerDestroyed,
+		testAccCheckResourceManagerProjectsDestroy,
+		testAccCheckNetworkAreaRegionDestroy,
+		testAccCheckNetworkAreaDestroy,
+	}
+
+	var errs []error
+
+	for _, f := range checkFunctions {
+		if err := f(s); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
 func testAccNFSServerDestroyed(s *terraform.State) error {
-	nfsServersToDestroy := []string{}
+	type nfsServerRef struct {
+		projectId   string
+		region      string
+		nfsServerId string
+	}
+
+	var serversToDestroy []nfsServerRef
+
 	for _, rs := range s.RootModule().Resources {
 		if rs.Type != "stackit_sfs_nfs_server" {
 			continue
@@ -1501,10 +1573,14 @@ func testAccNFSServerDestroyed(s *terraform.State) error {
 			return fmt.Errorf("unexpected nfs server resource ID format %q", rs.Primary.ID)
 		}
 
-		nfsServersToDestroy = append(nfsServersToDestroy, parts[2])
+		serversToDestroy = append(serversToDestroy, nfsServerRef{
+			projectId:   parts[0],
+			region:      parts[1],
+			nfsServerId: parts[2],
+		})
 	}
 
-	if len(nfsServersToDestroy) == 0 {
+	if len(serversToDestroy) == 0 {
 		return nil
 	}
 
@@ -1515,19 +1591,218 @@ func testAccNFSServerDestroyed(s *terraform.State) error {
 		return err
 	}
 
-	nfsServersResp, err := client.DefaultAPI.ListNFSServers(ctx, testutil.ProjectId, testutil.Region).Execute()
-	if err != nil {
-		return fmt.Errorf("getting nfs servers: %w", err)
-	}
+	var errs []error
 
-	for _, server := range nfsServersResp.GetNfsServers() {
-		if utils.Contains(nfsServersToDestroy, server.Id) && server.State != sfs.NFSSERVERSTATE_DELETING {
-			_, err = client.DefaultAPI.DeleteNFSServer(ctx, testutil.ProjectId, testutil.Region, server.Id).Execute()
-			if err != nil {
-				return fmt.Errorf("deleting nfs server %s during CheckDestroy: %w", server.Id, err)
+	for _, srv := range serversToDestroy {
+		resp, err := client.DefaultAPI.GetNFSServer(ctx, srv.projectId, srv.region, srv.nfsServerId).Execute()
+		if err != nil {
+			if isIgnorableDestroyError(err) {
+				continue
 			}
+
+			errs = append(errs, fmt.Errorf("getting nfs server %s during CheckDestroy: %w", srv.nfsServerId, err))
+
+			continue
+		}
+
+		if resp.NfsServer.State != sfs.NFSSERVERSTATE_DELETING {
+			_, err = client.DefaultAPI.DeleteNFSServer(ctx, srv.projectId, srv.region, srv.nfsServerId).Execute()
+			if err != nil {
+				errs = append(errs, fmt.Errorf("deleting nfs server %s during CheckDestroy: %w", srv.nfsServerId, err))
+				continue
+			}
+		}
+
+		_, err = sfs_wait.DeleteNFSServerWaitHandler(ctx, client.DefaultAPI, srv.projectId, srv.region, srv.nfsServerId).WaitWithContext(ctx)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("waiting for nfs server %s deletion during CheckDestroy: %w", srv.nfsServerId, err))
 		}
 	}
 
-	return nil
+	return errors.Join(errs...)
+}
+
+func testAccCheckResourceManagerProjectsDestroy(s *terraform.State) error {
+	projectsToDestroy := []string{}
+
+	var errs []error
+
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != "stackit_resourcemanager_project" {
+			continue
+		}
+
+		containerId, ok := rs.Primary.Attributes["container_id"]
+		if !ok {
+			errs = append(errs, fmt.Errorf("no container_id found in %s", rs.Primary))
+			continue
+		}
+
+		projectsToDestroy = append(projectsToDestroy, containerId)
+	}
+
+	if len(projectsToDestroy) == 0 {
+		return errors.Join(errs...)
+	}
+
+	ctx := context.Background()
+
+	client, err := resourcemanager.NewAPIClient(testutil.NewConfigBuilder().BuildClientOptions(testutil.ResourceManagerCustomEndpoint, false)...)
+	if err != nil {
+		return fmt.Errorf("creating resourcemanager client: %w", err)
+	}
+
+	for _, containerId := range projectsToDestroy {
+		projectsResp, err := client.DefaultAPI.GetProject(ctx, containerId).Execute()
+		if err != nil {
+			if isIgnorableDestroyError(err) {
+				continue
+			}
+
+			errs = append(errs, fmt.Errorf("getting project %s during CheckDestroy: %w", containerId, err))
+
+			continue
+		}
+
+		if projectsResp.LifecycleState == resourcemanager.LIFECYCLESTATE_DELETING {
+			continue
+		}
+
+		err = client.DefaultAPI.DeleteProject(ctx, projectsResp.ContainerId).Execute()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("destroying project %s during CheckDestroy: %w", projectsResp.ContainerId, err))
+			continue
+		}
+
+		_, err = resourcemanager_wait.DeleteProjectWaitHandler(ctx, client.DefaultAPI, projectsResp.ContainerId).WaitWithContext(ctx)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("waiting for project %s deletion during CheckDestroy: %w", projectsResp.ContainerId, err))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+func testAccCheckNetworkAreaRegionDestroy(s *terraform.State) error {
+	type areaRegionRef struct {
+		organizationId string
+		networkAreaId  string
+		region         string
+	}
+
+	var regionsToDestroy []areaRegionRef
+
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != "stackit_network_area_region" {
+			continue
+		}
+		// terraform ID: "[organization_id],[network_area_id],[region]"
+		parts := strings.Split(rs.Primary.ID, core.Separator)
+		if len(parts) != 3 {
+			return fmt.Errorf("unexpected network area region resource ID format %q", rs.Primary.ID)
+		}
+
+		regionsToDestroy = append(regionsToDestroy, areaRegionRef{
+			organizationId: parts[0],
+			networkAreaId:  parts[1],
+			region:         parts[2],
+		})
+	}
+
+	if len(regionsToDestroy) == 0 {
+		return nil
+	}
+
+	ctx := context.Background()
+
+	client, err := iaas.NewAPIClient(testutil.NewConfigBuilder().BuildClientOptions(testutil.IaaSCustomEndpoint, false)...)
+	if err != nil {
+		return fmt.Errorf("creating iaas client: %w", err)
+	}
+
+	var errs []error
+
+	for _, ref := range regionsToDestroy {
+		_, err := client.DefaultAPI.GetNetworkAreaRegion(ctx, ref.organizationId, ref.networkAreaId, ref.region).Execute()
+		if err != nil {
+			if isIgnorableDestroyError(err) {
+				continue
+			}
+
+			errs = append(errs, fmt.Errorf("getting network area region %s/%s during CheckDestroy: %w", ref.networkAreaId, ref.region, err))
+
+			continue
+		}
+
+		err = client.DefaultAPI.DeleteNetworkAreaRegion(ctx, ref.organizationId, ref.networkAreaId, ref.region).Execute()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("destroying network area region %s/%s during CheckDestroy: %w", ref.networkAreaId, ref.region, err))
+			continue
+		}
+
+		_, err = iaas_wait.DeleteNetworkAreaRegionWaitHandler(ctx, client.DefaultAPI, ref.organizationId, ref.networkAreaId, ref.region).WaitWithContext(ctx)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("waiting for network area region %s/%s deletion during CheckDestroy: %w", ref.networkAreaId, ref.region, err))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+func testAccCheckNetworkAreaDestroy(s *terraform.State) error {
+	type areaRef struct {
+		organizationId string
+		networkAreaId  string
+	}
+
+	var areasToDestroy []areaRef
+
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != "stackit_network_area" {
+			continue
+		}
+		// terraform ID: "[organization_id],[network_area_id]"
+		parts := strings.Split(rs.Primary.ID, core.Separator)
+		if len(parts) != 2 {
+			return fmt.Errorf("unexpected network area resource ID format %q", rs.Primary.ID)
+		}
+
+		areasToDestroy = append(areasToDestroy, areaRef{
+			organizationId: parts[0],
+			networkAreaId:  parts[1],
+		})
+	}
+
+	if len(areasToDestroy) == 0 {
+		return nil
+	}
+
+	ctx := context.Background()
+
+	client, err := iaas.NewAPIClient(testutil.NewConfigBuilder().BuildClientOptions(testutil.IaaSCustomEndpoint, false)...)
+	if err != nil {
+		return fmt.Errorf("creating iaas client: %w", err)
+	}
+
+	var errs []error
+
+	for _, ref := range areasToDestroy {
+		_, err := client.DefaultAPI.GetNetworkArea(ctx, ref.organizationId, ref.networkAreaId).Execute()
+		if err != nil {
+			if isIgnorableDestroyError(err) {
+				continue
+			}
+
+			errs = append(errs, fmt.Errorf("getting network area %s during CheckDestroy: %w", ref.networkAreaId, err))
+
+			continue
+		}
+
+		err = client.DefaultAPI.DeleteNetworkArea(ctx, ref.organizationId, ref.networkAreaId).Execute()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("destroying network area %s during CheckDestroy: %w", ref.networkAreaId, err))
+		}
+	}
+
+	return errors.Join(errs...)
 }
