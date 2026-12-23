@@ -134,6 +134,7 @@ import (
 	serviceAccountFederatedIdentityProvider "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/serviceaccount/federated_identity_provider"
 	serviceAccountKey "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/serviceaccount/key"
 	exportpolicy "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/sfs/export-policy"
+	nfsserver "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/sfs/nfs-server"
 	projectLock "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/sfs/project-lock"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/sfs/resourcepool"
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/sfs/share"
@@ -853,6 +854,7 @@ func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource
 		modelExperimentsToken.NewInstanceTokenDataSource,
 		mongoDBFlexInstance.NewInstanceDataSource,
 		mongoDBFlexUser.NewUserDataSource,
+		nfsserver.NewNFSServerDataSource,
 		objecStorageCredential.NewCredentialDataSource,
 		objecStorageCredentialsGroup.NewCredentialsGroupDataSource,
 		objectStorageBucket.NewBucketDataSource,
@@ -995,6 +997,7 @@ func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
 		share.NewShareResource,
 		exportpolicy.NewExportPolicyResource,
 		projectLock.NewProjectLockResource,
+		nfsserver.NewNFSServerResource,
 		compliancelock.NewComplianceLockResource,
 		serverBackupEnable.NewServerBackupEnableResource,
 		serverUpdateEnable.NewServerUpdateEnableResource,
