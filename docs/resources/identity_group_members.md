@@ -18,7 +18,7 @@ Manages the list of members for a STACKIT Identity Group.
 ### Required
 
 - `group_id` (String) The internal UUID of the group.
-- `members` (Attributes List) List of members associated with the group. (see [below for nested schema](#nestedatt--members))
+- `members` (Attributes Set) List of members associated with the group. (see [below for nested schema](#nestedatt--members))
 - `organization_id` (String) STACKIT Organization ID.
 
 ### Read-Only

@@ -15,26 +15,34 @@ func TestToUpdatePayload(t *testing.T) {
 		expected    identity.UpdateGroupMembersPayload
 	}{
 		{
-			description: "default_values",
+			description: "multiple_members",
 			input: []MemberItem{
 				{
-					Id:   types.StringValue("user-id-123"),
+					Id:   types.StringValue("user-id-1"),
 					Type: types.StringValue("user"),
 				},
 				{
-					Id:   types.StringValue("sa-id-456"),
+					Id:   types.StringValue("sa-id-2"),
 					Type: types.StringValue("service_account"),
+				},
+				{
+					Id:   types.StringValue("group-id-3"),
+					Type: types.StringValue("group"),
 				},
 			},
 			expected: identity.UpdateGroupMembersPayload{
 				Members: []identity.UpdateMemberRequest{
 					{
-						Id:   "user-id-123",
+						Id:   "user-id-1",
 						Type: identity.UpdateMemberRequestType("user"),
 					},
 					{
-						Id:   "sa-id-456",
+						Id:   "sa-id-2",
 						Type: identity.UpdateMemberRequestType("service_account"),
+					},
+					{
+						Id:   "group-id-3",
+						Type: identity.UpdateMemberRequestType("group"),
 					},
 				},
 			},
@@ -47,13 +55,14 @@ func TestToUpdatePayload(t *testing.T) {
 			},
 		},
 		{
-			description: "nil_input",
+			description: "nil_members",
 			input:       nil,
 			expected: identity.UpdateGroupMembersPayload{
 				Members: []identity.UpdateMemberRequest{},
 			},
 		},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.description, func(t *testing.T) {
 			output := toUpdatePayload(tt.input)
@@ -65,74 +74,112 @@ func TestToUpdatePayload(t *testing.T) {
 	}
 }
 
-func TestMapMembersResponse(t *testing.T) {
-	userId := "user-id-123"
-	userType := identity.MemberType("user")
+func TestMapFields(t *testing.T) {
+	const (
+		orgId   = "org-id-123"
+		groupId = "f350ee31-e483-4709-8276-f90ed226a31e"
+	)
 
-	saId := "sa-id-456"
-	saType := identity.MemberType("service_account")
+	userType := identity.MemberType("user")
+	serviceAccountType := identity.MemberType("service_account")
 
 	tests := []struct {
-		description string
-		input       *identity.ListMembersResponse
-		expected    Model
-		isValid     bool
+		description   string
+		input         *identity.ListMembersResponse
+		initialModel  *Model
+		expectedModel Model
 	}{
 		{
-			description: "default_values",
+			description: "multiple_members",
 			input: &identity.ListMembersResponse{
 				Members: []identity.Member{
 					{
-						Id:   &userId,
+						Id:   new("user-id-1"),
 						Type: &userType,
 					},
 					{
-						Id:   &saId,
-						Type: &saType,
+						Id:   new("sa-id-2"),
+						Type: &serviceAccountType,
 					},
 				},
 			},
-			expected: Model{
+			initialModel: &Model{
+				OrganizationId: types.StringValue(orgId),
+				GroupId:        types.StringValue(groupId),
+			},
+			expectedModel: Model{
+				OrganizationId: types.StringValue(orgId),
+				GroupId:        types.StringValue(groupId),
 				Members: []MemberItem{
 					{
-						Id:   types.StringValue(userId),
-						Type: types.StringValue(string(userType)),
+						Id:   types.StringValue("user-id-1"),
+						Type: types.StringValue("user"),
 					},
 					{
-						Id:   types.StringValue(saId),
-						Type: types.StringValue(string(saType)),
+						Id:   types.StringValue("sa-id-2"),
+						Type: types.StringValue("service_account"),
 					},
 				},
 			},
-			isValid: true,
 		},
 		{
-			description: "empty_members",
+			description: "empty_members_list",
 			input: &identity.ListMembersResponse{
 				Members: []identity.Member{},
 			},
-			expected: Model{
-				Members: []MemberItem{},
+			initialModel: &Model{
+				OrganizationId: types.StringValue(orgId),
+				GroupId:        types.StringValue(groupId),
 			},
-			isValid: true,
+			expectedModel: Model{
+				OrganizationId: types.StringValue(orgId),
+				GroupId:        types.StringValue(groupId),
+				Members:        []MemberItem{},
+			},
+		},
+		{
+			description: "member_with_nil_fields",
+			input: &identity.ListMembersResponse{
+				Members: []identity.Member{
+					{
+						Id:   nil,
+						Type: nil,
+					},
+				},
+			},
+			initialModel: &Model{
+				OrganizationId: types.StringValue(orgId),
+				GroupId:        types.StringValue(groupId),
+			},
+			expectedModel: Model{
+				OrganizationId: types.StringValue(orgId),
+				GroupId:        types.StringValue(groupId),
+				Members: []MemberItem{
+					{
+						Id:   types.StringNull(),
+						Type: types.StringNull(),
+					},
+				},
+			},
 		},
 		{
 			description: "nil_response",
 			input:       nil,
-			expected:    Model{},
-			isValid:     false,
+			initialModel: &Model{
+				OrganizationId: types.StringValue(orgId),
+				GroupId:        types.StringValue(groupId),
+			},
+			expectedModel: Model{
+				OrganizationId: types.StringValue(orgId),
+				GroupId:        types.StringValue(groupId),
+			},
 		},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.description, func(t *testing.T) {
-			if !tt.isValid && tt.input == nil {
-				return
-			}
-
-			state := &Model{}
-			mapMembersResponse(tt.input, state)
-
-			diff := cmp.Diff(*state, tt.expected, cmp.AllowUnexported(types.String{}))
+			mapFields(tt.input, tt.initialModel)
+			diff := cmp.Diff(*tt.initialModel, tt.expectedModel, cmp.AllowUnexported(types.String{}))
 			if diff != "" {
 				t.Fatalf("Data does not match: %s", diff)
 			}
