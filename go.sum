@@ -167,8 +167,8 @@ github.com/stackitcloud/stackit-sdk-go/services/authorization v0.16.3 h1:bg/BhnD
 github.com/stackitcloud/stackit-sdk-go/services/authorization v0.16.3/go.mod h1:CVm/tnM0lyp0M0dpqaOkv7NIl/5xqS/f+hW6JSHsfxc=
 github.com/stackitcloud/stackit-sdk-go/services/automation v0.4.0 h1:Qx2vXuufjYH+8yhmK0ONp5rqsPXRxFW6+JFSVDOslNg=
 github.com/stackitcloud/stackit-sdk-go/services/automation v0.4.0/go.mod h1:nqOkYQbX3p3X3yE2W68EwD+aW+nUdz18IrnmgtZAaDc=
-github.com/stackitcloud/stackit-sdk-go/services/cdn v1.23.2 h1:oElwjgcrKL0OvP1uWecTDBJU3Z1WmZYSp53/baVNRMA=
-github.com/stackitcloud/stackit-sdk-go/services/cdn v1.23.2/go.mod h1:jHW6vRx4ElZGya3nABkJ4ZXjDYopToXnMKpoyfUs5lM=
+github.com/stackitcloud/stackit-sdk-go/services/cdn v1.24.1 h1:DegIXSOtpzNOut/g/O1cZpqXdapmVaDUtUBvjVC/5n4=
+github.com/stackitcloud/stackit-sdk-go/services/cdn v1.24.1/go.mod h1:fPrEjUoUeLnPh9GmQoUmxzmitpM8dDMc37LPk7sCx5w=
 github.com/stackitcloud/stackit-sdk-go/services/certificates v1.10.3 h1:M9+gHMO1X5L1ga/lVpBIZ4aG6kIrP69QTybRcj/ui5c=
 github.com/stackitcloud/stackit-sdk-go/services/certificates v1.10.3/go.mod h1:vdnFD5GgaTp60s1kkRuH9+GYZ07V9Ck3HZe5h7z9klU=
 github.com/stackitcloud/stackit-sdk-go/services/dns v0.26.3 h1:0BbjMmrj71bVWqTvcD/btjg7/lYT5DYPcHtrqr2zRqA=

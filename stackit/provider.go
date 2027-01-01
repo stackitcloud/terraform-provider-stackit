@@ -33,6 +33,7 @@ import (
 	automationVolume "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/automation/volume"
 	cdnCustomDomain "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/cdn/customdomain"
 	cdn "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/cdn/distribution"
+	cdnWafCustomRule "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/cdn/wafcustomrule"
 	containerRegistryArtifactories "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/containerregistry/artifactories"
 	containerRegistryArtifactory "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/containerregistry/artifactory"
 	containerRegistryReplicationAdapters "github.com/stackitcloud/terraform-provider-stackit/stackit/internal/services/containerregistry/replicationadapters"
@@ -795,6 +796,7 @@ func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource
 		automationVolume.NewVolumeAutomationDataSource,
 		cdn.NewDistributionDataSource,
 		cdnCustomDomain.NewCustomDomainDataSource,
+		cdnWafCustomRule.NewWafCustomRuleDataSource,
 		containerRegistryArtifactory.NewArtifactoryDataSource,
 		containerRegistryArtifactories.NewArtifactoriesDataSource,
 		containerRegistryReplicationAdapters.NewReplicationAdaptersDataSource,
@@ -926,6 +928,7 @@ func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
 		cdn.NewDistributionResource,
 		cert.NewCertificatesResource,
 		cdnCustomDomain.NewCustomDomainResource,
+		cdnWafCustomRule.NewWafCustomRuleResource,
 		containerRegistryArtifactory.NewArtifactoryResource,
 		dnsZone.NewZoneResource,
 		dnsRecordSet.NewRecordSetResource,

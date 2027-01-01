@@ -45,6 +45,25 @@ resource "stackit_logs_access_token" "logs_token" {
   permissions  = ["read", "write"]
 }
 
+# Custom WAF rule attached to the PREMIUM distribution below.
+resource "stackit_cdn_waf_custom_rule" "block_admin" {
+  project_id  = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  name        = "BlockAdminAccess"
+  description = "Block requests targeting admin endpoints"
+
+  conditions = [
+    {
+      variable = {
+        simple = "REQUEST_URI"
+      }
+      operator = "BEGINS_WITH"
+      value    = "/admin"
+    },
+  ]
+
+  transformations = ["URL_DECODE", "LOWERCASE"]
+}
+
 resource "stackit_cdn_distribution" "example_bucket_distribution" {
   project_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
   config = {
@@ -124,7 +143,13 @@ resource "stackit_cdn_distribution" "example_bucket_distribution" {
       log_only_rule_group_ids = []
 
       # Specific Rules (Highest Precedence)
-      enabled_rule_ids  = ["@builtin/crs/request/913100"]
+      # Custom WAF rules require type = "PREMIUM" and are attached via enabled_rule_ids
+      # (block) or log_only_rule_ids (log). To detach a custom rule, remove its rule_id
+      # from enabled_rule_ids or log_only_rule_ids instead of adding it to disabled_rule_ids.
+      enabled_rule_ids = [
+        "@builtin/crs/request/913100",
+        stackit_cdn_waf_custom_rule.block_admin.rule_id,
+      ]
       disabled_rule_ids = ["@builtin/crs/request/942151"]
       log_only_rule_ids = ["@builtin/crs/response/954120"]
     }

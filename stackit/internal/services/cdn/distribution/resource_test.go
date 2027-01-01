@@ -9,6 +9,8 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	cdnSdk "github.com/stackitcloud/stackit-sdk-go/services/cdn/v1api"
@@ -3741,4 +3743,102 @@ func TestWriteOnlyLogSinkCredentials(t *testing.T) {
 			t.Fatalf("expected credentials omitted when state username was null, got %+v", patch.LokiLogSinkPatch.Credentials)
 		}
 	})
+}
+
+func TestWafDisabledRuleIDValidator(t *testing.T) {
+	ctx := context.Background()
+	v := wafDisabledRuleIDValidator{}
+
+	tests := map[string]struct {
+		value     types.String
+		wantError bool
+	}{
+		"builtin_rule_allowed": {
+			value:     types.StringValue("@builtin/crs/request/942151"),
+			wantError: false,
+		},
+		"custom_rule_uuid_rejected": {
+			value:     types.StringValue("11111111-2222-3333-4444-555555555555"),
+			wantError: true,
+		},
+		"uppercase_uuid_rejected": {
+			value:     types.StringValue("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"),
+			wantError: true,
+		},
+		"null_skipped": {
+			value:     types.StringNull(),
+			wantError: false,
+		},
+		"unknown_skipped": {
+			value:     types.StringUnknown(),
+			wantError: false,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			var resp validator.StringResponse
+			v.ValidateString(ctx, validator.StringRequest{
+				Path:        path.Root("config").AtName("waf").AtName("disabled_rule_ids"),
+				ConfigValue: tc.value,
+			}, &resp)
+
+			if tc.wantError && !resp.Diagnostics.HasError() {
+				t.Fatalf("expected validation error for %v, got none", tc.value)
+			}
+
+			if !tc.wantError && resp.Diagnostics.HasError() {
+				t.Fatalf("unexpected validation error for %v: %v", tc.value, resp.Diagnostics)
+			}
+		})
+	}
+}
+
+func TestWafRuleCollectionIDValidator(t *testing.T) {
+	ctx := context.Background()
+	v := wafRuleCollectionIDValidator{}
+
+	tests := map[string]struct {
+		value     types.String
+		wantError bool
+	}{
+		"builtin_request_collection_allowed": {
+			value:     types.StringValue("@builtin/crs/request"),
+			wantError: false,
+		},
+		"builtin_response_collection_allowed": {
+			value:     types.StringValue("@builtin/crs/response"),
+			wantError: false,
+		},
+		"custom_discovery_collection_rejected": {
+			value:     types.StringValue("@custom"),
+			wantError: true,
+		},
+		"null_skipped": {
+			value:     types.StringNull(),
+			wantError: false,
+		},
+		"unknown_skipped": {
+			value:     types.StringUnknown(),
+			wantError: false,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			var resp validator.StringResponse
+			v.ValidateString(ctx, validator.StringRequest{
+				Path:        path.Root("config").AtName("waf").AtName("enabled_rule_collection_ids"),
+				ConfigValue: tc.value,
+			}, &resp)
+
+			if tc.wantError && !resp.Diagnostics.HasError() {
+				t.Fatalf("expected validation error for %v, got none", tc.value)
+			}
+
+			if !tc.wantError && resp.Diagnostics.HasError() {
+				t.Fatalf("unexpected validation error for %v: %v", tc.value, resp.Diagnostics)
+			}
+		})
+	}
 }
