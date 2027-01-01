@@ -18,7 +18,7 @@ require (
 	github.com/stackitcloud/stackit-sdk-go/services/alb v0.21.0
 	github.com/stackitcloud/stackit-sdk-go/services/albwaf v0.13.8
 	github.com/stackitcloud/stackit-sdk-go/services/automation v0.4.0
-	github.com/stackitcloud/stackit-sdk-go/services/cdn v1.23.2
+	github.com/stackitcloud/stackit-sdk-go/services/cdn v1.24.1
 	github.com/stackitcloud/stackit-sdk-go/services/certificates v1.10.3
 	github.com/stackitcloud/stackit-sdk-go/services/dns v0.26.3
 	github.com/stackitcloud/stackit-sdk-go/services/dremio v0.8.3

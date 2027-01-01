@@ -103,9 +103,9 @@ var schemaDescriptions = map[string]string{
 	"waf_enabled_rule_group_ids":                   "Set of WAF Rule Group IDs explicitly enabled. Can be set to an empty set to clear previously set rules. Case you removed waf will retain the last known state. Precedence hierarchy: Groups override Collections. To view available rule groups, please consult the API documentation: https://docs.api.eu01.stackit.cloud/documentation/cdn/version/v1#tag/WAF/operation/ListWafCollections",
 	"waf_disabled_rule_group_ids":                  "Set of WAF Rule Group IDs explicitly disabled. Can be set to an empty set to clear previously set rules. Case you removed waf will retain the last known state. Precedence hierarchy: Groups override Collections. To view available rule groups, please consult the API documentation: https://docs.api.eu01.stackit.cloud/documentation/cdn/version/v1#tag/WAF/operation/ListWafCollections",
 	"waf_log_only_rule_group_ids":                  "Set of WAF Rule Group IDs explicitly marked as Log Only. Can be set to an empty set to clear previously set rules. Case you removed waf will retain the last known state. Precedence hierarchy: Groups override Collections. To view available rule groups, please consult the API documentation: https://docs.api.eu01.stackit.cloud/documentation/cdn/version/v1#tag/WAF/operation/ListWafCollections",
-	"waf_enabled_rule_collection_ids":              "Set of WAF Collection IDs explicitly enabled. Can be set to an empty set to clear previously set rules. Case you removed waf will retain the last known state. To view available rule collections, please consult the API documentation: https://docs.api.eu01.stackit.cloud/documentation/cdn/version/v1#tag/WAF/operation/ListWafCollections",
-	"waf_disabled_rule_collection_ids":             "Set of WAF Collection IDs explicitly disabled. Can be set to an empty set to clear previously set rules. Case you removed waf will retain the last known state. To view available rule collections, please consult the API documentation: https://docs.api.eu01.stackit.cloud/documentation/cdn/version/v1#tag/WAF/operation/ListWafCollections",
-	"waf_log_only_rule_collection_ids":             "Set of WAF Collection IDs explicitly marked as Log Only. Can be set to an empty set to clear previously set rules. Case you removed waf will retain the last known state. To view available rule collections, please consult the API documentation: https://docs.api.eu01.stackit.cloud/documentation/cdn/version/v1#tag/WAF/operation/ListWafCollections",
+	"waf_enabled_rule_collection_ids":              "Set of WAF Collection IDs explicitly enabled. Do not pass `\"@custom\"` (read-only discovery collection); attach individual custom rule UUIDs via `enabled_rule_ids` or `log_only_rule_ids` instead. Can be set to an empty set to clear previously set rules. Case you removed waf will retain the last known state. To view available rule collections, please consult the API documentation: https://docs.api.eu01.stackit.cloud/documentation/cdn/version/v1#tag/WAF/operation/ListWafCollections",
+	"waf_disabled_rule_collection_ids":             "Set of WAF Collection IDs explicitly disabled. Do not pass `\"@custom\"` (read-only discovery collection); detach individual custom rules by removing their UUIDs from `enabled_rule_ids` or `log_only_rule_ids`. Can be set to an empty set to clear previously set rules. Case you removed waf will retain the last known state. To view available rule collections, please consult the API documentation: https://docs.api.eu01.stackit.cloud/documentation/cdn/version/v1#tag/WAF/operation/ListWafCollections",
+	"waf_log_only_rule_collection_ids":             "Set of WAF Collection IDs explicitly marked as Log Only. Do not pass `\"@custom\"` (read-only discovery collection); attach individual custom rule UUIDs via `enabled_rule_ids` or `log_only_rule_ids` instead. Can be set to an empty set to clear previously set rules. Case you removed waf will retain the last known state. To view available rule collections, please consult the API documentation: https://docs.api.eu01.stackit.cloud/documentation/cdn/version/v1#tag/WAF/operation/ListWafCollections",
 	"config_tls_config":                            "Configuration for TLS protocol versions. Note: Enabling older TLS versions (1.0, 1.1) is generally discouraged for security reasons.",
 	"config_tls_enable_tls_10":                     "If set to true, the distribution will accept connections using TLS 1.0.",
 	"config_tls_enable_tls_11":                     "If set to true, the distribution will accept connections using TLS 1.1.",
@@ -790,6 +790,9 @@ func (r *distributionResource) Schema(_ context.Context, _ resource.SchemaReques
 								Computed:    true,
 								ElementType: types.StringType,
 								Description: schemaDescriptions["waf_disabled_rule_ids"],
+								Validators: []validator.Set{
+									setvalidator.ValueStringsAre(wafDisabledRuleIDValidator{}),
+								},
 							},
 							"log_only_rule_ids": schema.SetAttribute{
 								Optional:    true,
@@ -820,18 +823,27 @@ func (r *distributionResource) Schema(_ context.Context, _ resource.SchemaReques
 								Computed:    true,
 								ElementType: types.StringType,
 								Description: schemaDescriptions["waf_enabled_rule_collection_ids"],
+								Validators: []validator.Set{
+									setvalidator.ValueStringsAre(wafRuleCollectionIDValidator{}),
+								},
 							},
 							"disabled_rule_collection_ids": schema.SetAttribute{
 								Optional:    true,
 								Computed:    true,
 								ElementType: types.StringType,
 								Description: schemaDescriptions["waf_disabled_rule_collection_ids"],
+								Validators: []validator.Set{
+									setvalidator.ValueStringsAre(wafRuleCollectionIDValidator{}),
+								},
 							},
 							"log_only_rule_collection_ids": schema.SetAttribute{
 								Optional:    true,
 								Computed:    true,
 								ElementType: types.StringType,
 								Description: schemaDescriptions["waf_log_only_rule_collection_ids"],
+								Validators: []validator.Set{
+									setvalidator.ValueStringsAre(wafRuleCollectionIDValidator{}),
+								},
 							},
 						},
 					},
@@ -3108,4 +3120,58 @@ func validateCountryCode(country string) (string, error) {
 	}
 
 	return upperCountry, nil
+}
+
+const wafCustomDiscoveryCollectionID = "@custom"
+
+type wafDisabledRuleIDValidator struct{}
+
+func (v wafDisabledRuleIDValidator) Description(_ context.Context) string {
+	return "value must not be a custom WAF rule UUID"
+}
+
+func (v wafDisabledRuleIDValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v wafDisabledRuleIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) { // nolint:gocritic // function signature required by Terraform
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	// Backend strips custom rule UUIDs from disabledRuleIds on GET, which breaks Terraform state.
+	val := req.ConfigValue.ValueString()
+	if _, err := uuid.Parse(val); err == nil {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Custom WAF rule UUID not allowed in disabled_rule_ids",
+			fmt.Sprintf("Custom WAF rule UUID %q cannot be set in disabled_rule_ids because the backend strips custom rule UUIDs on read. Detach a custom rule by removing its rule_id from enabled_rule_ids or log_only_rule_ids instead.", val),
+		)
+	}
+}
+
+type wafRuleCollectionIDValidator struct{}
+
+func (v wafRuleCollectionIDValidator) Description(_ context.Context) string {
+	return "value must not be \"@custom\""
+}
+
+func (v wafRuleCollectionIDValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v wafRuleCollectionIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) { // nolint:gocritic // function signature required by Terraform
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	// Discovery collection is read only and rejected by the distribution API.
+	val := req.ConfigValue.ValueString()
+	if val == wafCustomDiscoveryCollectionID {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid WAF rule collection ID",
+			"\"@custom\" is a read-only discovery collection and cannot be passed in *_rule_collection_ids. Reference individual custom rule UUIDs in enabled_rule_ids or log_only_rule_ids instead.",
+		)
+	}
 }

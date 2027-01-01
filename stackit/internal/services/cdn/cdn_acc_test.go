@@ -8,10 +8,12 @@ import (
 	"crypto/x509/pkix"
 	_ "embed"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"maps"
 	"math/big"
 	"net"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +23,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/stackitcloud/stackit-sdk-go/core/oapierror"
 	"github.com/stackitcloud/stackit-sdk-go/services/cdn/v1api/wait"
 
 	"github.com/stackitcloud/terraform-provider-stackit/stackit/internal/core"
@@ -70,9 +73,18 @@ var (
 
 	//go:embed testdata/resource-http-log-sink-wo.tf
 	resourceHttpLogSinkWo string
+
+	//go:embed testdata/resource-waf-custom-rule.tf
+	resourceWafCustomRule string
+
+	//go:embed testdata/resource-waf-custom-rule-distribution.tf
+	resourceWafCustomRuleDistribution string
 )
 
-var resourceHttpFull = resourceHttpBase + "\n" + resourceHttpCustomDomain
+var (
+	resourceHttpFull          = resourceHttpBase + "\n" + resourceHttpCustomDomain
+	resourceWafCustomRuleFull = resourceWafCustomRule + "\n" + resourceWafCustomRuleDistribution
+)
 
 var testConfigVarsBucket = config.Variables{
 	"project_id":          config.StringVariable(testutil.ProjectId),
@@ -817,4 +829,233 @@ func TestAccCDNDistributionLogSinkWriteOnlyRotation(t *testing.T) {
 			},
 		},
 	})
+}
+
+func TestAccCDNWafCustomRule(t *testing.T) {
+	testutil.PrintMetadata(t, testutil.AccTestMetadata{
+		ProductId: productId,
+	})
+
+	ruleSuffix := acctest.RandStringFromCharSet(6, acctest.CharSetAlphaNum)
+	ruleNameInitial := "AccWafRule" + ruleSuffix
+	ruleNameUpdated := "AccWafRuleUpd" + ruleSuffix
+
+	initialVars := config.Variables{
+		"project_id":       config.StringVariable(testutil.ProjectId),
+		"rule_name":        config.StringVariable(ruleNameInitial),
+		"rule_description": config.StringVariable("Acceptance test custom WAF rule"),
+		"rule_conditions": config.ListVariable(
+			config.ObjectVariable(map[string]config.Variable{
+				"variable": config.ObjectVariable(map[string]config.Variable{
+					"simple": config.StringVariable("REQUEST_URI"),
+				}),
+				"operator": config.StringVariable("BEGINS_WITH"),
+				"value":    config.StringVariable("/admin"),
+			}),
+			config.ObjectVariable(map[string]config.Variable{
+				"variable": config.ObjectVariable(map[string]config.Variable{
+					"request_header": config.ObjectVariable(map[string]config.Variable{
+						"predefined": config.StringVariable("USER_AGENT"),
+					}),
+				}),
+				"operator": config.StringVariable("CONTAINS"),
+				"value":    config.StringVariable("badbot"),
+			}),
+			config.ObjectVariable(map[string]config.Variable{
+				"variable": config.ObjectVariable(map[string]config.Variable{
+					"request_header": config.ObjectVariable(map[string]config.Variable{
+						"custom": config.StringVariable("X-Acc-Header"),
+					}),
+				}),
+				"operator": config.StringVariable("EQUALS"),
+				"value":    config.StringVariable("blocked"),
+			}),
+		),
+		"rule_transformations": config.ListVariable(
+			config.StringVariable("URL_DECODE"),
+			config.StringVariable("LOWERCASE"),
+		),
+	}
+
+	updatedVars := config.Variables{
+		"project_id": config.StringVariable(testutil.ProjectId),
+		"rule_name":  config.StringVariable(ruleNameUpdated),
+		"rule_conditions": config.ListVariable(
+			config.ObjectVariable(map[string]config.Variable{
+				"variable": config.ObjectVariable(map[string]config.Variable{
+					"simple": config.StringVariable("REQUEST_URI"),
+				}),
+				"operator": config.StringVariable("REGEX"),
+				"value":    config.StringVariable("^/internal/v[0-9]+$"),
+			}),
+			config.ObjectVariable(map[string]config.Variable{
+				"variable": config.ObjectVariable(map[string]config.Variable{
+					"simple": config.StringVariable("REMOTE_ADDR"),
+				}),
+				"operator": config.StringVariable("MATCH_IP"),
+				"value":    config.StringVariable("192.0.2.42"),
+			}),
+		),
+		"rule_transformations": config.ListVariable(),
+	}
+
+	attachVars := func(mode string) config.Variables {
+		v := maps.Clone(updatedVars)
+		v["backend_origin_url"] = config.StringVariable("https://test-backend-1.cdn-dev.runs.onstackit.cloud")
+		v["attach_mode"] = config.StringVariable(mode)
+
+		return v
+	}
+
+	providerConfig := testutil.NewConfigBuilder().EnableBetaResources(true).BuildProviderConfig()
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutil.TestAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckCDNWafCustomRuleDestroy,
+		Steps: []resource.TestStep{
+			// Create custom rule and read via data source.
+			{
+				Config:          providerConfig + "\n" + resourceWafCustomRule,
+				ConfigVariables: initialVars,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrSet("stackit_cdn_waf_custom_rule.custom_rule", "id"),
+					resource.TestCheckResourceAttrSet("stackit_cdn_waf_custom_rule.custom_rule", "rule_id"),
+					resource.TestCheckResourceAttrSet("stackit_cdn_waf_custom_rule.custom_rule", "created_at"),
+					resource.TestCheckResourceAttrSet("stackit_cdn_waf_custom_rule.custom_rule", "updated_at"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "project_id", testutil.ProjectId),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "name", ruleNameInitial),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "description", "Acceptance test custom WAF rule"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "conditions.#", "3"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "conditions.0.variable.simple", "REQUEST_URI"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "conditions.0.operator", "BEGINS_WITH"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "conditions.0.value", "/admin"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "conditions.1.variable.request_header.predefined", "USER_AGENT"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "conditions.2.variable.request_header.custom", "X-Acc-Header"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "transformations.#", "2"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "transformations.0", "URL_DECODE"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "transformations.1", "LOWERCASE"),
+
+					// Data source checks.
+					resource.TestCheckResourceAttrPair("data.stackit_cdn_waf_custom_rule.custom_rule", "rule_id", "stackit_cdn_waf_custom_rule.custom_rule", "rule_id"),
+					resource.TestCheckResourceAttr("data.stackit_cdn_waf_custom_rule.custom_rule", "name", ruleNameInitial),
+					resource.TestCheckResourceAttr("data.stackit_cdn_waf_custom_rule.custom_rule", "description", "Acceptance test custom WAF rule"),
+					resource.TestCheckResourceAttr("data.stackit_cdn_waf_custom_rule.custom_rule", "conditions.#", "3"),
+					resource.TestCheckResourceAttr("data.stackit_cdn_waf_custom_rule.custom_rule", "transformations.#", "2"),
+				),
+			},
+			// Import custom rule by project_id,rule_id.
+			{
+				ResourceName:    "stackit_cdn_waf_custom_rule.custom_rule",
+				ConfigVariables: initialVars,
+				ImportStateIdFunc: func(s *terraform.State) (string, error) {
+					r, ok := s.RootModule().Resources["stackit_cdn_waf_custom_rule.custom_rule"]
+					if !ok {
+						return "", fmt.Errorf("couldn't find resource stackit_cdn_waf_custom_rule.custom_rule")
+					}
+
+					ruleID, ok := r.Primary.Attributes["rule_id"]
+					if !ok {
+						return "", fmt.Errorf("couldn't find attribute rule_id")
+					}
+
+					return fmt.Sprintf("%s,%s", testutil.ProjectId, ruleID), nil
+				},
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			// Update name and conditions, clear description and transformations.
+			{
+				Config:          providerConfig + "\n" + resourceWafCustomRule,
+				ConfigVariables: updatedVars,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "name", ruleNameUpdated),
+					resource.TestCheckNoResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "description"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "conditions.#", "2"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "conditions.0.operator", "REGEX"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "conditions.0.value", "^/internal/v[0-9]+$"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "conditions.1.operator", "MATCH_IP"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "conditions.1.value", "192.0.2.42"),
+					resource.TestCheckResourceAttr("stackit_cdn_waf_custom_rule.custom_rule", "transformations.#", "0"),
+					resource.TestCheckResourceAttr("data.stackit_cdn_waf_custom_rule.custom_rule", "name", ruleNameUpdated),
+					resource.TestCheckNoResourceAttr("data.stackit_cdn_waf_custom_rule.custom_rule", "description"),
+					resource.TestCheckResourceAttr("data.stackit_cdn_waf_custom_rule.custom_rule", "transformations.#", "0"),
+				),
+			},
+			// Attach custom rule to a PREMIUM distribution in blocking mode.
+			{
+				Config:          providerConfig + "\n" + resourceWafCustomRuleFull,
+				ConfigVariables: attachVars("enabled"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.waf_distribution", "status", "ACTIVE"),
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.waf_distribution", "config.waf.type", "PREMIUM"),
+					resource.TestCheckTypeSetElemAttrPair(
+						"stackit_cdn_distribution.waf_distribution", "config.waf.enabled_rule_ids.*",
+						"stackit_cdn_waf_custom_rule.custom_rule", "rule_id",
+					),
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.waf_distribution", "config.waf.log_only_rule_ids.#", "0"),
+				),
+			},
+			// Switch attached custom rule to log only mode.
+			{
+				Config:          providerConfig + "\n" + resourceWafCustomRuleFull,
+				ConfigVariables: attachVars("log_only"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.waf_distribution", "status", "ACTIVE"),
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.waf_distribution", "config.waf.enabled_rule_ids.#", "0"),
+					resource.TestCheckTypeSetElemAttrPair(
+						"stackit_cdn_distribution.waf_distribution", "config.waf.log_only_rule_ids.*",
+						"stackit_cdn_waf_custom_rule.custom_rule", "rule_id",
+					),
+				),
+			},
+			// Detach custom rule from distribution before destroy.
+			{
+				Config:          providerConfig + "\n" + resourceWafCustomRuleFull,
+				ConfigVariables: attachVars("detached"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.waf_distribution", "status", "ACTIVE"),
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.waf_distribution", "config.waf.enabled_rule_ids.#", "0"),
+					resource.TestCheckResourceAttr("stackit_cdn_distribution.waf_distribution", "config.waf.log_only_rule_ids.#", "0"),
+				),
+			},
+		},
+	})
+}
+
+func testAccCheckCDNWafCustomRuleDestroy(s *terraform.State) error {
+	ctx := context.Background()
+
+	client, err := cdnSdk.NewAPIClient(testutil.NewConfigBuilder().BuildClientOptions(testutil.CdnCustomEndpoint, false)...)
+	if err != nil {
+		return fmt.Errorf("creating client: %w", err)
+	}
+
+	if err := testAccCheckCDNDistributionDestroy(s); err != nil {
+		return err
+	}
+
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != "stackit_cdn_waf_custom_rule" {
+			continue
+		}
+
+		splitID := strings.Split(rs.Primary.ID, core.Separator)
+		if len(splitID) != 2 {
+			continue
+		}
+
+		ruleID := splitID[1]
+
+		_, err := client.DefaultAPI.DeleteWafCustomRule(ctx, testutil.ProjectId, ruleID).Execute()
+		if err != nil {
+			var oapiErr *oapierror.GenericOpenAPIError
+			if errors.As(err, &oapiErr) && oapiErr.StatusCode == http.StatusNotFound {
+				continue
+			}
+
+			return fmt.Errorf("destroying CDN WAF custom rule %s during CheckDestroy: %w", ruleID, err)
+		}
+	}
+
+	return nil
 }
